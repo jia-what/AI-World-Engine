@@ -1,0 +1,22 @@
+package com.aiworldengine.modules.scenario.infrastructure;
+
+import java.util.List;
+import java.util.Map;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Select;
+
+@Mapper
+public interface ScenarioMapper {
+    @Select(value={"SELECT s.id AS scenarioId, s.title, s.summary, s.difficulty, s.topic,\n       sv.communication_goal AS communicationGoal\nFROM scenarios s\nLEFT JOIN scenario_versions sv ON sv.id = s.current_version_id\nWHERE s.publish_status = 'published'\nORDER BY s.id\n"})
+    public List<Map<String, Object>> listPublished();
+
+    @Select(value={"SELECT s.id AS scenarioId, s.title, s.summary, s.difficulty, s.topic,\n       sv.learner_role AS learnerRole, sv.ai_role AS aiRole,\n       sv.background, sv.communication_goal AS communicationGoal,\n       sv.opening_text AS openingPreview\nFROM scenarios s\nLEFT JOIN scenario_versions sv ON sv.id = s.current_version_id\nWHERE s.id = #{scenarioId} AND s.publish_status = 'published'\nLIMIT 1\n"})
+    public Map<String, Object> findPublishedDetail(Long var1);
+
+    @Select(value={"SELECT s.id AS scenarioId,\n       s.title,\n       s.publish_status AS publishStatus,\n       s.current_version_id AS currentVersionId,\n       sv.id AS versionId,\n       CAST(sv.rules_json AS CHAR) AS rulesJson,\n       CAST(sv.initial_state_json AS CHAR) AS initialStateJson,\n       CAST(sv.completion_rules_json AS CHAR) AS completionRulesJson,\n       sv.opening_text AS openingText,\n       sv.communication_goal AS communicationGoal,\n       sv.learner_role AS learnerRole,\n       sv.ai_role AS aiRole,\n       sv.background AS background\nFROM scenarios s\nJOIN scenario_versions sv ON sv.id = s.current_version_id\nWHERE s.id = #{scenarioId}\nLIMIT 1\n"})
+    public Map<String, Object> findCurrentVersionBundle(Long var1);
+
+    @Select(value={"SELECT s.id AS scenarioId,\n       s.title,\n       CAST(sv.rules_json AS CHAR) AS rulesJson,\n       CAST(sv.completion_rules_json AS CHAR) AS completionRulesJson,\n       sv.opening_text AS openingText,\n       sv.communication_goal AS communicationGoal,\n       sv.learner_role AS learnerRole,\n       sv.ai_role AS aiRole\nFROM scenario_versions sv\nJOIN scenarios s ON s.id = sv.scenario_id\nWHERE sv.id = #{versionId}\nLIMIT 1\n"})
+    public Map<String, Object> findVersionBundle(Long var1);
+}
+

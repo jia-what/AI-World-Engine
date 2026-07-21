@@ -1,0 +1,67 @@
+package com.aiworldengine.shared.error;
+
+import com.aiworldengine.shared.error.BusinessException;
+import com.aiworldengine.shared.web.ApiResponse;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.validation.ConstraintViolationException;
+import java.util.UUID;
+import java.util.stream.Collectors;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.context.support.DefaultMessageSourceResolvable;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+
+@RestControllerAdvice
+public class GlobalExceptionHandler {
+    private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
+
+    @ExceptionHandler(value={BusinessException.class})
+    public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessException ex, HttpServletRequest request) {
+        String requestId = this.requestId(request);
+        return ResponseEntity.badRequest().body(ApiResponse.fail(ex.getCode(), ex.getMessage(), requestId));
+    }
+
+    @ExceptionHandler(value={MethodArgumentNotValidException.class})
+    public ResponseEntity<ApiResponse<Void>> handleValidation(MethodArgumentNotValidException ex, HttpServletRequest request) {
+        String message = ex.getBindingResult().getFieldErrors().stream().map(DefaultMessageSourceResolvable::getDefaultMessage).collect(Collectors.joining("; "));
+        return ResponseEntity.badRequest().body(ApiResponse.fail("VALIDATION_ERROR", message, this.requestId(request)));
+    }
+
+    @ExceptionHandler(value={ConstraintViolationException.class})
+    public ResponseEntity<ApiResponse<Void>> handleConstraint(ConstraintViolationException ex, HttpServletRequest request) {
+        return ResponseEntity.badRequest().body(ApiResponse.fail("VALIDATION_ERROR", ex.getMessage(), this.requestId(request)));
+    }
+
+    @ExceptionHandler(value={BadCredentialsException.class})
+    public ResponseEntity<ApiResponse<Void>> handleBadCredentials(RuntimeException ex, HttpServletRequest request) {
+        return ResponseEntity.status((HttpStatusCode)HttpStatus.UNAUTHORIZED).body(ApiResponse.fail("UNAUTHORIZED", "\u7528\u6237\u540d\u6216\u5bc6\u7801\u9519\u8bef", this.requestId(request)));
+    }
+
+    @ExceptionHandler(value={AccessDeniedException.class})
+    public ResponseEntity<ApiResponse<Void>> handleAccessDenied(AccessDeniedException ex, HttpServletRequest request) {
+        return ResponseEntity.status((HttpStatusCode)HttpStatus.FORBIDDEN).body(ApiResponse.fail("FORBIDDEN", "\u65e0\u6743\u8bbf\u95ee\u8be5\u8d44\u6e90", this.requestId(request)));
+    }
+
+    @ExceptionHandler(value={Exception.class})
+    public ResponseEntity<ApiResponse<Void>> handleUnknown(Exception ex, HttpServletRequest request) {
+        String requestId = this.requestId(request);
+        log.error("Unhandled error requestId={}", (Object)requestId, (Object)ex);
+        return ResponseEntity.status((HttpStatusCode)HttpStatus.INTERNAL_SERVER_ERROR).body(ApiResponse.fail("INTERNAL_ERROR", "\u670d\u52a1\u5668\u5185\u90e8\u9519\u8bef", requestId));
+    }
+
+    private String requestId(HttpServletRequest request) {
+        Object existing = request.getAttribute("requestId");
+        if (existing != null) {
+            return existing.toString();
+        }
+        return UUID.randomUUID().toString().replace("-", "");
+    }
+}
+

@@ -1,0 +1,88 @@
+:root {
+  color: #1f2937;
+  background: #f5f7fb;
+  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+body {
+  margin: 0;
+}
+
+.app-shell {
+  min-height: 100vh;
+}
+
+.app-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  padding: 14px 28px;
+  background: #17365d;
+  color: #fff;
+}
+
+.brand {
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.nav {
+  display: flex;
+  gap: 16px;
+  flex: 1;
+  margin-left: 24px;
+}
+
+.nav a {
+  color: rgba(255, 255, 255, 0.85);
+  text-decoration: none;
+  font-size: 14px;
+}
+
+.nav a.router-link-active {
+  color: #fff;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-shrink: 0;
+}
+
+.username {
+  opacity: 0.9;
+}
+
+.app-main {
+  max-width: 960px;
+  margin: 0 auto;
+  padding: 24px 16px 48px;
+}
+
+.page-card {
+  background: #fff;
+  border-radius: 12px;
+  padding: 24px;
+  box-shadow: 0 8px 24px rgba(23, 54, 93, 0.06);
+}
+
+.page-title {
+  margin: 0 0 8px;
+  font-size: 24px;
+  color: #17365d;
+}
+
+.page-desc {
+  margin: 0 0 20px;
+  color: #64748b;
+}

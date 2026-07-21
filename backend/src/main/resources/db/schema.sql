@@ -1,0 +1,138 @@
+# V1 core schema — 9 tables
+# Run manually against MySQL before starting the app.
+
+CREATE DATABASE IF NOT EXISTS ai_english_learning
+  DEFAULT CHARACTER SET utf8mb4
+  DEFAULT COLLATE utf8mb4_unicode_ci;
+
+USE ai_english_learning;
+
+CREATE TABLE IF NOT EXISTS users (
+  id            BIGINT PRIMARY KEY AUTO_INCREMENT,
+  username      VARCHAR(64)  NOT NULL UNIQUE,
+  email         VARCHAR(128) NULL UNIQUE,
+  password_hash VARCHAR(255) NOT NULL,
+  role          VARCHAR(32)  NOT NULL DEFAULT 'learner',
+  status        VARCHAR(32)  NOT NULL DEFAULT 'active',
+  created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS scenarios (
+  id                 BIGINT PRIMARY KEY AUTO_INCREMENT,
+  code               VARCHAR(64)  NOT NULL UNIQUE,
+  title              VARCHAR(128) NOT NULL,
+  summary            VARCHAR(512) NOT NULL,
+  difficulty         VARCHAR(32)  NOT NULL,
+  topic              VARCHAR(64)  NOT NULL,
+  publish_status     VARCHAR(32)  NOT NULL DEFAULT 'draft',
+  current_version_id BIGINT       NULL,
+  created_by         BIGINT       NULL,
+  created_at         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+);
+
+CREATE TABLE IF NOT EXISTS scenario_versions (
+  id                     BIGINT PRIMARY KEY AUTO_INCREMENT,
+  scenario_id            BIGINT       NOT NULL,
+  version_no             INT          NOT NULL,
+  background             TEXT         NOT NULL,
+  learner_role           VARCHAR(128) NOT NULL,
+  ai_role                VARCHAR(128) NOT NULL,
+  communication_goal     VARCHAR(512) NOT NULL,
+  opening_text           TEXT         NOT NULL,
+  rules_json             JSON         NOT NULL,
+  initial_state_json     JSON         NOT NULL,
+  completion_rules_json  JSON         NOT NULL,
+  feedback_policy_json   JSON         NULL,
+  created_at             DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_scenario_version (scenario_id, version_no),
+  CONSTRAINT fk_sv_scenario FOREIGN KEY (scenario_id) REFERENCES scenarios(id)
+);
+
+CREATE TABLE IF NOT EXISTS learning_instances (
+  id                   BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id              BIGINT      NOT NULL,
+  scenario_id          BIGINT      NOT NULL,
+  scenario_version_id  BIGINT      NOT NULL,
+  lifecycle_status     VARCHAR(32) NOT NULL DEFAULT 'active',
+  started_at           DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  last_interacted_at   DATETIME    NULL,
+  completed_at         DATETIME    NULL,
+  abandoned_at         DATETIME    NULL,
+  created_at           DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at           DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_li_user FOREIGN KEY (user_id) REFERENCES users(id),
+  CONSTRAINT fk_li_scenario FOREIGN KEY (scenario_id) REFERENCES scenarios(id),
+  CONSTRAINT fk_li_version FOREIGN KEY (scenario_version_id) REFERENCES scenario_versions(id)
+);
+
+CREATE TABLE IF NOT EXISTS instance_states (
+  instance_id         BIGINT PRIMARY KEY,
+  state_version       INT          NOT NULL DEFAULT 0,
+  task_progress_json  JSON         NOT NULL,
+  facts_json          JSON         NOT NULL,
+  completion_status   VARCHAR(32)  NOT NULL DEFAULT 'in_progress',
+  updated_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_is_instance FOREIGN KEY (instance_id) REFERENCES learning_instances(id)
+);
+
+CREATE TABLE IF NOT EXISTS interaction_turns (
+  id                  BIGINT PRIMARY KEY AUTO_INCREMENT,
+  instance_id         BIGINT       NOT NULL,
+  user_id             BIGINT       NOT NULL,
+  client_turn_key     VARCHAR(128) NOT NULL,
+  status              VARCHAR(32)  NOT NULL,
+  input_text          TEXT         NOT NULL,
+  failure_code        VARCHAR(64)  NULL,
+  failure_message     VARCHAR(512) NULL,
+  committed_event_id  BIGINT       NULL,
+  created_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  finished_at         DATETIME     NULL,
+  UNIQUE KEY uk_turn_key (instance_id, client_turn_key),
+  CONSTRAINT fk_it_instance FOREIGN KEY (instance_id) REFERENCES learning_instances(id),
+  CONSTRAINT fk_it_user FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS committed_events (
+  id                    BIGINT PRIMARY KEY AUTO_INCREMENT,
+  instance_id           BIGINT       NOT NULL,
+  turn_id               BIGINT       NULL,
+  sequence_no           INT          NOT NULL,
+  event_type            VARCHAR(64)  NOT NULL,
+  input_text            TEXT         NULL,
+  presentation_text     TEXT         NOT NULL,
+  accepted_effects_json JSON         NOT NULL,
+  state_version_after   INT          NOT NULL,
+  created_at            DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_event_seq (instance_id, sequence_no),
+  CONSTRAINT fk_ce_instance FOREIGN KEY (instance_id) REFERENCES learning_instances(id),
+  CONSTRAINT fk_ce_turn FOREIGN KEY (turn_id) REFERENCES interaction_turns(id)
+);
+
+CREATE TABLE IF NOT EXISTS learning_feedbacks (
+  id                       BIGINT PRIMARY KEY AUTO_INCREMENT,
+  instance_id              BIGINT       NOT NULL UNIQUE,
+  goal_completion_summary  TEXT         NULL,
+  strengths_json           JSON         NULL,
+  improvements_json        JSON         NULL,
+  detail_json              JSON         NULL,
+  helpful_mark             VARCHAR(32)  NULL,
+  status                   VARCHAR(32)  NOT NULL DEFAULT 'pending',
+  created_at               DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at               DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_lf_instance FOREIGN KEY (instance_id) REFERENCES learning_instances(id)
+);
+
+CREATE TABLE IF NOT EXISTS ai_call_logs (
+  id             BIGINT PRIMARY KEY AUTO_INCREMENT,
+  turn_id        BIGINT       NULL,
+  instance_id    BIGINT       NOT NULL,
+  provider       VARCHAR(64)  NOT NULL,
+  status         VARCHAR(32)  NOT NULL,
+  latency_ms     INT          NULL,
+  error_summary  VARCHAR(512) NULL,
+  created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_acl_turn FOREIGN KEY (turn_id) REFERENCES interaction_turns(id),
+  CONSTRAINT fk_acl_instance FOREIGN KEY (instance_id) REFERENCES learning_instances(id)
+);

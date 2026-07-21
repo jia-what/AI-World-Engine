@@ -1,0 +1,323 @@
+<template>
+  <div class="page-card">
+    <div class="header-row">
+      <div>
+        <h1 class="page-title">{{ title || '情景互动' }}</h1>
+        <p class="page-desc">实例 #{{ instanceId }} · {{ lifecycleStatus || '...' }}</p>
+      </div>
+      <el-tag v-if="completionStatus" type="info">{{ completionStatus }}</el-tag>
+    </div>
+
+    <div class="goal-box">
+      <strong>沟通目标</strong>
+      <p>{{ communicationGoal || '加载中…' }}</p>
+    </div>
+
+    <div v-if="taskProgressEntries.length" class="progress-box">
+      <strong>任务进度</strong>
+      <ul>
+        <li v-for="item in taskProgressEntries" :key="item.key">
+          <span>{{ item.key }}</span>
+          <el-tag size="small" :type="item.value ? 'success' : 'info'">
+            {{ item.value ? 'done' : 'todo' }}
+          </el-tag>
+        </li>
+      </ul>
+    </div>
+
+    <div class="chat-box">
+      <div v-for="(msg, idx) in messages" :key="idx" class="msg" :class="msg.role">
+        <div class="role">{{ msg.role === 'user' ? 'You' : aiRole }}</div>
+        <div class="text">{{ msg.text }}</div>
+      </div>
+      <el-empty v-if="!messages.length && !loading" description="尚无消息" />
+    </div>
+
+    <el-input
+      v-model="inputText"
+      type="textarea"
+      :rows="3"
+      :disabled="lifecycleStatus !== 'active'"
+      placeholder="输入你的英文行动或对话，例如：I'd like to check in."
+      @keydown.ctrl.enter="send"
+    />
+    <div class="send-row">
+      <el-button type="primary" :loading="sending" :disabled="lifecycleStatus !== 'active'" @click="send">
+        {{ sending ? 'AI 思考中…' : '发送' }}
+      </el-button>
+      <el-button :loading="loading" @click="reload">刷新恢复</el-button>
+      <el-button
+        v-if="completionStatus === 'ready_to_complete' && lifecycleStatus !== 'completed'"
+        type="success"
+        :loading="completing"
+        @click="completeLearning"
+      >
+        完成情景
+      </el-button>
+    </div>
+
+    <div v-if="feedbackVisible" id="learning-feedback" class="feedback-box">
+      <div class="feedback-title">
+        <strong>学习反馈</strong>
+        <el-tag size="small" type="success">{{ feedback?.status || 'generated' }}</el-tag>
+      </div>
+      <p class="feedback-summary">{{ feedback?.goalCompletionSummary || '暂无摘要' }}</p>
+      <div v-if="strengthItems.length" class="feedback-section">
+        <h3>做得好的地方</h3>
+        <ul>
+          <li v-for="(item, idx) in strengthItems" :key="'s-' + idx">{{ item }}</li>
+        </ul>
+      </div>
+      <div v-if="improvementItems.length" class="feedback-section">
+        <h3>可以改进</h3>
+        <ul>
+          <li v-for="(item, idx) in improvementItems" :key="'i-' + idx">
+            <template v-if="typeof item === 'string'">{{ item }}</template>
+            <template v-else>
+              <span class="muted">{{ item.original }}</span>
+              →
+              <span>{{ item.suggestion }}</span>
+            </template>
+          </li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed, nextTick, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import {
+  completeInstance,
+  getFeedback,
+  getInstance,
+  submitTurn,
+  type LearningFeedback,
+} from '../../api/learning'
+
+type ImprovementItem = string | { original?: string; suggestion?: string }
+
+const route = useRoute()
+const instanceId = String(route.params.instanceId)
+const inputText = ref('')
+const sending = ref(false)
+const loading = ref(false)
+const completing = ref(false)
+const title = ref('')
+const communicationGoal = ref('')
+const lifecycleStatus = ref('')
+const completionStatus = ref('')
+const aiRole = ref('Clerk')
+const taskProgress = ref<Record<string, boolean>>({})
+const messages = ref<{ role: 'user' | 'ai'; text: string }[]>([])
+const feedback = ref<LearningFeedback | null>(null)
+
+const taskProgressEntries = computed(() =>
+  Object.entries(taskProgress.value).map(([key, value]) => ({ key, value: Boolean(value) })),
+)
+
+const feedbackVisible = computed(
+  () => Boolean(feedback.value && feedback.value.status && feedback.value.status !== 'pending'),
+)
+
+const strengthItems = computed(() => {
+  const raw = feedback.value?.strengths
+  return Array.isArray(raw) ? raw.map((item) => String(item)) : []
+})
+
+const improvementItems = computed(() => {
+  const raw = feedback.value?.improvements
+  if (!Array.isArray(raw)) return [] as ImprovementItem[]
+  return raw as ImprovementItem[]
+})
+
+onMounted(() => {
+  reload()
+})
+
+async function reload() {
+  loading.value = true
+  try {
+    const res = await getInstance(instanceId)
+    if (!res.success) {
+      throw new Error(res.error?.message || '恢复失败')
+    }
+    const data = res.data
+    title.value = data.title || ''
+    communicationGoal.value = data.communicationGoal || ''
+    lifecycleStatus.value = data.lifecycleStatus || ''
+    completionStatus.value = data.completionStatus || ''
+    aiRole.value = data.aiRole || 'Clerk'
+    taskProgress.value = (data.taskProgress as Record<string, boolean>) || {}
+    messages.value = (data.recentEvents || []).flatMap((e) => {
+      const rows: { role: 'user' | 'ai'; text: string }[] = []
+      if (e.inputText) rows.push({ role: 'user', text: e.inputText })
+      if (e.presentationText) rows.push({ role: 'ai', text: e.presentationText })
+      return rows
+    })
+    await loadFeedbackIfNeeded(data.lifecycleStatus)
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '恢复失败')
+  } finally {
+    loading.value = false
+  }
+}
+
+async function loadFeedbackIfNeeded(status?: string) {
+  if (status !== 'completed') return
+  try {
+    const res = await getFeedback(instanceId)
+    if (res.success && res.data) feedback.value = res.data
+  } catch {
+    // optional
+  }
+}
+
+async function send() {
+  if (!inputText.value.trim()) {
+    ElMessage.warning('请输入英文内容')
+    return
+  }
+  sending.value = true
+  try {
+    const res = await submitTurn(instanceId, {
+      clientTurnKey: `ui-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+      inputText: inputText.value.trim(),
+    })
+    if (!res.success) throw new Error(res.error?.message || '提交失败')
+    const data = res.data
+    messages.value.push({ role: 'user', text: inputText.value.trim() })
+    if (data.presentationText) messages.value.push({ role: 'ai', text: String(data.presentationText) })
+    if (data.taskProgress && typeof data.taskProgress === 'object') {
+      taskProgress.value = data.taskProgress as Record<string, boolean>
+    }
+    if (data.completionStatus) completionStatus.value = String(data.completionStatus)
+    inputText.value = ''
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '提交失败')
+  } finally {
+    sending.value = false
+  }
+}
+
+async function completeLearning() {
+  completing.value = true
+  try {
+    const res = await completeInstance(instanceId)
+    if (!res.success) throw new Error(res.error?.message || '完成失败')
+    feedback.value = res.data
+    ElMessage.success('情景已完成，下方可查看学习反馈')
+    await reload()
+    await nextTick()
+    document.getElementById('learning-feedback')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '完成失败')
+  } finally {
+    completing.value = false
+  }
+}
+</script>
+
+<style scoped>
+.header-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 12px;
+}
+.goal-box,
+.progress-box {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  background: #eef4ff;
+  border-radius: 8px;
+}
+.goal-box p {
+  margin: 6px 0 0;
+}
+.progress-box ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+  gap: 8px;
+}
+.progress-box li {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+}
+.chat-box {
+  min-height: 240px;
+  margin-bottom: 16px;
+  padding: 12px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+  background: #fafbfc;
+}
+.msg {
+  margin-bottom: 12px;
+}
+.msg .role {
+  font-size: 12px;
+  color: #94a3b8;
+  margin-bottom: 4px;
+}
+.msg.user .text {
+  background: #dbeafe;
+}
+.msg.ai .text {
+  background: #fff;
+  border: 1px solid #e2e8f0;
+}
+.msg .text {
+  display: inline-block;
+  padding: 8px 12px;
+  border-radius: 8px;
+  white-space: pre-wrap;
+}
+.send-row {
+  margin-top: 12px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.feedback-box {
+  margin-top: 20px;
+  padding: 16px;
+  border: 1px solid #bbf7d0;
+  border-radius: 10px;
+  background: #f0fdf4;
+}
+.feedback-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+.feedback-summary {
+  margin: 0 0 12px;
+  line-height: 1.5;
+}
+.feedback-section h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+.feedback-section ul {
+  margin: 0 0 12px;
+  padding-left: 18px;
+}
+.feedback-section li {
+  margin-bottom: 4px;
+  line-height: 1.45;
+}
+.muted {
+  color: #64748b;
+  text-decoration: line-through;
+}
+</style>

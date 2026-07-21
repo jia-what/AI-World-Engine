@@ -27,17 +27,32 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
-dist/
-build/
 *.egg-info/
 
 # Node
 node_modules/
 npm-debug.log*
 yarn-error.log*
+frontend/dist/
+frontend/.vite/
+frontend/tsconfig.tsbuildinfo
+
+# Java / Maven
+backend/target/
+backend/_decompiled/
+backend/tools/
+*.class
+*.jar
+*.war
+.mvn/wrapper/maven-wrapper.jar
+
+# Local overrides
+backend/src/main/resources/application-local.yml
 
 # Logs & temp
 *.log
 tmp/
 temp/
 .cache/
+build/
+dist/

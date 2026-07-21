@@ -1,0 +1,38 @@
+server:
+  port: 8080
+
+spring:
+  application:
+    name: ai-english-learning-backend
+  datasource:
+    url: jdbc:mysql://localhost:3306/ai_english_learning?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false
+    username: root
+    password: 12345678
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  sql:
+    init:
+      mode: never
+
+mybatis:
+  mapper-locations: classpath:mapper/**/*.xml
+  configuration:
+    map-underscore-to-camel-case: true
+
+app:
+  jwt:
+    secret: "change-me-to-a-long-random-secret-key-at-least-32-chars"
+    expire-seconds: 86400
+  cors:
+    allowed-origins: "http://localhost:5173"
+  ai:
+    # mock | llm — default mock keeps demos working without API keys
+    provider: mock
+    base-url: ${AI_BASE_URL:https://api.openai.com/v1}
+    api-key: ${AI_API_KEY:}
+    model: ${AI_MODEL:gpt-4o-mini}
+    timeout-ms: 30000
+    temperature: 0.4
+
+logging:
+  level:
+    com.aiworldengine: INFO

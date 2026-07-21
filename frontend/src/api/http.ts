@@ -1,0 +1,46 @@
+import axios from 'axios'
+import { useAuthStore } from '../stores/auth'
+
+export const http = axios.create({
+  baseURL: '/api/v1',
+  timeout: 60000,
+})
+
+http.interceptors.request.use((config) => {
+  const auth = useAuthStore()
+  if (auth.token) {
+    config.headers.Authorization = `Bearer ${auth.token}`
+  }
+  return config
+})
+
+const FRIENDLY: Record<string, string> = {
+  AI_UNAVAILABLE: 'AI 暂时不可用，请稍后重试（或切换到 mock 演示）',
+  PROPOSAL_REJECTED: '本回合提案未通过校验，进度未更新，请换一种表达再试',
+  INSTANCE_NOT_ACTIVE: '当前实例不可互动（可能已暂停或完成）',
+  DUPLICATE_TURN: '重复提交，已返回之前的结果',
+  UNAUTHORIZED: '登录已失效，请重新登录',
+  FORBIDDEN: '无权访问该资源',
+  NOT_FOUND: '资源不存在',
+  CONFLICT: '操作冲突，请刷新后重试',
+  VALIDATION_ERROR: '输入不合法',
+}
+
+http.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const code = error.response?.data?.error?.code as string | undefined
+    const serverMessage = error.response?.data?.error?.message as string | undefined
+    const message = (code && FRIENDLY[code]) || serverMessage || error.message || '请求失败'
+    const err = new Error(message) as Error & { code?: string }
+    err.code = code
+    return Promise.reject(err)
+  },
+)
+
+export type ApiEnvelope<T> = {
+  success: boolean
+  data: T
+  error?: { code: string; message: string }
+  requestId?: string
+}

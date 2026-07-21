@@ -1,0 +1,129 @@
+import { http, type ApiEnvelope } from './http'
+
+export async function register(payload: {
+  username: string
+  password: string
+  email?: string
+}) {
+  const { data } = await http.post<ApiEnvelope<{ userId: number; username: string; role: string }>>(
+    '/auth/register',
+    payload,
+  )
+  return data
+}
+
+export async function login(payload: { username: string; password: string }) {
+  const { data } = await http.post<
+    ApiEnvelope<{
+      accessToken: string
+      tokenType: string
+      expiresIn: number
+      user: { userId: number; username: string; role: string }
+    }>
+  >('/auth/login', payload)
+  return data
+}
+
+export async function listScenarios() {
+  const { data } = await http.get<ApiEnvelope<{ items: ScenarioItem[] }>>('/scenarios')
+  return data
+}
+
+export async function getScenario(scenarioId: number | string) {
+  const { data } = await http.get<ApiEnvelope<ScenarioDetail>>(`/scenarios/${scenarioId}`)
+  return data
+}
+
+export async function createInstance(scenarioId: number) {
+  const { data } = await http.post<ApiEnvelope<{ instanceId: number } & Record<string, unknown>>>(
+    '/instances',
+    { scenarioId },
+  )
+  return data
+}
+
+export async function listInstances(status?: string) {
+  const { data } = await http.get<
+    ApiEnvelope<{
+      items: {
+        instanceId: number
+        scenarioTitle?: string
+        lifecycleStatus?: string
+        lastInteractedAt?: string
+        startedAt?: string
+      }[]
+    }>
+  >('/instances', { params: status ? { status } : undefined })
+  return data
+}
+
+export async function getInstance(instanceId: number | string) {
+  const { data } = await http.get<
+    ApiEnvelope<{
+      instanceId: number
+      scenarioId: number
+      title?: string
+      lifecycleStatus?: string
+      stateVersion?: number
+      communicationGoal?: string
+      learnerRole?: string
+      aiRole?: string
+      taskProgress?: Record<string, unknown>
+      facts?: Record<string, unknown>
+      completionStatus?: string
+      recentEvents?: {
+        sequenceNo?: number
+        inputText?: string
+        presentationText?: string
+        stateVersionAfter?: number
+        createdAt?: string
+      }[]
+    }>
+  >(`/instances/${instanceId}`)
+  return data
+}
+
+export async function submitTurn(
+  instanceId: number | string,
+  payload: { clientTurnKey: string; inputText: string },
+) {
+  const { data } = await http.post<ApiEnvelope<Record<string, unknown>>>(
+    `/instances/${instanceId}/turns`,
+    payload,
+  )
+  return data
+}
+
+export async function completeInstance(instanceId: number | string) {
+  const { data } = await http.post<ApiEnvelope<LearningFeedback>>(`/instances/${instanceId}/complete`)
+  return data
+}
+
+export async function getFeedback(instanceId: number | string) {
+  const { data } = await http.get<ApiEnvelope<LearningFeedback>>(`/instances/${instanceId}/feedback`)
+  return data
+}
+
+export type LearningFeedback = {
+  status?: string
+  goalCompletionSummary?: string
+  strengths?: unknown
+  improvements?: unknown
+  helpfulMark?: string | null
+}
+
+export type ScenarioItem = {
+  scenarioId: number
+  title: string
+  summary: string
+  difficulty: string
+  topic: string
+  communicationGoal?: string
+}
+
+export type ScenarioDetail = ScenarioItem & {
+  learnerRole?: string
+  aiRole?: string
+  background?: string
+  openingPreview?: string
+}

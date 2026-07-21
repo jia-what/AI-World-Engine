@@ -1,0 +1,35 @@
+<template>
+  <div class="app-shell">
+    <header class="app-header" v-if="showHeader">
+      <div class="brand" @click="$router.push('/scenarios')">AI 英语互动学习</div>
+      <nav v-if="auth.isAuthenticated" class="nav">
+        <RouterLink to="/scenarios">情景</RouterLink>
+        <RouterLink to="/my-learning">我的学习</RouterLink>
+      </nav>
+      <div class="header-actions" v-if="auth.isAuthenticated">
+        <span class="username">{{ auth.username }}</span>
+        <el-button text type="primary" @click="logout">退出</el-button>
+      </div>
+    </header>
+    <main class="app-main">
+      <RouterView />
+    </main>
+  </div>
+</template>
+
+<script setup lang="ts">
+import { computed } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
+import { useAuthStore } from './stores/auth'
+
+const route = useRoute()
+const router = useRouter()
+const auth = useAuthStore()
+
+const showHeader = computed(() => route.name !== 'login' && route.name !== 'register')
+
+function logout() {
+  auth.logout()
+  router.push({ name: 'login' })
+}
+</script>
