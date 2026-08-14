@@ -9,58 +9,175 @@ import org.springframework.stereotype.Component;
 
 @Component
 public class ProposalValidator {
+    public static final int DEFAULT_MAX_EXTRA_TURNS = 2;
+
     private final JsonSupport jsonSupport;
 
     public ProposalValidator(JsonSupport jsonSupport) {
         this.jsonSupport = jsonSupport;
     }
 
-    public ValidatedEffects validate(Proposal proposal, String currentTaskProgressJson, String currentFactsJson) {
+    public ValidatedEffects validate(
+            Proposal proposal,
+            String currentTaskProgressJson,
+            String currentFactsJson,
+            String completionRulesJson
+    ) {
         JsonNode effects;
         if (proposal == null || proposal.presentationText() == null || proposal.presentationText().isBlank()) {
-            throw new BusinessException("PROPOSAL_REJECTED", "\u63d0\u6848\u7f3a\u5c11\u5c55\u793a\u6587\u672c");
+            throw new BusinessException("PROPOSAL_REJECTED", "提案缺少展示文本");
         }
         if (proposal.candidateEffectsJson() == null || proposal.candidateEffectsJson().isBlank()) {
-            throw new BusinessException("PROPOSAL_REJECTED", "\u63d0\u6848\u7f3a\u5c11\u5019\u9009\u6548\u679c");
+            throw new BusinessException("PROPOSAL_REJECTED", "提案缺少候选效果");
         }
         try {
             effects = this.jsonSupport.readTree(proposal.candidateEffectsJson());
-        }
-        catch (IllegalArgumentException ex) {
-            throw new BusinessException("PROPOSAL_REJECTED", "\u5019\u9009\u6548\u679c\u4e0d\u662f\u5408\u6cd5 JSON");
+        } catch (IllegalArgumentException ex) {
+            throw new BusinessException("PROPOSAL_REJECTED", "候选效果不是合法 JSON");
         }
         if (!effects.isObject()) {
-            throw new BusinessException("PROPOSAL_REJECTED", "\u5019\u9009\u6548\u679c\u5fc5\u987b\u662f\u5bf9\u8c61");
+            throw new BusinessException("PROPOSAL_REJECTED", "候选效果必须是对象");
         }
-        ObjectNode taskProgress = (ObjectNode)this.jsonSupport.readTree(currentTaskProgressJson);
-        ObjectNode facts = (ObjectNode)this.jsonSupport.readTree(currentFactsJson);
-        String completionStatus = "in_progress";
+        ObjectNode taskProgress = (ObjectNode) this.jsonSupport.readTree(currentTaskProgressJson);
+        ObjectNode facts = (ObjectNode) this.jsonSupport.readTree(currentFactsJson);
         if (effects.has("taskProgress") && effects.get("taskProgress").isObject()) {
             effects.get("taskProgress").fields().forEachRemaining(entry -> {
-                if (!taskProgress.has((String)entry.getKey())) {
-                    throw new BusinessException("PROPOSAL_REJECTED", "\u975e\u6cd5\u4efb\u52a1\u8fdb\u5ea6\u5b57\u6bb5: " + (String)entry.getKey());
+                if (!taskProgress.has(entry.getKey())) {
+                    throw new BusinessException("PROPOSAL_REJECTED", "非法任务进度字段: " + entry.getKey());
                 }
-                if (!((JsonNode)entry.getValue()).isBoolean() && !((JsonNode)entry.getValue()).isIntegralNumber()) {
-                    throw new BusinessException("PROPOSAL_REJECTED", "\u4efb\u52a1\u8fdb\u5ea6\u503c\u5fc5\u987b\u662f\u5e03\u5c14\u7c7b\u578b: " + (String)entry.getKey());
+                JsonNode value = entry.getValue();
+                if (!value.isBoolean() && !value.isIntegralNumber()) {
+                    throw new BusinessException("PROPOSAL_REJECTED", "任务进度值必须是布尔类型: " + entry.getKey());
                 }
-                boolean flag = ((JsonNode)entry.getValue()).isBoolean() ? ((JsonNode)entry.getValue()).asBoolean() : ((JsonNode)entry.getValue()).asInt() != 0;
-                taskProgress.put((String)entry.getKey(), flag);
+                boolean flag = value.isBoolean() ? value.asBoolean() : value.asInt() != 0;
+                taskProgress.put(entry.getKey(), flag);
             });
         }
         if (effects.has("facts") && effects.get("facts").isObject()) {
-            effects.get("facts").fields().forEachRemaining(entry -> facts.set((String)entry.getKey(), (JsonNode)entry.getValue()));
+            effects.get("facts").fields().forEachRemaining(entry -> facts.set(entry.getKey(), entry.getValue()));
         }
-        if (effects.hasNonNull("completionStatus") && !(completionStatus = effects.get("completionStatus").asText()).equals("in_progress") && !completionStatus.equals("ready_to_complete") && !completionStatus.equals("completed")) {
-            throw new BusinessException("PROPOSAL_REJECTED", "\u975e\u6cd5\u5b8c\u6210\u72b6\u6001");
-        }
+        String proposedStatus = effects.hasNonNull("completionStatus")
+                ? effects.get("completionStatus").asText()
+                : "in_progress";
+        String completionStatus = resolveCompletionStatus(proposedStatus, taskProgress, completionRulesJson);
         ObjectNode accepted = this.jsonSupport.objectNode();
-        accepted.set("taskProgress", (JsonNode)taskProgress);
-        accepted.set("facts", (JsonNode)facts);
+        accepted.set("taskProgress", taskProgress);
+        accepted.set("facts", facts);
         accepted.put("completionStatus", completionStatus);
-        return new ValidatedEffects(proposal.presentationText().trim(), this.jsonSupport.write(taskProgress), this.jsonSupport.write(facts), completionStatus, this.jsonSupport.write(accepted), proposal.lightweightHintsJson());
+        return new ValidatedEffects(
+                proposal.presentationText().trim(),
+                this.jsonSupport.write(taskProgress),
+                this.jsonSupport.write(facts),
+                completionStatus,
+                this.jsonSupport.write(accepted),
+                proposal.lightweightHintsJson()
+        );
     }
 
-    public record ValidatedEffects(String presentationText, String taskProgressJson, String factsJson, String completionStatus, String acceptedEffectsJson, String lightweightHintsJson) {
+    /**
+     * Runtime owns completion: requiredFlags in the scenario version decide ready_to_complete.
+     * AI may propose a status; it cannot complete the instance, and cannot skip the rule check.
+     */
+    public String resolveCompletionStatus(String proposed, ObjectNode taskProgress, String completionRulesJson) {
+        String status = proposed == null || proposed.isBlank() ? "in_progress" : proposed.trim();
+        if ("completed".equals(status)) {
+            status = "ready_to_complete";
+        }
+        if (!"in_progress".equals(status) && !"ready_to_complete".equals(status)) {
+            throw new BusinessException("PROPOSAL_REJECTED", "非法完成状态");
+        }
+        if (requiredFlagsSatisfied(taskProgress, completionRulesJson)) {
+            return "ready_to_complete";
+        }
+        return "in_progress";
+    }
+
+    public boolean requiredFlagsSatisfied(String taskProgressJson, String completionRulesJson) {
+        JsonNode progress = this.jsonSupport.readTree(taskProgressJson);
+        if (!progress.isObject()) {
+            return false;
+        }
+        return requiredFlagsSatisfied((ObjectNode) progress, completionRulesJson);
+    }
+
+    public boolean requiredFlagsSatisfied(ObjectNode taskProgress, String completionRulesJson) {
+        JsonNode rules = this.jsonSupport.readTree(completionRulesJson);
+        JsonNode flags = rules.path("requiredFlags");
+        if (!flags.isArray() || flags.isEmpty()) {
+            return false;
+        }
+        for (JsonNode flag : flags) {
+            String key = flag.asText();
+            if (key == null || key.isBlank() || !taskProgress.path(key).asBoolean(false)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    public int maxExtraTurns(String completionRulesJson) {
+        JsonNode value = this.jsonSupport.readTree(completionRulesJson).path("maxExtraTurns");
+        if (value.isIntegralNumber()) {
+            return Math.max(0, value.asInt());
+        }
+        return DEFAULT_MAX_EXTRA_TURNS;
+    }
+
+    public int extraTurnsUsed(Iterable<String> acceptedEffectsJsonList, String completionRulesJson) {
+        int readyTurns = 0;
+        if (acceptedEffectsJsonList != null) {
+            for (String json : acceptedEffectsJsonList) {
+                if (acceptedEffectsIndicateReady(json, completionRulesJson)) {
+                    readyTurns++;
+                }
+            }
+        }
+        return Math.max(0, readyTurns - 1);
+    }
+
+    public EpilogueLimit evaluateEpilogue(
+            boolean goalReached,
+            Iterable<String> acceptedEffectsJsonList,
+            String completionRulesJson
+    ) {
+        int max = maxExtraTurns(completionRulesJson);
+        if (!goalReached) {
+            return new EpilogueLimit(max, 0, max, false, true);
+        }
+        int used = extraTurnsUsed(acceptedEffectsJsonList, completionRulesJson);
+        int remaining = Math.max(0, max - used);
+        return new EpilogueLimit(max, used, remaining, true, used < max);
+    }
+
+    public boolean acceptedEffectsIndicateReady(String acceptedEffectsJson, String completionRulesJson) {
+        JsonNode accepted = this.jsonSupport.readTree(acceptedEffectsJson);
+        if (!accepted.isObject() || accepted.isEmpty()) {
+            return false;
+        }
+        JsonNode progress = accepted.get("taskProgress");
+        if (progress != null && progress.isObject()) {
+            return requiredFlagsSatisfied((ObjectNode) progress, completionRulesJson);
+        }
+        String status = accepted.path("completionStatus").asText("");
+        return "ready_to_complete".equals(status) || "completed".equals(status);
+    }
+
+    public record EpilogueLimit(
+            int maxExtraTurns,
+            int extraTurnsUsed,
+            int extraTurnsRemaining,
+            boolean goalReached,
+            boolean canContinue
+    ) {
+    }
+
+    public record ValidatedEffects(
+            String presentationText,
+            String taskProgressJson,
+            String factsJson,
+            String completionStatus,
+            String acceptedEffectsJson,
+            String lightweightHintsJson
+    ) {
     }
 }
-

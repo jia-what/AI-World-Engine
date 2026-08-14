@@ -24,11 +24,16 @@ Edit `application.yml` datasource password. Run:
 mvn spring-boot:run
 ```
 
-LLM（可选）：复制 `application-local.yml.example` → `application-local.yml`，然后：
+LLM（可选，DeepSeek 示例）：复制 `application-local.yml.example` → `application-local.yml`，填入 DeepSeek Key，然后：
 
 ```bash
-mvn spring-boot:run -Dspring-boot.run.profiles=local
+mvn spring-boot:run "-Dspring-boot.run.profiles=local"
 ```
+
+DeepSeek 默认建议：
+
+- `base-url: https://api.deepseek.com`
+- `model: deepseek-v4-flash`
 
 ## Package Rules
 

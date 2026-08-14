@@ -71,6 +71,10 @@ export async function getInstance(instanceId: number | string) {
       taskProgress?: Record<string, unknown>
       facts?: Record<string, unknown>
       completionStatus?: string
+      maxExtraTurns?: number
+      extraTurnsUsed?: number
+      extraTurnsRemaining?: number
+      canContinue?: boolean
       recentEvents?: {
         sequenceNo?: number
         inputText?: string
@@ -110,6 +114,7 @@ export type LearningFeedback = {
   strengths?: unknown
   improvements?: unknown
   helpfulMark?: string | null
+  disclaimer?: string
 }
 
 export type ScenarioItem = {

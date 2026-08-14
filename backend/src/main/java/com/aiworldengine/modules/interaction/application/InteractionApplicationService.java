@@ -30,6 +30,8 @@ public class InteractionApplicationService {
         data.put("taskProgress", this.jsonSupport.toMap(result.taskProgressJson()));
         data.put("facts", this.jsonSupport.toMap(result.factsJson()));
         data.put("completionStatus", result.completionStatus());
+        data.put("extraTurnsRemaining", result.extraTurnsRemaining());
+        data.put("canContinue", result.canContinue());
         data.put("lightweightHints", this.jsonSupport.toList(result.lightweightHintsJson() == null ? "[]" : result.lightweightHintsJson()));
         return data;
     }

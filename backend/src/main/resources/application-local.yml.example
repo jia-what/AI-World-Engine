@@ -1,11 +1,17 @@
 # Copy to application-local.yml (gitignored) and fill secrets.
-# Or set environment variables: AI_API_KEY, AI_BASE_URL, AI_MODEL
+# Do NOT commit application-local.yml.
+#
+# DeepSeek (OpenAI-compatible):
+#   Key: https://platform.deepseek.com/
+#   Docs: https://api-docs.deepseek.com/
 
 app:
   ai:
     provider: llm
-    base-url: https://api.openai.com/v1
-    api-key: sk-your-key-here
-    model: gpt-4o-mini
-    timeout-ms: 30000
+    # Our client calls: {base-url}/chat/completions
+    base-url: https://api.deepseek.com
+    api-key: sk-your-deepseek-key-here
+    # Prefer current model ids; deepseek-chat is legacy (deprecate ~2026-07-24)
+    model: deepseek-v4-flash
+    timeout-ms: 60000
     temperature: 0.4

@@ -33,21 +33,27 @@
       <el-empty v-if="!messages.length && !loading" description="尚无消息" />
     </div>
 
+    <div v-if="goalBannerVisible" class="epilogue-box" :class="{ locked: !inputEnabled }">
+      <strong>{{ inputEnabled ? '沟通目标已达成' : '补充互动已结束' }}</strong>
+      <p v-if="inputEnabled">还可以再聊 {{ extraTurnsRemaining }} 轮，之后请点击「完成情景」。</p>
+      <p v-else>请点击「完成情景」查看学习反馈。不能再继续对话。</p>
+    </div>
+
     <el-input
       v-model="inputText"
       type="textarea"
       :rows="3"
-      :disabled="lifecycleStatus !== 'active'"
-      placeholder="输入你的英文行动或对话，例如：I'd like to check in."
+      :disabled="!inputEnabled"
+      :placeholder="inputPlaceholder"
       @keydown.ctrl.enter="send"
     />
     <div class="send-row">
-      <el-button type="primary" :loading="sending" :disabled="lifecycleStatus !== 'active'" @click="send">
+      <el-button type="primary" :loading="sending" :disabled="!inputEnabled" @click="send">
         {{ sending ? 'AI 思考中…' : '发送' }}
       </el-button>
       <el-button :loading="loading" @click="reload">刷新恢复</el-button>
       <el-button
-        v-if="completionStatus === 'ready_to_complete' && lifecycleStatus !== 'completed'"
+        v-if="canComplete"
         type="success"
         :loading="completing"
         @click="completeLearning"
@@ -62,6 +68,7 @@
         <el-tag size="small" type="success">{{ feedback?.status || 'generated' }}</el-tag>
       </div>
       <p class="feedback-summary">{{ feedback?.goalCompletionSummary || '暂无摘要' }}</p>
+      <p v-if="feedback?.disclaimer" class="feedback-disclaimer">{{ feedback.disclaimer }}</p>
       <div v-if="strengthItems.length" class="feedback-section">
         <h3>做得好的地方</h3>
         <ul>
@@ -114,8 +121,39 @@ const taskProgress = ref<Record<string, boolean>>({})
 const messages = ref<{ role: 'user' | 'ai'; text: string }[]>([])
 const feedback = ref<LearningFeedback | null>(null)
 
+const extraTurnsRemaining = ref<number | null>(null)
+const canContinue = ref(true)
+
 const taskProgressEntries = computed(() =>
   Object.entries(taskProgress.value).map(([key, value]) => ({ key, value: Boolean(value) })),
+)
+
+const allTasksDone = computed(
+  () =>
+    taskProgressEntries.value.length > 0 &&
+    taskProgressEntries.value.every((item) => item.value),
+)
+
+const canComplete = computed(
+  () =>
+    lifecycleStatus.value !== 'completed' &&
+    (completionStatus.value === 'ready_to_complete' ||
+      completionStatus.value === 'completed' ||
+      allTasksDone.value),
+)
+
+const inputEnabled = computed(
+  () => lifecycleStatus.value === 'active' && canContinue.value,
+)
+
+const goalBannerVisible = computed(
+  () => canComplete.value && lifecycleStatus.value === 'active',
+)
+
+const inputPlaceholder = computed(() =>
+  inputEnabled.value
+    ? "输入你的英文行动或对话，例如：I'd like to check in."
+    : '沟通目标已达成，请完成情景',
 )
 
 const feedbackVisible = computed(
@@ -157,6 +195,10 @@ async function reload() {
       if (e.presentationText) rows.push({ role: 'ai', text: e.presentationText })
       return rows
     })
+    if (data.completionStatus) completionStatus.value = String(data.completionStatus)
+    extraTurnsRemaining.value =
+      typeof data.extraTurnsRemaining === 'number' ? data.extraTurnsRemaining : extraTurnsRemaining.value
+    if (typeof data.canContinue === 'boolean') canContinue.value = data.canContinue
     await loadFeedbackIfNeeded(data.lifecycleStatus)
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : '恢复失败')
@@ -194,8 +236,15 @@ async function send() {
       taskProgress.value = data.taskProgress as Record<string, boolean>
     }
     if (data.completionStatus) completionStatus.value = String(data.completionStatus)
+    if (typeof data.extraTurnsRemaining === 'number') extraTurnsRemaining.value = data.extraTurnsRemaining
+    if (typeof data.canContinue === 'boolean') canContinue.value = data.canContinue
     inputText.value = ''
   } catch (e) {
+    const err = e as Error & { code?: string }
+    if (err.code === 'GOAL_REACHED') {
+      canContinue.value = false
+      extraTurnsRemaining.value = 0
+    }
     ElMessage.error(e instanceof Error ? e.message : '提交失败')
   } finally {
     sending.value = false
@@ -252,6 +301,20 @@ async function completeLearning() {
   gap: 8px;
   font-size: 13px;
 }
+.epilogue-box {
+  margin-bottom: 16px;
+  padding: 12px 14px;
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  border-radius: 8px;
+}
+.epilogue-box.locked {
+  background: #fff7ed;
+  border-color: #fed7aa;
+}
+.epilogue-box p {
+  margin: 6px 0 0;
+}
 .chat-box {
   min-height: 240px;
   margin-bottom: 16px;
@@ -301,8 +364,13 @@ async function completeLearning() {
   margin-bottom: 8px;
 }
 .feedback-summary {
-  margin: 0 0 12px;
+  margin: 0 0 8px;
   line-height: 1.5;
+}
+.feedback-disclaimer {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: #64748b;
 }
 .feedback-section h3 {
   margin: 0 0 6px;

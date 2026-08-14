@@ -95,7 +95,15 @@ public class WorldRuntime {
         }
         Map<String, Object> version = this.scenarioMapper.findVersionBundle(instance.getScenarioVersionId());
         if (version == null || version.isEmpty()) {
-            throw new BusinessException("NOT_FOUND", "\u60c5\u666f\u7248\u672c\u4e0d\u5b58\u5728");
+            throw new BusinessException("NOT_FOUND", "情景版本不存在");
+        }
+        String completionRulesJson = version.get("completionRulesJson") == null
+                ? null
+                : String.valueOf(version.get("completionRulesJson"));
+        ProposalValidator.EpilogueLimit epilogue = this.evaluateEpilogue(command.instanceId(), state, completionRulesJson);
+        if (epilogue.goalReached() && !epilogue.canContinue()) {
+            this.interactionTurnMapper.markFailed(turn.getId(), "GOAL_REACHED", "沟通目标已达成，请完成情景");
+            throw new BusinessException("GOAL_REACHED", "沟通目标已达成，补充互动已用完，请完成情景");
         }
         String currentStateJson = this.buildCurrentStateJson(state);
         String recentEventsJson = this.buildRecentEventsJson(command.instanceId());
@@ -115,7 +123,12 @@ public class WorldRuntime {
             throw new BusinessException("AI_UNAVAILABLE", "\u6a21\u578b\u670d\u52a1\u6682\u65f6\u4e0d\u53ef\u7528\uff0c\u8bf7\u91cd\u8bd5");
         }
         try {
-            validated = this.proposalValidator.validate(proposal, state.getTaskProgressJson(), state.getFactsJson());
+            validated = this.proposalValidator.validate(
+                    proposal,
+                    state.getTaskProgressJson(),
+                    state.getFactsJson(),
+                    completionRulesJson
+            );
         }
         catch (BusinessException ex) {
             this.interactionTurnMapper.markFailed(turn.getId(), ex.getCode(), ex.getMessage());
@@ -128,7 +141,13 @@ public class WorldRuntime {
             this.interactionTurnMapper.markFailed(turn.getId(), ex.getCode(), ex.getMessage());
             throw ex;
         }
-        return new TurnResult(turn.getId(), "committed", commitResult.stateVersion(), validated.presentationText(), validated.taskProgressJson(), validated.factsJson(), validated.completionStatus(), validated.lightweightHintsJson());
+        InstanceStateEntity latest = this.instanceStateMapper.findByInstanceId(command.instanceId());
+        ProposalValidator.EpilogueLimit after = this.evaluateEpilogue(
+                command.instanceId(),
+                latest == null ? state : latest,
+                completionRulesJson
+        );
+        return this.toTurnResult(turn.getId(), commitResult.stateVersion(), validated.presentationText(), validated.taskProgressJson(), validated.factsJson(), validated.completionStatus(), validated.lightweightHintsJson(), after);
     }
 
     private LearningInstanceEntity requireOwnedInstance(Long instanceId, Long userId) {
@@ -162,13 +181,62 @@ public class WorldRuntime {
         return this.jsonSupport.write(rows);
     }
 
+    private ProposalValidator.EpilogueLimit evaluateEpilogue(Long instanceId, InstanceStateEntity state, String completionRulesJson) {
+        boolean goalReached = this.proposalValidator.requiredFlagsSatisfied(state.getTaskProgressJson(), completionRulesJson);
+        List<String> accepted = this.committedEventMapper.listByInstance(instanceId, 200).stream()
+                .map(CommittedEventEntity::getAcceptedEffectsJson)
+                .toList();
+        return this.proposalValidator.evaluateEpilogue(goalReached, accepted, completionRulesJson);
+    }
+
+    private TurnResult toTurnResult(
+            Long turnId,
+            Integer stateVersion,
+            String presentationText,
+            String taskProgressJson,
+            String factsJson,
+            String completionStatus,
+            String lightweightHintsJson,
+            ProposalValidator.EpilogueLimit epilogue
+    ) {
+        return new TurnResult(
+                turnId,
+                "committed",
+                stateVersion,
+                presentationText,
+                taskProgressJson,
+                factsJson,
+                completionStatus,
+                lightweightHintsJson,
+                epilogue.extraTurnsRemaining(),
+                epilogue.canContinue()
+        );
+    }
+
     private TurnResult rebuildCommittedResult(InteractionTurnEntity turn) {
         CommittedEventEntity event = this.committedEventMapper.findById(turn.getCommittedEventId());
         InstanceStateEntity state = this.instanceStateMapper.findByInstanceId(turn.getInstanceId());
         if (event == null || state == null) {
-            throw new BusinessException("CONFLICT", "\u5e42\u7b49\u56de\u5408\u6570\u636e\u4e0d\u5b8c\u6574");
+            throw new BusinessException("CONFLICT", "幂等回合数据不完整");
         }
-        return new TurnResult(turn.getId(), "committed", state.getStateVersion(), event.getPresentationText(), state.getTaskProgressJson(), state.getFactsJson(), state.getCompletionStatus(), "[]");
+        LearningInstanceEntity instance = this.learningInstanceMapper.findById(turn.getInstanceId());
+        String rules = null;
+        if (instance != null) {
+            Map<String, Object> version = this.scenarioMapper.findVersionBundle(instance.getScenarioVersionId());
+            if (version != null && version.get("completionRulesJson") != null) {
+                rules = String.valueOf(version.get("completionRulesJson"));
+            }
+        }
+        return this.toTurnResult(
+                turn.getId(),
+                state.getStateVersion(),
+                event.getPresentationText(),
+                state.getTaskProgressJson(),
+                state.getFactsJson(),
+                state.getCompletionStatus(),
+                "[]",
+                this.evaluateEpilogue(turn.getInstanceId(), state, rules)
+        );
     }
 }
 

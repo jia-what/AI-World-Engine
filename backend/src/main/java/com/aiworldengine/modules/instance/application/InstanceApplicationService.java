@@ -7,6 +7,8 @@ import com.aiworldengine.modules.instance.infrastructure.InstanceStateMapper;
 import com.aiworldengine.modules.instance.infrastructure.LearningFeedbackMapper;
 import com.aiworldengine.modules.instance.infrastructure.LearningInstanceEntity;
 import com.aiworldengine.modules.instance.infrastructure.LearningInstanceMapper;
+import com.aiworldengine.modules.instance.application.feedback.LearningFeedbackService;
+import com.aiworldengine.modules.runtime.domain.ProposalValidator;
 import com.aiworldengine.modules.scenario.infrastructure.ScenarioMapper;
 import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.json.JsonSupport;
@@ -16,25 +18,46 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class InstanceApplicationService {
+    private static final Logger log = LoggerFactory.getLogger(InstanceApplicationService.class);
     private final LearningInstanceMapper learningInstanceMapper;
     private final InstanceStateMapper instanceStateMapper;
     private final CommittedEventMapper committedEventMapper;
     private final LearningFeedbackMapper learningFeedbackMapper;
     private final ScenarioMapper scenarioMapper;
+    private final ProposalValidator proposalValidator;
+    private final LearningFeedbackService learningFeedbackService;
     private final JsonSupport jsonSupport;
+    private final TransactionTemplate transactionTemplate;
 
-    public InstanceApplicationService(LearningInstanceMapper learningInstanceMapper, InstanceStateMapper instanceStateMapper, CommittedEventMapper committedEventMapper, LearningFeedbackMapper learningFeedbackMapper, ScenarioMapper scenarioMapper, JsonSupport jsonSupport) {
+    public InstanceApplicationService(
+            LearningInstanceMapper learningInstanceMapper,
+            InstanceStateMapper instanceStateMapper,
+            CommittedEventMapper committedEventMapper,
+            LearningFeedbackMapper learningFeedbackMapper,
+            ScenarioMapper scenarioMapper,
+            ProposalValidator proposalValidator,
+            LearningFeedbackService learningFeedbackService,
+            JsonSupport jsonSupport,
+            PlatformTransactionManager transactionManager
+    ) {
         this.learningInstanceMapper = learningInstanceMapper;
         this.instanceStateMapper = instanceStateMapper;
         this.committedEventMapper = committedEventMapper;
         this.learningFeedbackMapper = learningFeedbackMapper;
         this.scenarioMapper = scenarioMapper;
+        this.proposalValidator = proposalValidator;
+        this.learningFeedbackService = learningFeedbackService;
         this.jsonSupport = jsonSupport;
+        this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
     @Transactional
@@ -119,6 +142,19 @@ public class InstanceApplicationService {
         data.put("taskProgress", this.jsonSupport.toMap(state.getTaskProgressJson()));
         data.put("facts", this.jsonSupport.toMap(state.getFactsJson()));
         data.put("completionStatus", state.getCompletionStatus());
+        String completionRulesJson = version == null || version.get("completionRulesJson") == null
+                ? null
+                : String.valueOf(version.get("completionRulesJson"));
+        boolean goalReached = this.proposalValidator.requiredFlagsSatisfied(state.getTaskProgressJson(), completionRulesJson);
+        ProposalValidator.EpilogueLimit epilogue = this.proposalValidator.evaluateEpilogue(
+                goalReached,
+                events.stream().map(CommittedEventEntity::getAcceptedEffectsJson).toList(),
+                completionRulesJson
+        );
+        data.put("maxExtraTurns", epilogue.maxExtraTurns());
+        data.put("extraTurnsUsed", epilogue.extraTurnsUsed());
+        data.put("extraTurnsRemaining", epilogue.extraTurnsRemaining());
+        data.put("canContinue", "active".equals(instance.getLifecycleStatus()) && epilogue.canContinue());
         data.put("recentEvents", this.toEventViews(events));
         return data;
     }
@@ -157,30 +193,55 @@ public class InstanceApplicationService {
         return Map.of("instanceId", instanceId, "lifecycleStatus", "active");
     }
 
-    @Transactional
     public Map<String, Object> complete(Long instanceId) {
         Long userId = SecurityUtils.currentUser().getUserId();
+        this.transactionTemplate.executeWithoutResult(status -> this.markInstanceCompleted(instanceId, userId));
+        LearningInstanceEntity instance = this.requireOwned(instanceId, userId);
+        Map<String, Object> version = this.scenarioMapper.findVersionBundle(instance.getScenarioVersionId());
+        List<CommittedEventEntity> events = this.committedEventMapper.listByInstance(instanceId, 200);
+        String title = version == null ? "this scenario" : String.valueOf(version.get("title"));
+        String goal = version == null || version.get("communicationGoal") == null
+                ? ""
+                : String.valueOf(version.get("communicationGoal"));
+        try {
+            this.learningFeedbackService.generateAfterComplete(instanceId, title, goal, events);
+        } catch (RuntimeException ex) {
+            log.warn("Learning feedback generation failed after complete instanceId={}: {}", instanceId, ex.getMessage());
+        }
+        return this.getFeedback(instanceId);
+    }
+
+    private void markInstanceCompleted(Long instanceId, Long userId) {
         LearningInstanceEntity instance = this.requireOwned(instanceId, userId);
         if ("completed".equals(instance.getLifecycleStatus())) {
-            throw new BusinessException("CONFLICT", "\u5b9e\u4f8b\u5df2\u5b8c\u6210");
+            throw new BusinessException("CONFLICT", "实例已完成");
         }
         if (!"active".equals(instance.getLifecycleStatus()) && !"paused".equals(instance.getLifecycleStatus())) {
-            throw new BusinessException("CONFLICT", "\u5f53\u524d\u751f\u547d\u5468\u671f\u4e0d\u53ef\u5b8c\u6210");
+            throw new BusinessException("CONFLICT", "当前生命周期不可完成");
         }
         InstanceStateEntity state = this.instanceStateMapper.findByInstanceId(instanceId);
         if (state == null) {
-            throw new BusinessException("NOT_FOUND", "\u5b9e\u4f8b\u72b6\u6001\u4e0d\u5b58\u5728");
+            throw new BusinessException("NOT_FOUND", "实例状态不存在");
         }
-        if (!"ready_to_complete".equals(state.getCompletionStatus()) && !"completed".equals(state.getCompletionStatus())) {
-            throw new BusinessException("CONFLICT", "\u4efb\u52a1\u5c1a\u672a\u6ee1\u8db3\u5b8c\u6210\u6761\u4ef6");
+        Map<String, Object> version = this.scenarioMapper.findVersionBundle(instance.getScenarioVersionId());
+        String completionRulesJson = version == null || version.get("completionRulesJson") == null
+                ? null
+                : String.valueOf(version.get("completionRulesJson"));
+        boolean snapshotReady = "ready_to_complete".equals(state.getCompletionStatus())
+                || "completed".equals(state.getCompletionStatus());
+        boolean rulesReady = this.proposalValidator.requiredFlagsSatisfied(state.getTaskProgressJson(), completionRulesJson);
+        if (!snapshotReady && !rulesReady) {
+            throw new BusinessException("CONFLICT", "任务尚未满足完成条件");
         }
         this.learningInstanceMapper.markCompleted(instance.getId());
-        this.instanceStateMapper.updateIfVersionMatch(instanceId, state.getStateVersion(), state.getStateVersion(), state.getTaskProgressJson(), state.getFactsJson(), "completed");
-        Map<String, Object> version = this.scenarioMapper.findVersionBundle(instance.getScenarioVersionId());
-        String title = version == null ? "this scenario" : String.valueOf(version.get("title"));
-        String summary = "You completed \"" + title + "\" and reached the communication goal.";
-        this.learningFeedbackMapper.upsert(instanceId, summary, this.jsonSupport.write(List.of("Clear communication", "Followed the task steps")), this.jsonSupport.write(List.of(Map.of("original", "Give me that", "suggestion", "Could I have that, please?"))), this.jsonSupport.write(Map.of("scenarioTitle", title)), "generated");
-        return this.getFeedback(instanceId);
+        this.instanceStateMapper.updateIfVersionMatch(
+                instanceId,
+                state.getStateVersion(),
+                state.getStateVersion(),
+                state.getTaskProgressJson(),
+                state.getFactsJson(),
+                "completed"
+        );
     }
 
     public Map<String, Object> getFeedback(Long instanceId) {
@@ -198,6 +259,7 @@ public class InstanceApplicationService {
         data.put("strengths", strengths == null ? List.of() : this.jsonSupport.toList(String.valueOf(strengths)));
         data.put("improvements", improvements == null ? List.of() : this.jsonSupport.toList(String.valueOf(improvements)));
         data.put("helpfulMark", row.get("helpfulMark"));
+        data.put("disclaimer", LearningFeedbackService.disclaimer());
         return data;
     }
 

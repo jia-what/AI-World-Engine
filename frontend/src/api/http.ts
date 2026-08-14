@@ -18,6 +18,7 @@ const FRIENDLY: Record<string, string> = {
   AI_UNAVAILABLE: 'AI 暂时不可用，请稍后重试（或切换到 mock 演示）',
   PROPOSAL_REJECTED: '本回合提案未通过校验，进度未更新，请换一种表达再试',
   INSTANCE_NOT_ACTIVE: '当前实例不可互动（可能已暂停或完成）',
+  GOAL_REACHED: '沟通目标已达成，补充互动已用完，请完成情景',
   DUPLICATE_TURN: '重复提交，已返回之前的结果',
   UNAUTHORIZED: '登录已失效，请重新登录',
   FORBIDDEN: '无权访问该资源',

@@ -17,7 +17,7 @@
 | 工程设计 00–05 | 已恢复 |
 | Vertical Slice（Mock） | Accepted |
 | Post-Slice P0–P5 | 已落地（文档 + 代码） |
-| **下一步** | 在本 commit 之后再开新功能（真 LLM 联调 / 体验深化等） |
+| **下一步** | **真实 LLM 联调验收**（见 [llm-acceptance-checklist.md](./llm-acceptance-checklist.md)）；通过后再谈 SSE / 反馈 / UI |
 
 默认运行配置：`app.ai.provider=mock`（无 Key 可演示）。
 

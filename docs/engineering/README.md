@@ -14,3 +14,5 @@
 | 8–12 | Post-slice P0–P5 | **Done** |
 
 Default AI: `app.ai.provider=mock`. LLM: see `docs/design/07-ai-proposal-provider.md`.
+
+**当前进行中：** [真实 LLM 联调验收](./llm-acceptance-checklist.md)（不扩功能，只验收）。

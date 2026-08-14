@@ -46,13 +46,16 @@ INSERT INTO scenario_versions (
     'completionStatus', 'in_progress'
   ),
   JSON_OBJECT(
-    'requiredFlags', JSON_ARRAY('providedName', 'providedId', 'receivedKey')
+    'requiredFlags', JSON_ARRAY('providedName', 'providedId', 'receivedKey'),
+    'maxExtraTurns', 2
   ),
   JSON_OBJECT(
     'focus', JSON_ARRAY('politeness', 'clarity', 'task_completion')
   )
 )
-ON DUPLICATE KEY UPDATE opening_text = VALUES(opening_text);
+ON DUPLICATE KEY UPDATE
+  opening_text = VALUES(opening_text),
+  completion_rules_json = VALUES(completion_rules_json);
 
 UPDATE scenarios SET current_version_id = 1 WHERE id = 1;
 
@@ -101,12 +104,15 @@ INSERT INTO scenario_versions (
     'completionStatus', 'in_progress'
   ),
   JSON_OBJECT(
-    'requiredFlags', JSON_ARRAY('ordered', 'paid')
+    'requiredFlags', JSON_ARRAY('ordered', 'paid'),
+    'maxExtraTurns', 2
   ),
   JSON_OBJECT(
     'focus', JSON_ARRAY('politeness', 'clarity', 'task_completion')
   )
 )
-ON DUPLICATE KEY UPDATE opening_text = VALUES(opening_text);
+ON DUPLICATE KEY UPDATE
+  opening_text = VALUES(opening_text),
+  completion_rules_json = VALUES(completion_rules_json);
 
 UPDATE scenarios SET current_version_id = 2 WHERE id = 2;
