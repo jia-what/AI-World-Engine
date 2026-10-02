@@ -3,6 +3,12 @@ package com.aiworldengine.modules.runtime.domain.port;
 public interface InstanceTruthRepository {
     public CommitResult commit(CommitCommand var1);
 
+    CommitResult complete(CompletionCommand command);
+
+    record CompletionCommand(Long instanceId, int expectedStateVersion, String taskProgressJson,
+                             String factsJson, String acceptedEffectsJson) {
+    }
+
     public record CommitResult(Long eventId, int sequenceNo, int stateVersion) {
     }
 

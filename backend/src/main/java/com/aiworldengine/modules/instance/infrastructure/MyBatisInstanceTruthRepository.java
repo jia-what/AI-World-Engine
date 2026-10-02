@@ -28,6 +28,29 @@ implements InstanceTruthRepository {
     @Override
     @Transactional
     public InstanceTruthRepository.CommitResult commit(InstanceTruthRepository.CommitCommand command) {
+        LearningInstanceEntity instance = this.learningInstanceMapper.lockById(command.instanceId());
+        if (instance == null || !"active".equals(instance.getLifecycleStatus())) {
+            throw new BusinessException("INSTANCE_NOT_ACTIVE", "当前实例不可互动");
+        }
+        return this.writeCommit(command, false);
+    }
+
+    @Override
+    @Transactional
+    public InstanceTruthRepository.CommitResult complete(InstanceTruthRepository.CompletionCommand command) {
+        LearningInstanceEntity instance = this.learningInstanceMapper.lockById(command.instanceId());
+        if (instance == null || (!"active".equals(instance.getLifecycleStatus())
+                && !"paused".equals(instance.getLifecycleStatus()))) {
+            throw new BusinessException("CONFLICT", "当前生命周期不可完成");
+        }
+        return this.writeCommit(new InstanceTruthRepository.CommitCommand(command.instanceId(), null,
+                command.expectedStateVersion(), command.expectedStateVersion() + 1,
+                command.taskProgressJson(), command.factsJson(), "completed", "INSTANCE_COMPLETED",
+                null, "", command.acceptedEffectsJson()), true);
+    }
+
+    private InstanceTruthRepository.CommitResult writeCommit(InstanceTruthRepository.CommitCommand command,
+                                                            boolean completing) {
         int updated = this.instanceStateMapper.updateIfVersionMatch(command.instanceId(), command.expectedStateVersion(), command.newStateVersion(), command.taskProgressJson(), command.factsJson(), command.completionStatus());
         if (updated != 1) {
             throw new BusinessException("CONFLICT", "\u72b6\u6001\u7248\u672c\u51b2\u7a81\uff0c\u8bf7\u5237\u65b0\u540e\u91cd\u8bd5");
@@ -42,9 +65,19 @@ implements InstanceTruthRepository {
         event.setPresentationText(command.presentationText());
         event.setAcceptedEffectsJson(command.acceptedEffectsJson());
         event.setStateVersionAfter(command.newStateVersion());
-        this.committedEventMapper.insert(event);
-        this.interactionTurnMapper.markCommitted(command.turnId(), event.getId());
-        this.learningInstanceMapper.touchLastInteracted(command.instanceId());
+        if (this.committedEventMapper.insert(event) != 1) {
+            throw new BusinessException("CONFLICT", "事件保存失败");
+        }
+        if (completing) {
+            if (this.learningInstanceMapper.markCompleted(command.instanceId()) != 1) {
+                throw new BusinessException("CONFLICT", "实例完成失败");
+            }
+        } else {
+            if (this.interactionTurnMapper.markCommitted(command.turnId(), event.getId()) != 1) {
+                throw new BusinessException("CONFLICT", "回合提交失败");
+            }
+            this.learningInstanceMapper.touchLastInteracted(command.instanceId());
+        }
         return new InstanceTruthRepository.CommitResult(event.getId(), nextSequence, command.newStateVersion());
     }
 }

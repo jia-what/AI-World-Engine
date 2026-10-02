@@ -25,6 +25,7 @@ import java.util.Map;
 import java.util.stream.Collectors;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class WorldRuntime {
@@ -148,6 +149,39 @@ public class WorldRuntime {
                 completionRulesJson
         );
         return this.toTurnResult(turn.getId(), commitResult.stateVersion(), validated.presentationText(), validated.taskProgressJson(), validated.factsJson(), validated.completionStatus(), validated.lightweightHintsJson(), after);
+    }
+
+    @Transactional
+    public void complete(Long instanceId, Long userId) {
+        LearningInstanceEntity instance = this.learningInstanceMapper.lockById(instanceId);
+        if (instance == null) {
+            throw new BusinessException("NOT_FOUND", "实例不存在");
+        }
+        if (!instance.getUserId().equals(userId)) {
+            throw new BusinessException("FORBIDDEN", "无权访问该实例");
+        }
+        if (!"active".equals(instance.getLifecycleStatus()) && !"paused".equals(instance.getLifecycleStatus())) {
+            throw new BusinessException("CONFLICT", "当前生命周期不可完成");
+        }
+        InstanceStateEntity state = this.instanceStateMapper.findByInstanceId(instanceId);
+        if (state == null) {
+            throw new BusinessException("NOT_FOUND", "实例状态不存在");
+        }
+        Map<String, Object> version = this.scenarioMapper.findVersionBundle(instance.getScenarioVersionId());
+        if (version == null || version.get("completionRulesJson") == null) {
+            throw new BusinessException("CONFLICT", "情景完成规则不存在");
+        }
+        if (!this.proposalValidator.requiredFlagsSatisfied(state.getTaskProgressJson(),
+                String.valueOf(version.get("completionRulesJson")))) {
+            throw new BusinessException("CONFLICT", "任务尚未满足完成条件");
+        }
+        ObjectNode effects = this.jsonSupport.objectNode();
+        effects.set("taskProgress", this.jsonSupport.readTree(state.getTaskProgressJson()));
+        effects.set("facts", this.jsonSupport.readTree(state.getFactsJson()));
+        effects.put("completionStatus", "completed");
+        this.instanceTruthRepository.complete(new InstanceTruthRepository.CompletionCommand(
+                instanceId, state.getStateVersion(), state.getTaskProgressJson(), state.getFactsJson(),
+                this.jsonSupport.write(effects)));
     }
 
     private LearningInstanceEntity requireOwnedInstance(Long instanceId, Long userId) {

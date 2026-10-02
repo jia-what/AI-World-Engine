@@ -54,5 +54,7 @@ backend/src/main/resources/application-local.yml
 tmp/
 temp/
 .cache/
+.playwright-cli/
+output/playwright/
 build/
 dist/

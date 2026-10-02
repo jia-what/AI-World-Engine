@@ -9,6 +9,7 @@ import com.aiworldengine.modules.instance.infrastructure.LearningInstanceEntity;
 import com.aiworldengine.modules.instance.infrastructure.LearningInstanceMapper;
 import com.aiworldengine.modules.instance.application.feedback.LearningFeedbackService;
 import com.aiworldengine.modules.runtime.domain.ProposalValidator;
+import com.aiworldengine.modules.runtime.domain.WorldRuntime;
 import com.aiworldengine.modules.scenario.infrastructure.ScenarioMapper;
 import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.json.JsonSupport;
@@ -21,9 +22,7 @@ import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class InstanceApplicationService {
@@ -36,7 +35,7 @@ public class InstanceApplicationService {
     private final ProposalValidator proposalValidator;
     private final LearningFeedbackService learningFeedbackService;
     private final JsonSupport jsonSupport;
-    private final TransactionTemplate transactionTemplate;
+    private final WorldRuntime worldRuntime;
 
     public InstanceApplicationService(
             LearningInstanceMapper learningInstanceMapper,
@@ -47,7 +46,7 @@ public class InstanceApplicationService {
             ProposalValidator proposalValidator,
             LearningFeedbackService learningFeedbackService,
             JsonSupport jsonSupport,
-            PlatformTransactionManager transactionManager
+            WorldRuntime worldRuntime
     ) {
         this.learningInstanceMapper = learningInstanceMapper;
         this.instanceStateMapper = instanceStateMapper;
@@ -57,7 +56,7 @@ public class InstanceApplicationService {
         this.proposalValidator = proposalValidator;
         this.learningFeedbackService = learningFeedbackService;
         this.jsonSupport = jsonSupport;
-        this.transactionTemplate = new TransactionTemplate(transactionManager);
+        this.worldRuntime = worldRuntime;
     }
 
     @Transactional
@@ -172,7 +171,7 @@ public class InstanceApplicationService {
     @Transactional
     public Map<String, Object> pause(Long instanceId) {
         Long userId = SecurityUtils.currentUser().getUserId();
-        LearningInstanceEntity instance = this.requireOwned(instanceId, userId);
+        LearningInstanceEntity instance = this.requireOwnedLocked(instanceId, userId);
         if (!"active".equals(instance.getLifecycleStatus())) {
             throw new BusinessException("CONFLICT", "\u4ec5\u8fdb\u884c\u4e2d\u7684\u5b9e\u4f8b\u53ef\u6682\u505c");
         }
@@ -184,7 +183,7 @@ public class InstanceApplicationService {
     @Transactional
     public Map<String, Object> resume(Long instanceId) {
         Long userId = SecurityUtils.currentUser().getUserId();
-        LearningInstanceEntity instance = this.requireOwned(instanceId, userId);
+        LearningInstanceEntity instance = this.requireOwnedLocked(instanceId, userId);
         if (!"paused".equals(instance.getLifecycleStatus())) {
             throw new BusinessException("CONFLICT", "\u4ec5\u6682\u505c\u4e2d\u7684\u5b9e\u4f8b\u53ef\u6062\u590d");
         }
@@ -195,7 +194,7 @@ public class InstanceApplicationService {
 
     public Map<String, Object> complete(Long instanceId) {
         Long userId = SecurityUtils.currentUser().getUserId();
-        this.transactionTemplate.executeWithoutResult(status -> this.markInstanceCompleted(instanceId, userId));
+        this.worldRuntime.complete(instanceId, userId);
         LearningInstanceEntity instance = this.requireOwned(instanceId, userId);
         Map<String, Object> version = this.scenarioMapper.findVersionBundle(instance.getScenarioVersionId());
         List<CommittedEventEntity> events = this.committedEventMapper.listByInstance(instanceId, 200);
@@ -209,39 +208,6 @@ public class InstanceApplicationService {
             log.warn("Learning feedback generation failed after complete instanceId={}: {}", instanceId, ex.getMessage());
         }
         return this.getFeedback(instanceId);
-    }
-
-    private void markInstanceCompleted(Long instanceId, Long userId) {
-        LearningInstanceEntity instance = this.requireOwned(instanceId, userId);
-        if ("completed".equals(instance.getLifecycleStatus())) {
-            throw new BusinessException("CONFLICT", "实例已完成");
-        }
-        if (!"active".equals(instance.getLifecycleStatus()) && !"paused".equals(instance.getLifecycleStatus())) {
-            throw new BusinessException("CONFLICT", "当前生命周期不可完成");
-        }
-        InstanceStateEntity state = this.instanceStateMapper.findByInstanceId(instanceId);
-        if (state == null) {
-            throw new BusinessException("NOT_FOUND", "实例状态不存在");
-        }
-        Map<String, Object> version = this.scenarioMapper.findVersionBundle(instance.getScenarioVersionId());
-        String completionRulesJson = version == null || version.get("completionRulesJson") == null
-                ? null
-                : String.valueOf(version.get("completionRulesJson"));
-        boolean snapshotReady = "ready_to_complete".equals(state.getCompletionStatus())
-                || "completed".equals(state.getCompletionStatus());
-        boolean rulesReady = this.proposalValidator.requiredFlagsSatisfied(state.getTaskProgressJson(), completionRulesJson);
-        if (!snapshotReady && !rulesReady) {
-            throw new BusinessException("CONFLICT", "任务尚未满足完成条件");
-        }
-        this.learningInstanceMapper.markCompleted(instance.getId());
-        this.instanceStateMapper.updateIfVersionMatch(
-                instanceId,
-                state.getStateVersion(),
-                state.getStateVersion(),
-                state.getTaskProgressJson(),
-                state.getFactsJson(),
-                "completed"
-        );
     }
 
     public Map<String, Object> getFeedback(Long instanceId) {
@@ -261,6 +227,17 @@ public class InstanceApplicationService {
         data.put("helpfulMark", row.get("helpfulMark"));
         data.put("disclaimer", LearningFeedbackService.disclaimer());
         return data;
+    }
+
+    private LearningInstanceEntity requireOwnedLocked(Long instanceId, Long userId) {
+        LearningInstanceEntity instance = this.learningInstanceMapper.lockById(instanceId);
+        if (instance == null) {
+            throw new BusinessException("NOT_FOUND", "实例不存在");
+        }
+        if (!instance.getUserId().equals(userId)) {
+            throw new BusinessException("FORBIDDEN", "无权访问该实例");
+        }
+        return instance;
     }
 
     private LearningInstanceEntity requireOwned(Long instanceId, Long userId) {
