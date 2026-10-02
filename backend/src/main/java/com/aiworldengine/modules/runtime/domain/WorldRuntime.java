@@ -135,6 +135,13 @@ public class WorldRuntime {
             this.interactionTurnMapper.markFailed(turn.getId(), ex.getCode(), ex.getMessage());
             throw ex;
         }
+        // Prepare response-derived data before Commit. The optimistic version check ensures this
+        // calculation applies only to the state against which the proposal was validated.
+        List<String> responseEffects = new java.util.ArrayList<>(this.committedEventMapper.allTurnEffects(command.instanceId()));
+        responseEffects.add(validated.acceptedEffectsJson());
+        ProposalValidator.EpilogueLimit after = this.proposalValidator.evaluateEpilogue(
+                this.proposalValidator.requiredFlagsSatisfied(validated.taskProgressJson(), completionRulesJson),
+                responseEffects, completionRulesJson);
         try {
             commitResult = this.instanceTruthRepository.commit(new InstanceTruthRepository.CommitCommand(command.instanceId(), turn.getId(), state.getStateVersion(), state.getStateVersion() + 1, validated.taskProgressJson(), validated.factsJson(), validated.completionStatus(), "TURN_COMMITTED", command.inputText(), validated.presentationText(), validated.acceptedEffectsJson()));
         }
@@ -142,12 +149,6 @@ public class WorldRuntime {
             this.interactionTurnMapper.markFailed(turn.getId(), ex.getCode(), ex.getMessage());
             throw ex;
         }
-        InstanceStateEntity latest = this.instanceStateMapper.findByInstanceId(command.instanceId());
-        ProposalValidator.EpilogueLimit after = this.evaluateEpilogue(
-                command.instanceId(),
-                latest == null ? state : latest,
-                completionRulesJson
-        );
         return this.toTurnResult(turn.getId(), commitResult.stateVersion(), validated.presentationText(), validated.taskProgressJson(), validated.factsJson(), validated.completionStatus(), validated.lightweightHintsJson(), after);
     }
 

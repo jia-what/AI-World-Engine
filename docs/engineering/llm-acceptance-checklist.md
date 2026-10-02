@@ -1,5 +1,7 @@
 # 真实 LLM 联调验收清单（P1）
 
+> 后续补充：2026-10-02 B3 已通过受控 ProposalProvider + 真实 WorldRuntime + 独立 MySQL 测试库验证，见文末。原始联调记录保留原日期和结果。
+
 > 状态：Active  
 > 起点：milestone `ecd0c96 restore project baseline after recovery`  
 > 约束：不改 Foundation；不扩 V1 范围；不引入 SSE / 微服务  
@@ -153,3 +155,11 @@ SELECT status, failure_code FROM interaction_turns WHERE instance_id = ? ORDER B
 3. 是否做前端体验优化  
 
 任一项都必须服从：Foundation 不变、V1 范围不膨胀。
+
+## 8. B3 补充验收（2026-10-02）
+
+测试：`InstanceTruthTransactionTest.b3RuntimeRejectsBadProposalsWithoutChangingMysqlTruthAndCanContinue`，启用 TEST_MYSQL_SERVER / TEST_MYSQL_USER / TEST_MYSQL_PASSWORD 后执行 `mvn test`。每次使用新建的随机 awe_test_ 测试库，完成后删除，不在学习库注入异常数据。
+
+8 类非法提案：未知任务键、非布尔进度、已完成任务回退、修改只读 location、未知事实字段、事实类型错误、破损 JSON、把有效进度与错误 hints 组合提交。每次均得到 PROPOSAL_REJECTED，Turn 记为 failed；任务及事实 JSON、state_version、CommittedEvent 数量均不变。最后同实例提交合法姓名提案，版本从 0 到 1，并产生一个已提交事件；提示列表可正常转换为响应。
+
+结果：通过。此为可重复的失败注入测试，不是诱导真实 DeepSeek 随机生成错误，也未重新执行真实 LLM 的 A 路径。适配器另有模拟 HTTP 响应测试，确认错误 hints 不会被默默丢弃。Mock Hotel 三轮契约回归通过。

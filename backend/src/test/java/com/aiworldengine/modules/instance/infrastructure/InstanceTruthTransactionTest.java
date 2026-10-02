@@ -31,6 +31,7 @@ class InstanceTruthTransactionTest {
     private TransactionTemplate transaction;
     private JdbcTemplate mysqlAdmin;
     private String testSchema;
+    private SqlSessionTemplate session;
 
     @BeforeEach
     void setUp() throws Exception {
@@ -70,10 +71,11 @@ class InstanceTruthTransactionTest {
         config.addMapper(InstanceStateMapper.class);
         config.addMapper(CommittedEventMapper.class);
         config.addMapper(InteractionTurnMapper.class);
+        config.addMapper(AiCallLogMapper.class);
         var factory = new SqlSessionFactoryBean();
         factory.setDataSource(ds);
         factory.setConfiguration(config);
-        var session = new SqlSessionTemplate(factory.getObject());
+        session = new SqlSessionTemplate(factory.getObject());
         instances = session.getMapper(LearningInstanceMapper.class);
         events = session.getMapper(CommittedEventMapper.class);
         var target = new MyBatisInstanceTruthRepository(session.getMapper(InstanceStateMapper.class),
@@ -273,5 +275,60 @@ class InstanceTruthTransactionTest {
         assertNull(page.nextBeforeSequenceNo());
         assertTrue(events.historyPage(1L, 0, 50).items().isEmpty());
         assertTrue(events.historyPage(2L, null, 50).items().isEmpty());
+    }
+
+    @Test
+    @org.junit.jupiter.api.condition.EnabledIfEnvironmentVariable(named="TEST_MYSQL_SERVER", matches=".+")
+    void b3RuntimeRejectsBadProposalsWithoutChangingMysqlTruthAndCanContinue() {
+        jdbc.execute("ALTER TABLE learning_instances ADD scenario_id BIGINT DEFAULT 1, "
+                + "ADD started_at TIMESTAMP NULL, ADD abandoned_at TIMESTAMP NULL");
+        jdbc.execute("ALTER TABLE interaction_turns MODIFY id BIGINT AUTO_INCREMENT, "
+                + "ADD instance_id BIGINT, ADD user_id BIGINT, ADD client_turn_key VARCHAR(128), "
+                + "ADD input_text TEXT, ADD created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, "
+                + "ADD UNIQUE(instance_id,client_turn_key)");
+        jdbc.execute("CREATE TABLE ai_call_logs(id BIGINT AUTO_INCREMENT PRIMARY KEY, turn_id BIGINT, "
+                + "instance_id BIGINT, provider VARCHAR(255), status VARCHAR(32), latency_ms INT, error_summary TEXT)");
+        jdbc.update("UPDATE instance_states SET completion_status='in_progress', "
+                + "task_progress_json=JSON_OBJECT('greeted',true,'providedName',false), "
+                + "facts_json=JSON_OBJECT('location','front_desk','reservationName',NULL)");
+        var json = new com.aiworldengine.shared.json.JsonSupport(new com.fasterxml.jackson.databind.ObjectMapper());
+        var scenarios = org.mockito.Mockito.mock(com.aiworldengine.modules.scenario.infrastructure.ScenarioMapper.class);
+        org.mockito.Mockito.when(scenarios.findVersionBundle(1L)).thenReturn(java.util.Map.of(
+                "rulesJson", "{}", "completionRulesJson", "{\"requiredFlags\":[\"providedName\"]}"));
+        var pending = new java.util.concurrent.atomic.AtomicReference<com.aiworldengine.modules.runtime.domain.model.Proposal>();
+        com.aiworldengine.modules.runtime.domain.port.ProposalProvider provider = context -> pending.get();
+        var runtime = new com.aiworldengine.modules.runtime.domain.WorldRuntime(instances,
+                session.getMapper(InstanceStateMapper.class), session.getMapper(InteractionTurnMapper.class), events,
+                scenarios, provider, new com.aiworldengine.modules.runtime.domain.ProposalValidator(json), repository,
+                session.getMapper(AiCallLogMapper.class), json);
+        // Compare JSON as text, not driver-specific byte[] identity.
+        String beforeJson = jdbc.queryForObject("SELECT CONCAT(CAST(task_progress_json AS CHAR),CAST(facts_json AS CHAR)) FROM instance_states", String.class);
+        var bad = java.util.List.of(
+                new com.aiworldengine.modules.runtime.domain.model.Proposal("Hi", "{\"taskProgress\":{\"unknown\":true}}", "[]"),
+                new com.aiworldengine.modules.runtime.domain.model.Proposal("Hi", "{\"taskProgress\":{\"providedName\":1}}", "[]"),
+                new com.aiworldengine.modules.runtime.domain.model.Proposal("Hi", "{\"taskProgress\":{\"greeted\":false}}", "[]"),
+                new com.aiworldengine.modules.runtime.domain.model.Proposal("Hi", "{\"facts\":{\"location\":\"airport\"}}", "[]"),
+                new com.aiworldengine.modules.runtime.domain.model.Proposal("Hi", "{\"facts\":{\"room\":405}}", "[]"),
+                new com.aiworldengine.modules.runtime.domain.model.Proposal("Hi", "{\"facts\":{\"reservationName\":42}}", "[]"),
+                new com.aiworldengine.modules.runtime.domain.model.Proposal("Hi", "{", "[]"),
+                new com.aiworldengine.modules.runtime.domain.model.Proposal("Hi", "{\"taskProgress\":{\"providedName\":true}}", "{}"));
+        for (int i = 0; i < bad.size(); i++) {
+            pending.set(bad.get(i));
+            String key = "b3-" + i;
+            var error = assertThrows(BusinessException.class, () -> runtime.handleTurn(
+                    new com.aiworldengine.modules.runtime.domain.model.TurnCommand(1L, 7L, key, "My name is Alice.")));
+            assertEquals("PROPOSAL_REJECTED", error.getCode());
+            assertTruth("active", "in_progress", 0, 0);
+            assertEquals(beforeJson, jdbc.queryForObject("SELECT CONCAT(CAST(task_progress_json AS CHAR),CAST(facts_json AS CHAR)) FROM instance_states", String.class));
+            assertEquals("failed", jdbc.queryForObject("SELECT status FROM interaction_turns WHERE client_turn_key=?", String.class, key));
+            assertEquals("PROPOSAL_REJECTED", jdbc.queryForObject("SELECT failure_code FROM interaction_turns WHERE client_turn_key=?", String.class, key));
+        }
+        pending.set(new com.aiworldengine.modules.runtime.domain.model.Proposal("Welcome Alice",
+                "{\"taskProgress\":{\"providedName\":true},\"facts\":{\"reservationName\":\"Alice\"}}",
+                "[{\"original\":\"My name is Alice.\",\"suggestion\":\"My reservation is under Alice.\"}]"));
+        var result = runtime.handleTurn(new com.aiworldengine.modules.runtime.domain.model.TurnCommand(1L, 7L, "b3-valid", "My name is Alice."));
+        assertTruth("active", "ready_to_complete", 1, 1);
+        assertEquals(1, json.toList(result.lightweightHintsJson()).size());
+        assertEquals("committed", jdbc.queryForObject("SELECT status FROM interaction_turns WHERE client_turn_key='b3-valid'", String.class));
     }
 }

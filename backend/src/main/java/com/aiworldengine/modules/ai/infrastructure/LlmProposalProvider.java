@@ -87,7 +87,8 @@ implements ProposalProvider {
         catch (IllegalArgumentException ex) {
             throw new BusinessException("PROPOSAL_REJECTED", "\u6a21\u578b\u8f93\u51fa\u4e0d\u662f\u5408\u6cd5 JSON");
         }
-        String presentation = root.path("presentationText").asText(null);
+        String presentation = root.path("presentationText").isTextual()
+                ? root.path("presentationText").asText() : null;
         JsonNode effectsNode = root.get("candidateEffects");
         if (effectsNode == null || effectsNode.isNull()) {
             effectsNode = root.get("candidate_effects");
@@ -96,7 +97,7 @@ implements ProposalProvider {
             throw new BusinessException("PROPOSAL_REJECTED", "\u6a21\u578b\u8f93\u51fa\u7f3a\u5c11 presentationText \u6216 candidateEffects");
         }
         String hintsJson = "[]";
-        if (root.has("lightweightHints") && root.get("lightweightHints").isArray()) {
+        if (root.has("lightweightHints")) {
             hintsJson = this.jsonSupport.write(root.get("lightweightHints"));
         }
         return new Proposal(presentation.trim(), this.jsonSupport.write(effectsNode), hintsJson);
@@ -120,7 +121,7 @@ implements ProposalProvider {
     }
 
     private String buildSystemPrompt() {
-        return "You are the AI role inside an English learning role-play scenario.\nFollow the scenario rules strictly.\nReply in character with natural English suitable for A2-B1 learners when speaking to the learner.\nYou MUST output a single JSON object only (no markdown, no commentary) with this shape:\n{\n  \"presentationText\": \"string - your in-character reply\",\n  \"candidateEffects\": {\n    \"taskProgress\": { \"existingKey\": true },\n    \"facts\": { \"anyFactKey\": \"value\" },\n    \"completionStatus\": \"in_progress | ready_to_complete\"\n  },\n  \"lightweightHints\": [\n    { \"original\": \"learner phrase\", \"suggestion\": \"more natural alternative\" }\n  ]\n}\nRules for candidateEffects:\n- taskProgress keys MUST already exist in current state; only set keys you intentionally advance; values must be boolean.\n- Set completionStatus to ready_to_complete when the communication goal is essentially achieved.\n- Never set completionStatus to completed; the learner completes the instance.\n- Do not invent taskProgress keys.\n";
+        return "You are the AI role inside an English learning role-play scenario.\nFollow the scenario rules strictly.\nReply in character with natural English suitable for A2-B1 learners when speaking to the learner.\nYou MUST output a single JSON object only (no markdown, no commentary) with this shape:\n{\n  \"presentationText\": \"string - your in-character reply\",\n  \"candidateEffects\": {\n    \"taskProgress\": { \"existingKey\": true },\n    \"facts\": { \"existingFactKey\": \"value\" },\n    \"completionStatus\": \"in_progress | ready_to_complete\"\n  },\n  \"lightweightHints\": [\n    { \"original\": \"learner phrase\", \"suggestion\": \"more natural alternative\" }\n  ]\n}\nRules for candidateEffects:\n- taskProgress keys MUST already exist in current state; only set keys you intentionally advance; values must be boolean.\n- Set completionStatus to ready_to_complete when the communication goal is essentially achieved.\n- Never set completionStatus to completed; the learner completes the instance.\n- Do not invent taskProgress keys or revert true flags to false.\n- facts keys MUST exist in current state. Preserve their types; null slots accept non-empty strings only. Never change location or clear an existing fact. Text facts must be at most 256 characters.\n- Only taskProgress, facts and completionStatus are allowed in candidateEffects.\n- lightweightHints must be an array of objects containing only original and suggestion, both non-empty strings; use [] when there is no useful hint.\n";
     }
 
     private String buildUserPrompt(ProposalProvider.ProposalContext context) {
