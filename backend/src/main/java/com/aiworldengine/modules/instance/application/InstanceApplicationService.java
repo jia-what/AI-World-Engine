@@ -128,7 +128,7 @@ public class InstanceApplicationService {
             throw new BusinessException("NOT_FOUND", "\u5b9e\u4f8b\u72b6\u6001\u4e0d\u5b58\u5728");
         }
         Map<String, Object> version = this.scenarioMapper.findVersionBundle(instance.getScenarioVersionId());
-        List<CommittedEventEntity> events = this.committedEventMapper.listByInstance(instanceId, 50);
+        CommittedEventMapper.EventPage history = this.committedEventMapper.historyPage(instanceId, null, 50);
         LinkedHashMap<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("instanceId", instance.getId());
         data.put("scenarioId", instance.getScenarioId());
@@ -147,24 +147,31 @@ public class InstanceApplicationService {
         boolean goalReached = this.proposalValidator.requiredFlagsSatisfied(state.getTaskProgressJson(), completionRulesJson);
         ProposalValidator.EpilogueLimit epilogue = this.proposalValidator.evaluateEpilogue(
                 goalReached,
-                events.stream().map(CommittedEventEntity::getAcceptedEffectsJson).toList(),
+                this.committedEventMapper.allTurnEffects(instanceId),
                 completionRulesJson
         );
         data.put("maxExtraTurns", epilogue.maxExtraTurns());
         data.put("extraTurnsUsed", epilogue.extraTurnsUsed());
         data.put("extraTurnsRemaining", epilogue.extraTurnsRemaining());
         data.put("canContinue", "active".equals(instance.getLifecycleStatus()) && epilogue.canContinue());
-        data.put("recentEvents", this.toEventViews(events));
+        data.put("recentEvents", this.toEventViews(history.items()));
+        data.put("hasEarlierEvents", history.hasMore());
+        data.put("nextBeforeSequenceNo", history.nextBeforeSequenceNo());
         return data;
     }
 
-    public Map<String, Object> listEvents(Long instanceId, Integer limit) {
+    public Map<String, Object> listEvents(Long instanceId, Integer limit, Integer beforeSequenceNo) {
         Long userId = SecurityUtils.currentUser().getUserId();
         this.requireOwned(instanceId, userId);
         int safeLimit = limit == null || limit <= 0 ? 20 : Math.min(limit, 100);
-        List<CommittedEventEntity> events = this.committedEventMapper.listByInstance(instanceId, safeLimit);
+        if (beforeSequenceNo != null && beforeSequenceNo < 0) {
+            throw new BusinessException("VALIDATION_ERROR", "历史游标不能为负数");
+        }
+        CommittedEventMapper.EventPage history = this.committedEventMapper.historyPage(instanceId, beforeSequenceNo, safeLimit);
         LinkedHashMap<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("items", this.toEventViews(events));
+        data.put("items", this.toEventViews(history.items()));
+        data.put("hasMore", history.hasMore());
+        data.put("nextBeforeSequenceNo", history.nextBeforeSequenceNo());
         return data;
     }
 
@@ -197,7 +204,7 @@ public class InstanceApplicationService {
         this.worldRuntime.complete(instanceId, userId);
         LearningInstanceEntity instance = this.requireOwned(instanceId, userId);
         Map<String, Object> version = this.scenarioMapper.findVersionBundle(instance.getScenarioVersionId());
-        List<CommittedEventEntity> events = this.committedEventMapper.listByInstance(instanceId, 200);
+        List<CommittedEventEntity> events = this.committedEventMapper.allDialogue(instanceId);
         String title = version == null ? "this scenario" : String.valueOf(version.get("title"));
         String goal = version == null || version.get("communicationGoal") == null
                 ? ""

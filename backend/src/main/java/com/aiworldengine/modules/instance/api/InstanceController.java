@@ -54,8 +54,9 @@ public class InstanceController {
     }
 
     @GetMapping(value={"/{instanceId}/events"})
-    public ApiResponse<Map<String, Object>> events(@PathVariable Long instanceId, @RequestParam(required=false) Integer limit, HttpServletRequest request) {
-        return ApiResponse.ok(this.instanceApplicationService.listEvents(instanceId, limit), this.requestId(request));
+    public ApiResponse<Map<String, Object>> events(@PathVariable Long instanceId, @RequestParam(required=false) Integer limit,
+            @RequestParam(required=false) Integer beforeSequenceNo, HttpServletRequest request) {
+        return ApiResponse.ok(this.instanceApplicationService.listEvents(instanceId, limit, beforeSequenceNo), this.requestId(request));
     }
 
     @GetMapping(value={"/{instanceId}/feedback"})

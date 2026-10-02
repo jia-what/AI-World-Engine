@@ -26,6 +26,10 @@
     </div>
 
     <div class="chat-box">
+      <el-button v-if="hasEarlierEvents" :loading="historyLoading"
+        :disabled="loading || sending || completing" @click="loadEarlier">
+        加载更早记录
+      </el-button>
       <div v-for="(msg, idx) in messages" :key="idx" class="msg" :class="msg.role">
         <div class="role">{{ msg.role === 'user' ? 'You' : aiRole }}</div>
         <div class="text">{{ msg.text }}</div>
@@ -51,11 +55,12 @@
       <el-button type="primary" :loading="sending" :disabled="!inputEnabled" @click="send">
         {{ sending ? 'AI 思考中…' : '发送' }}
       </el-button>
-      <el-button :loading="loading" @click="reload">刷新恢复</el-button>
+      <el-button :loading="loading" :disabled="historyLoading || sending || completing" @click="reload">刷新恢复</el-button>
       <el-button
         v-if="canComplete"
         type="success"
         :loading="completing"
+        :disabled="historyLoading || loading || sending"
         @click="completeLearning"
       >
         完成情景
@@ -100,8 +105,10 @@ import {
   completeInstance,
   getFeedback,
   getInstance,
+  getEarlierEvents,
   submitTurn,
   type LearningFeedback,
+  type CommittedEvent,
 } from '../../api/learning'
 
 type ImprovementItem = string | { original?: string; suggestion?: string }
@@ -120,6 +127,34 @@ const aiRole = ref('Clerk')
 const taskProgress = ref<Record<string, boolean>>({})
 const messages = ref<{ role: 'user' | 'ai'; text: string }[]>([])
 const feedback = ref<LearningFeedback | null>(null)
+const hasEarlierEvents = ref(false)
+const nextBeforeSequenceNo = ref<number | null>(null)
+const historyLoading = ref(false)
+
+function eventMessages(events: CommittedEvent[]) {
+  return events.flatMap((event) => {
+    const rows: { role: 'user' | 'ai'; text: string }[] = []
+    if (event.inputText) rows.push({ role: 'user', text: event.inputText })
+    if (event.presentationText) rows.push({ role: 'ai', text: event.presentationText })
+    return rows
+  })
+}
+
+async function loadEarlier() {
+  if (historyLoading.value || loading.value || nextBeforeSequenceNo.value === null) return
+  historyLoading.value = true
+  try {
+    const res = await getEarlierEvents(instanceId, nextBeforeSequenceNo.value)
+    if (!res.success) throw new Error(res.error?.message || '历史加载失败')
+    messages.value = [...eventMessages(res.data.items), ...messages.value]
+    hasEarlierEvents.value = res.data.hasMore
+    nextBeforeSequenceNo.value = res.data.nextBeforeSequenceNo
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '历史加载失败，请重试')
+  } finally {
+    historyLoading.value = false
+  }
+}
 
 const extraTurnsRemaining = ref<number | null>(null)
 const canContinue = ref(true)
@@ -189,12 +224,9 @@ async function reload() {
     completionStatus.value = data.completionStatus || ''
     aiRole.value = data.aiRole || 'Clerk'
     taskProgress.value = (data.taskProgress as Record<string, boolean>) || {}
-    messages.value = (data.recentEvents || []).flatMap((e) => {
-      const rows: { role: 'user' | 'ai'; text: string }[] = []
-      if (e.inputText) rows.push({ role: 'user', text: e.inputText })
-      if (e.presentationText) rows.push({ role: 'ai', text: e.presentationText })
-      return rows
-    })
+    messages.value = eventMessages(data.recentEvents || [])
+    hasEarlierEvents.value = Boolean(data.hasEarlierEvents)
+    nextBeforeSequenceNo.value = data.nextBeforeSequenceNo ?? null
     if (data.completionStatus) completionStatus.value = String(data.completionStatus)
     extraTurnsRemaining.value =
       typeof data.extraTurnsRemaining === 'number' ? data.extraTurnsRemaining : extraTurnsRemaining.value

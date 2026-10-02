@@ -418,17 +418,19 @@ Controller → InteractionApplicationService → WorldRuntime
 
 ### 8.1 `GET /instances/{instanceId}/events`
 
-查询参数：`limit`（默认 20）
+查询参数：`limit`（默认 20，最大 100），可选 `beforeSequenceNo`（非负序号，排他游标）。
 
-返回已提交事件列表，供回放。不含失败回合的 AI 原文。
+无游标时返回最近一页；有游标时返回该序号之前最近的一页。页内始终按提交序号正序排列。响应 data 为 `items`、`hasMore`、`nextBeforeSequenceNo`（无更多时为 null），不含失败回合的 AI 原文。
+
+实例详情 `recentEvents` 同样为最近 50 条，另返回 `hasEarlierEvents` 和 `nextBeforeSequenceNo`，供页面加载更早记录。翻页不会改变或重新推断权威快照。
 
 ### 8.2 `POST /instances/{instanceId}/complete`
 
-前提：当前快照已满足完成条件（或 `completionStatus=ready_to_complete`）。
+前提：当前快照满足绑定情景版本的完成规则；不能只凭历史 `ready_to_complete` 标记放行。
 
 行为：
 
-1. 将实例标记 `completed`（若尚未）
+1. Runtime 校验并在同一事务中更新生命周期、快照、递增版本，保存 `INSTANCE_COMPLETED` 事件；重复完成返回冲突
 2. 触发生成并保存 `learning_feedbacks`（可异步，但接口可阻塞等待 V1 简化）
 3. 返回反馈摘要
 

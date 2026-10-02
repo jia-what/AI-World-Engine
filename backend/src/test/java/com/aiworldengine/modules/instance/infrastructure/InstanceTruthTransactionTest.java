@@ -16,6 +16,8 @@ import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.util.UUID;
+import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.concurrent.*;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -25,6 +27,7 @@ class InstanceTruthTransactionTest {
     private JdbcTemplate jdbc;
     private InstanceTruthRepository repository;
     private LearningInstanceMapper instances;
+    private CommittedEventMapper events;
     private TransactionTemplate transaction;
     private JdbcTemplate mysqlAdmin;
     private String testSchema;
@@ -56,7 +59,7 @@ class InstanceTruthTransactionTest {
                 + "task_progress_json JSON, facts_json JSON, completion_status VARCHAR(32))");
         jdbc.execute("CREATE TABLE committed_events(id BIGINT AUTO_INCREMENT PRIMARY KEY, instance_id BIGINT, "
                 + "turn_id BIGINT, sequence_no INT, event_type VARCHAR(64), input_text TEXT, presentation_text TEXT NOT NULL, "
-                + "accepted_effects_json JSON, state_version_after INT, UNIQUE(instance_id, sequence_no))");
+                + "accepted_effects_json JSON, state_version_after INT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, UNIQUE(instance_id, sequence_no))");
         jdbc.execute("CREATE TABLE interaction_turns(id BIGINT PRIMARY KEY, status VARCHAR(32), committed_event_id BIGINT, "
                 + "finished_at TIMESTAMP, failure_code VARCHAR(64), failure_message TEXT)");
         jdbc.update("INSERT INTO learning_instances(id,user_id,scenario_version_id,lifecycle_status) VALUES(1,7,1,'active')");
@@ -72,6 +75,7 @@ class InstanceTruthTransactionTest {
         factory.setConfiguration(config);
         var session = new SqlSessionTemplate(factory.getObject());
         instances = session.getMapper(LearningInstanceMapper.class);
+        events = session.getMapper(CommittedEventMapper.class);
         var target = new MyBatisInstanceTruthRepository(session.getMapper(InstanceStateMapper.class),
                 session.getMapper(CommittedEventMapper.class), session.getMapper(InteractionTurnMapper.class), instances);
         var manager = new DataSourceTransactionManager(ds);
@@ -202,5 +206,72 @@ class InstanceTruthTransactionTest {
         assertThrows(BusinessException.class, () -> repository.commit(turn()));
         repository.complete(completion(0));
         assertTruth("completed", "completed", 1, 1);
+    }
+
+    private void longHistory() {
+        for (int i = 0; i <= 252; i++) {
+            String type = i == 0 ? "OPENING" : i == 252 ? "INSTANCE_COMPLETED" : "TURN_COMMITTED";
+            jdbc.update("INSERT INTO committed_events(instance_id,sequence_no,event_type,input_text,presentation_text,"
+                    + "accepted_effects_json,state_version_after) VALUES(1,?,?,?,?,'{}',?)",
+                    i, type, "input-" + i, "reply-" + i, i);
+        }
+    }
+
+    @Test
+    void recentContextUsesLastTenDialogueEventsInChronologicalOrder() {
+        longHistory();
+        var recent = events.recentDialogue(1L, 10);
+        assertEquals(10, recent.size());
+        assertEquals(242, recent.get(0).getSequenceNo());
+        assertEquals(251, recent.get(9).getSequenceNo());
+        assertEquals("input-251", recent.get(9).getInputText());
+        assertTrue(recent.stream().allMatch(e -> "TURN_COMMITTED".equals(e.getEventType())));
+    }
+
+    @Test
+    void historyCursorTraversesAllEventsWithoutDuplicatesEvenIfNewEventArrives() {
+        longHistory();
+        var page = events.historyPage(1L, null, 50);
+        assertEquals(203, page.items().get(0).getSequenceNo());
+        assertEquals(252, page.items().get(49).getSequenceNo());
+        jdbc.update("INSERT INTO committed_events(instance_id,sequence_no,event_type,presentation_text,accepted_effects_json) "
+                + "VALUES(1,253,'TURN_COMMITTED','new reply','{}')");
+        var sequences = new ArrayList<Integer>();
+        while (true) {
+            for (int i = 1; i < page.items().size(); i++) {
+                assertTrue(page.items().get(i - 1).getSequenceNo() < page.items().get(i).getSequenceNo());
+            }
+            page.items().forEach(event -> sequences.add(event.getSequenceNo()));
+            if (!page.hasMore()) break;
+            page = events.historyPage(1L, page.nextBeforeSequenceNo(), 50);
+        }
+        assertEquals(253, sequences.size());
+        assertEquals(253, new HashSet<>(sequences).size());
+        assertTrue(sequences.contains(0));
+        assertFalse(sequences.contains(253));
+        assertNull(page.nextBeforeSequenceNo());
+    }
+
+    @Test
+    void feedbackAndEpilogueSourcesAreNotTruncatedAtTwoHundredOrIncludeCompletion() {
+        longHistory();
+        var dialogue = events.allDialogue(1L);
+        assertEquals(252, dialogue.size());
+        assertEquals("input-251", dialogue.get(251).getInputText());
+        assertEquals(251, events.allTurnEffects(1L).size());
+        assertFalse(dialogue.stream().anyMatch(e -> "INSTANCE_COMPLETED".equals(e.getEventType())));
+    }
+
+    @Test
+    void historyEmptyAndExactPageBoundariesAreUnambiguous() {
+        assertFalse(events.historyPage(1L, null, 50).hasMore());
+        longHistory();
+        var page = events.historyPage(1L, 50, 50);
+        assertEquals(50, page.items().size());
+        assertEquals(0, page.items().get(0).getSequenceNo());
+        assertFalse(page.hasMore());
+        assertNull(page.nextBeforeSequenceNo());
+        assertTrue(events.historyPage(1L, 0, 50).items().isEmpty());
+        assertTrue(events.historyPage(2L, null, 50).items().isEmpty());
     }
 }

@@ -75,15 +75,29 @@ export async function getInstance(instanceId: number | string) {
       extraTurnsUsed?: number
       extraTurnsRemaining?: number
       canContinue?: boolean
-      recentEvents?: {
-        sequenceNo?: number
-        inputText?: string
-        presentationText?: string
-        stateVersionAfter?: number
-        createdAt?: string
-      }[]
+      hasEarlierEvents?: boolean
+      nextBeforeSequenceNo?: number | null
+      recentEvents?: CommittedEvent[]
     }>
   >(`/instances/${instanceId}`)
+  return data
+}
+
+export type CommittedEvent = {
+  sequenceNo: number
+  eventType?: string
+  inputText?: string | null
+  presentationText?: string | null
+  stateVersionAfter?: number
+  createdAt?: string
+}
+
+export async function getEarlierEvents(instanceId: number | string, beforeSequenceNo: number) {
+  const { data } = await http.get<ApiEnvelope<{
+    items: CommittedEvent[]
+    hasMore: boolean
+    nextBeforeSequenceNo: number | null
+  }>>(`/instances/${instanceId}/events`, { params: { limit: 50, beforeSequenceNo } })
   return data
 }
 

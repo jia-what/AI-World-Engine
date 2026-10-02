@@ -204,7 +204,7 @@ public class WorldRuntime {
     }
 
     private String buildRecentEventsJson(Long instanceId) {
-        List<CommittedEventEntity> events = this.committedEventMapper.listByInstance(instanceId, 10);
+        List<CommittedEventEntity> events = this.committedEventMapper.recentDialogue(instanceId, 10);
         List rows = events.stream().map(event -> {
             LinkedHashMap<String, Object> row = new LinkedHashMap<String, Object>();
             row.put("sequenceNo", event.getSequenceNo());
@@ -217,9 +217,7 @@ public class WorldRuntime {
 
     private ProposalValidator.EpilogueLimit evaluateEpilogue(Long instanceId, InstanceStateEntity state, String completionRulesJson) {
         boolean goalReached = this.proposalValidator.requiredFlagsSatisfied(state.getTaskProgressJson(), completionRulesJson);
-        List<String> accepted = this.committedEventMapper.listByInstance(instanceId, 200).stream()
-                .map(CommittedEventEntity::getAcceptedEffectsJson)
-                .toList();
+        List<String> accepted = this.committedEventMapper.allTurnEffects(instanceId);
         return this.proposalValidator.evaluateEpilogue(goalReached, accepted, completionRulesJson);
     }
 
