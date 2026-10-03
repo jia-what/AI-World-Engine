@@ -15,6 +15,10 @@ http.interceptors.request.use((config) => {
 })
 
 const FRIENDLY: Record<string, string> = {
+  TURN_PROCESSING: '本次提交仍在处理中，请稍后点击确认/重试',
+  TURN_RETRYABLE: '结果暂时无法确认，请使用原提交重试',
+  IDEMPOTENCY_CONFLICT: '提交编号与原文不匹配，请刷新页面',
+  FEEDBACK_PROCESSING: '反馈正在生成，请稍后检查',
   AI_UNAVAILABLE: 'AI 暂时不可用，请稍后重试（或切换到 mock 演示）',
   PROPOSAL_REJECTED: '本回合提案未通过校验，进度未更新，请换一种表达再试',
   INSTANCE_NOT_ACTIVE: '当前实例不可互动（可能已暂停或完成）',

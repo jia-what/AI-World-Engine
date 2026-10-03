@@ -47,24 +47,32 @@
       v-model="inputText"
       type="textarea"
       :rows="3"
-      :disabled="!inputEnabled"
+      :disabled="!inputEnabled || !!pendingTurn || sending"
       :placeholder="inputPlaceholder"
       @keydown.ctrl.enter="send"
     />
     <div class="send-row">
-      <el-button type="primary" :loading="sending" :disabled="!inputEnabled" @click="send">
-        {{ sending ? 'AI 思考中…' : '发送' }}
+      <el-button type="primary" :loading="sending" :disabled="loading || completing || (!inputEnabled && !pendingTurn)" @click="send">
+        {{ sending ? '正在确认…' : pendingTurn ? '确认/重试本次提交' : '发送' }}
       </el-button>
       <el-button :loading="loading" :disabled="historyLoading || sending || completing" @click="reload">刷新恢复</el-button>
       <el-button
         v-if="canComplete"
         type="success"
         :loading="completing"
-        :disabled="historyLoading || loading || sending"
+        :disabled="historyLoading || loading || sending || !!pendingTurn"
         @click="completeLearning"
       >
         完成情景
       </el-button>
+    </div>
+
+    <p v-if="pendingTurn">这次发言尚未确认结果，重试会继续同一次提交。确认前请勿重复发送新发言。</p>
+
+    <div v-if="lifecycleStatus === 'completed' && !feedbackVisible" class="feedback-box">
+      <strong>学习反馈</strong>
+      <p>情景已完成，进度已保存。{{ feedback?.status === 'processing' ? '反馈正在生成，可稍后检查。' : '反馈暂未生成成功，可以重试。' }}</p>
+      <el-button :loading="feedbackRetrying" @click="recoverFeedback">检查/重新生成反馈</el-button>
     </div>
 
     <div v-if="feedbackVisible" id="learning-feedback" class="feedback-box">
@@ -101,9 +109,11 @@
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage } from 'element-plus'
+import { useAuthStore } from '../../stores/auth'
 import {
   completeInstance,
   getFeedback,
+  retryFeedback,
   getInstance,
   getEarlierEvents,
   submitTurn,
@@ -115,10 +125,19 @@ type ImprovementItem = string | { original?: string; suggestion?: string }
 
 const route = useRoute()
 const instanceId = String(route.params.instanceId)
+const auth = useAuthStore()
+const pendingStorageKey = `awe_pending_turn:${auth.userId}:${instanceId}`
+type PendingTurn = { clientTurnKey: string; inputText: string }
+const pendingTurn = ref<PendingTurn | null>(null)
+try {
+  const stored = JSON.parse(sessionStorage.getItem(pendingStorageKey) || 'null')
+  if (stored && typeof stored.clientTurnKey === 'string' && typeof stored.inputText === 'string') pendingTurn.value = stored
+} catch { /* A damaged local draft is not authoritative state. */ }
 const inputText = ref('')
 const sending = ref(false)
 const loading = ref(false)
 const completing = ref(false)
+const feedbackRetrying = ref(false)
 const title = ref('')
 const communicationGoal = ref('')
 const lifecycleStatus = ref('')
@@ -192,7 +211,7 @@ const inputPlaceholder = computed(() =>
 )
 
 const feedbackVisible = computed(
-  () => Boolean(feedback.value && feedback.value.status && feedback.value.status !== 'pending'),
+  () => feedback.value?.status === 'generated',
 )
 
 const strengthItems = computed(() => {
@@ -207,8 +226,23 @@ const improvementItems = computed(() => {
 })
 
 onMounted(() => {
+  if (pendingTurn.value) inputText.value = pendingTurn.value.inputText
   reload()
 })
+
+async function recoverFeedback() {
+  if (feedbackRetrying.value) return
+  feedbackRetrying.value = true
+  try {
+    const res = await retryFeedback(instanceId)
+    if (!res.success) throw new Error(res.error?.message || '反馈恢复失败')
+    feedback.value = res.data
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '反馈恢复失败，请稍后再试')
+  } finally {
+    feedbackRetrying.value = false
+  }
+}
 
 async function reload() {
   loading.value = true
@@ -250,39 +284,38 @@ async function loadFeedbackIfNeeded(status?: string) {
 }
 
 async function send() {
-  if (!inputText.value.trim()) {
+  if (sending.value || loading.value || completing.value) return
+  if (!pendingTurn.value && (!inputEnabled.value || !inputText.value.trim())) {
     ElMessage.warning('请输入英文内容')
     return
   }
   sending.value = true
   try {
-    const res = await submitTurn(instanceId, {
-      clientTurnKey: `ui-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-      inputText: inputText.value.trim(),
-    })
-    if (!res.success) throw new Error(res.error?.message || '提交失败')
-    const data = res.data
-    messages.value.push({ role: 'user', text: inputText.value.trim() })
-    if (data.presentationText) messages.value.push({ role: 'ai', text: String(data.presentationText) })
-    if (data.taskProgress && typeof data.taskProgress === 'object') {
-      taskProgress.value = data.taskProgress as Record<string, boolean>
+    if (!pendingTurn.value) {
+      const draft = { clientTurnKey: crypto.randomUUID(), inputText: inputText.value.trim() }
+      // Store before sending so a page reload can recover an uncertain response.
+      sessionStorage.setItem(pendingStorageKey, JSON.stringify(draft))
+      pendingTurn.value = draft
     }
-    if (data.completionStatus) completionStatus.value = String(data.completionStatus)
-    if (typeof data.extraTurnsRemaining === 'number') extraTurnsRemaining.value = data.extraTurnsRemaining
-    if (typeof data.canContinue === 'boolean') canContinue.value = data.canContinue
+    const res = await submitTurn(instanceId, pendingTurn.value)
+    if (!res.success) throw new Error(res.error?.message || '提交失败')
+    sessionStorage.removeItem(pendingStorageKey)
+    pendingTurn.value = null
     inputText.value = ''
+    // Read committed history instead of appending a potentially replayed reply twice.
+    await reload()
   } catch (e) {
     const err = e as Error & { code?: string }
-    if (err.code === 'GOAL_REACHED') {
-      canContinue.value = false
-      extraTurnsRemaining.value = 0
+    if (['PROPOSAL_REJECTED', 'VALIDATION_ERROR', 'GOAL_REACHED', 'INSTANCE_NOT_ACTIVE'].includes(err.code || '')) {
+      sessionStorage.removeItem(pendingStorageKey)
+      pendingTurn.value = null
+      await reload()
     }
     ElMessage.error(e instanceof Error ? e.message : '提交失败')
   } finally {
     sending.value = false
   }
 }
-
 async function completeLearning() {
   completing.value = true
   try {
@@ -295,6 +328,7 @@ async function completeLearning() {
     document.getElementById('learning-feedback')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : '完成失败')
+    await reload()
   } finally {
     completing.value = false
   }

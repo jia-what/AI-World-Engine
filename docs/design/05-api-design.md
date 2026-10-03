@@ -397,7 +397,9 @@ Controller → InteractionApplicationService → WorldRuntime
 
 #### 幂等
 
-同一 `clientTurnKey` 若已 `committed`，直接返回原成功结果，不二次 Commit。
+同一 `clientTurnKey` 必须携带相同原文，否则返回 `IDEMPOTENCY_CONFLICT`。若已 `committed`，返回原回合回复和最新权威状态，不二次 Commit，即使实例已完成也允许查询该提交结果。前端随后重读实例历史，避免重复追加回复。
+
+网络失败后前端保留原文与编号，刷新后可确认/重试。失败回合可原键重试；处理中的回合返回 `TURN_PROCESSING`，仅处理租期过后可接管。新尝试通过数据库条件更新取得 token；提交和失败标记均校验 token，旧工作者不能覆盖新尝试。租期至少 180 秒，并随 AI 超时配置延长。
 
 ### 7.2 SSE 可选增强
 
@@ -456,7 +458,11 @@ Controller → InteractionApplicationService → WorldRuntime
 }
 ```
 
-若反馈尚未生成或失败：返回 `status=pending|failed`，**不影响**已完成实例的世界状态。
+若反馈尚未生成、处理中或失败：返回 `status=pending|processing|failed`，**不影响**已完成实例的世界状态。GET 不触发生成。
+
+### 8.4 `POST /instances/{instanceId}/feedback/retry`
+
+恢复入口，无请求体，响应同 GET feedback。仅实例所有者且生命周期为 completed 时允许调用；未完成返回 CONFLICT。已生成反馈复用，失败/尚未生成反馈尝试生成，处理中返回当前状态，过期处理允许接管。反馈写入校验本次 generation token，不重复执行完成操作，也不修改快照或新增事件。前端提供“检查/重新生成反馈”。
 
 ---
 

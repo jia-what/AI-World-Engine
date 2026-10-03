@@ -62,16 +62,18 @@ class InstanceTruthTransactionTest {
                 + "turn_id BIGINT, sequence_no INT, event_type VARCHAR(64), input_text TEXT, presentation_text TEXT NOT NULL, "
                 + "accepted_effects_json JSON, state_version_after INT, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, UNIQUE(instance_id, sequence_no))");
         jdbc.execute("CREATE TABLE interaction_turns(id BIGINT PRIMARY KEY, status VARCHAR(32), committed_event_id BIGINT, "
-                + "finished_at TIMESTAMP, failure_code VARCHAR(64), failure_message TEXT)");
+                + "finished_at TIMESTAMP, failure_code VARCHAR(64), failure_message TEXT, "
+                + "attempt_token VARCHAR(36), attempt_started_at TIMESTAMP)");
         jdbc.update("INSERT INTO learning_instances(id,user_id,scenario_version_id,lifecycle_status) VALUES(1,7,1,'active')");
         jdbc.update("INSERT INTO instance_states VALUES(1,0,'{}','{}','ready_to_complete')");
-        jdbc.update("INSERT INTO interaction_turns(id,status) VALUES(10,'processing')");
+        jdbc.update("INSERT INTO interaction_turns(id,status,attempt_token,attempt_started_at) VALUES(10,'processing','fixture',CURRENT_TIMESTAMP)");
         var config = new org.apache.ibatis.session.Configuration();
         config.addMapper(LearningInstanceMapper.class);
         config.addMapper(InstanceStateMapper.class);
         config.addMapper(CommittedEventMapper.class);
         config.addMapper(InteractionTurnMapper.class);
         config.addMapper(AiCallLogMapper.class);
+        config.addMapper(LearningFeedbackMapper.class);
         var factory = new SqlSessionFactoryBean();
         factory.setDataSource(ds);
         factory.setConfiguration(config);
@@ -100,7 +102,7 @@ class InstanceTruthTransactionTest {
 
     private InstanceTruthRepository.CommitCommand turn() {
         return new InstanceTruthRepository.CommitCommand(1L, 10L, 0, 1, "{}", "{}",
-                "ready_to_complete", "TURN_COMMITTED", "Thanks", "Welcome", "{}");
+                "ready_to_complete", "TURN_COMMITTED", "Thanks", "Welcome", "{}", "fixture");
     }
 
     private void assertTruth(String lifecycle, String status, int version, int events) {
@@ -220,6 +222,86 @@ class InstanceTruthTransactionTest {
     }
 
     @Test
+    void expiredAttemptIsFencedFromCommittingOrFailingItsReplacement() {
+        var turns = session.getMapper(InteractionTurnMapper.class);
+        assertEquals(0, turns.claimRetry(10L, "replacement", 180));
+        jdbc.update("UPDATE interaction_turns SET attempt_started_at='2000-01-01 00:00:00'");
+        assertEquals(1, turns.claimRetry(10L, "replacement", 180));
+        assertThrows(BusinessException.class, () -> repository.commit(turn()));
+        assertTruth("active", "ready_to_complete", 0, 0);
+        assertEquals(0, turns.markFailed(10L, "OLD", "late failure", "fixture"));
+        repository.commit(new InstanceTruthRepository.CommitCommand(1L, 10L, 0, 1, "{}", "{}",
+                "ready_to_complete", "TURN_COMMITTED", "Thanks", "Welcome", "{}", "replacement"));
+        assertTruth("active", "ready_to_complete", 1, 1);
+        assertEquals(0, turns.claimRetry(10L, "again", 180));
+    }
+
+    @Test
+    void concurrentRetriesHaveOnlyOneOwner() throws Exception {
+        jdbc.update("UPDATE interaction_turns SET status='failed'");
+        var turns = session.getMapper(InteractionTurnMapper.class);
+        var executor = Executors.newFixedThreadPool(2);
+        var gate = new CyclicBarrier(2);
+        try {
+            var first = executor.submit(() -> { gate.await(5, TimeUnit.SECONDS); return turns.claimRetry(10L, "first", 180); });
+            var second = executor.submit(() -> { gate.await(5, TimeUnit.SECONDS); return turns.claimRetry(10L, "second", 180); });
+            assertEquals(1, first.get(10, TimeUnit.SECONDS) + second.get(10, TimeUnit.SECONDS));
+            assertTruth("active", "ready_to_complete", 0, 0);
+        } finally { executor.shutdownNow(); }
+    }
+
+    @Test
+    void migrationPreservesDataAndFeedbackCanRecoverWithoutChangingTruth() {
+        jdbc.execute("ALTER TABLE interaction_turns DROP COLUMN attempt_token");
+        jdbc.execute("ALTER TABLE interaction_turns DROP COLUMN attempt_started_at");
+        jdbc.execute("CREATE TABLE learning_feedbacks(instance_id BIGINT PRIMARY KEY, status VARCHAR(32), "
+                + "goal_completion_summary TEXT, strengths_json JSON, improvements_json JSON, detail_json JSON)");
+        jdbc.update("INSERT INTO learning_feedbacks(instance_id,status) VALUES(1,'failed')");
+        new org.springframework.jdbc.datasource.init.ResourceDatabasePopulator(
+                new org.springframework.core.io.ClassPathResource("db/migrations/20261002-retry-recovery.sql"))
+                .execute(jdbc.getDataSource());
+        assertEquals(1, jdbc.queryForObject("SELECT COUNT(*) FROM interaction_turns", Integer.class));
+        var feedback = session.getMapper(LearningFeedbackMapper.class);
+        assertEquals(1, feedback.claimGeneration(1L, "old", 180));
+        assertEquals(0, feedback.claimGeneration(1L, "new", 180));
+        jdbc.update("UPDATE learning_feedbacks SET generation_started_at='2000-01-01 00:00:00'");
+        assertEquals(1, feedback.claimGeneration(1L, "new", 180));
+        assertEquals(0, feedback.markGenerationFailed(1L, "old"));
+        assertEquals(0, feedback.saveGenerated(1L, "old", "[]", "[]", "{}", "old"));
+        assertEquals(1, feedback.markGenerationFailed(1L, "new"));
+        assertEquals(1, feedback.claimGeneration(1L, "retry", 180));
+        assertEquals(1, feedback.saveGenerated(1L, "recovered", "[]", "[]", "{}", "retry"));
+        assertEquals(0, feedback.claimGeneration(1L, "duplicate", 180));
+        assertEquals("recovered", jdbc.queryForObject("SELECT goal_completion_summary FROM learning_feedbacks", String.class));
+        assertTruth("active", "ready_to_complete", 0, 0);
+    }
+
+    @Test
+    void feedbackPersistenceFailureIsRetryableAndGeneratedFeedbackIsReused() {
+        jdbc.execute("CREATE TABLE learning_feedbacks(instance_id BIGINT PRIMARY KEY, status VARCHAR(32), "
+                + "goal_completion_summary TEXT, strengths_json JSON, improvements_json JSON, detail_json JSON, "
+                + "generation_token VARCHAR(36), generation_started_at TIMESTAMP)");
+        jdbc.execute("ALTER TABLE learning_feedbacks ADD CONSTRAINT fail_feedback CHECK(status <> 'generated')");
+        var properties = new com.aiworldengine.modules.ai.infrastructure.AiProperties();
+        properties.setProvider("mock");
+        var service = new com.aiworldengine.modules.instance.application.feedback.LearningFeedbackService(properties,
+                org.mockito.Mockito.mock(com.aiworldengine.modules.ai.infrastructure.OpenAiCompatibleChatClient.class),
+                session.getMapper(LearningFeedbackMapper.class), session.getMapper(AiCallLogMapper.class),
+                new com.aiworldengine.shared.json.JsonSupport(new com.fasterxml.jackson.databind.ObjectMapper()));
+        repository.complete(completion(0));
+        assertThrows(RuntimeException.class, () -> service.generateAfterComplete(1L, "Hotel", "Check in", java.util.List.of()));
+        assertEquals("failed", jdbc.queryForObject("SELECT status FROM learning_feedbacks", String.class));
+        assertTruth("completed", "completed", 1, 1);
+        jdbc.execute("ALTER TABLE learning_feedbacks DROP " + (mysqlAdmin == null ? "CONSTRAINT" : "CHECK") + " fail_feedback");
+        service.generateAfterComplete(1L, "Hotel", "Check in", java.util.List.of());
+        assertEquals("generated", jdbc.queryForObject("SELECT status FROM learning_feedbacks", String.class));
+        String token = jdbc.queryForObject("SELECT generation_token FROM learning_feedbacks", String.class);
+        service.generateAfterComplete(1L, "Hotel", "Check in", java.util.List.of());
+        assertEquals(token, jdbc.queryForObject("SELECT generation_token FROM learning_feedbacks", String.class));
+        assertTruth("completed", "completed", 1, 1);
+    }
+
+    @Test
     void recentContextUsesLastTenDialogueEventsInChronologicalOrder() {
         longHistory();
         var recent = events.recentDialogue(1L, 10);
@@ -330,5 +412,15 @@ class InstanceTruthTransactionTest {
         assertTruth("active", "ready_to_complete", 1, 1);
         assertEquals(1, json.toList(result.lightweightHintsJson()).size());
         assertEquals("committed", jdbc.queryForObject("SELECT status FROM interaction_turns WHERE client_turn_key='b3-valid'", String.class));
+        pending.set(null); // Replay must not call the provider again.
+        var replay = new com.aiworldengine.modules.runtime.domain.model.TurnCommand(1L, 7L, "b3-valid", "My name is Alice.");
+        assertEquals(result.turnId(), runtime.handleTurn(replay).turnId());
+        assertTruth("active", "ready_to_complete", 1, 1);
+        var conflict = assertThrows(BusinessException.class, () -> runtime.handleTurn(
+                new com.aiworldengine.modules.runtime.domain.model.TurnCommand(1L, 7L, "b3-valid", "Different text")));
+        assertEquals("IDEMPOTENCY_CONFLICT", conflict.getCode());
+        repository.complete(completion(1));
+        assertEquals(result.turnId(), runtime.handleTurn(replay).turnId());
+        assertTruth("completed", "completed", 2, 2);
     }
 }

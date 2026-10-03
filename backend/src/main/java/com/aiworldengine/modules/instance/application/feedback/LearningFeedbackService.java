@@ -46,6 +46,24 @@ public class LearningFeedbackService {
             String communicationGoal,
             List<CommittedEventEntity> events
     ) {
+        this.learningFeedbackMapper.ensurePending(instanceId);
+        String token = java.util.UUID.randomUUID().toString();
+        int lease = (int) Math.min(Integer.MAX_VALUE, Math.max(180L, (long) this.aiProperties.getTimeoutMs() / 1000 * 2 + 30));
+        if (this.learningFeedbackMapper.claimGeneration(instanceId, token, lease) != 1) return;
+        try {
+            generateClaimed(instanceId, title, communicationGoal, events, token);
+        } catch (RuntimeException ex) {
+            try {
+                this.learningFeedbackMapper.markGenerationFailed(instanceId, token);
+            } catch (RuntimeException unavailable) {
+                log.warn("Feedback failure status unavailable for instance {}", instanceId);
+            }
+            throw ex;
+        }
+    }
+
+    private void generateClaimed(Long instanceId, String title, String communicationGoal,
+                                 List<CommittedEventEntity> events, String token) {
         List<String> learnerLines = extractLearnerLines(events);
         LearningFeedbackDraft fallback = RuleBasedLearningFeedback.fromTranscript(title, communicationGoal, learnerLines);
         LearningFeedbackDraft draft = fallback;
@@ -64,7 +82,7 @@ public class LearningFeedbackService {
                             "llm+rules"
                     );
                 }
-                this.aiCallLogMapper.insert(
+                this.recordCall(
                         null,
                         instanceId,
                         "LearningFeedback",
@@ -74,19 +92,19 @@ public class LearningFeedbackService {
                 );
             } catch (RuntimeException ex) {
                 log.warn("Learning feedback LLM failed, using rule-based fallback: {}", ex.getMessage());
-                this.aiCallLogMapper.insert(
+                this.recordCall(
                         null,
                         instanceId,
                         "LearningFeedback",
                         "failed",
                         (int) (System.currentTimeMillis() - started),
-                        ex.getMessage()
+                        "FEEDBACK_AI_FAILED"
                 );
                 draft = fallback;
             }
         }
         LearningFeedbackDraft toSave = LearningFeedbackSanitizer.retainQuotedLearnerLines(draft, learnerLines);
-        this.persist(instanceId, title, toSave != null ? toSave : fallback);
+        this.persist(instanceId, title, toSave != null ? toSave : fallback, token);
     }
 
     public static String disclaimer() {
@@ -124,19 +142,28 @@ public class LearningFeedbackService {
         return new LearningFeedbackDraft(summary, strengths, improvements, "llm");
     }
 
-    private void persist(Long instanceId, String title, LearningFeedbackDraft draft) {
+    private void recordCall(Long turnId, Long instanceId, String provider, String status, int elapsed, String error) {
+        try {
+            this.aiCallLogMapper.insert(turnId, instanceId, provider, status, elapsed, error);
+        } catch (RuntimeException unavailable) {
+            log.warn("Feedback call log unavailable for instance {}", instanceId);
+        }
+    }
+
+    private void persist(Long instanceId, String title, LearningFeedbackDraft draft, String token) {
         Map<String, Object> detail = new LinkedHashMap<>();
         detail.put("scenarioTitle", title);
         detail.put("source", draft.source());
         detail.put("disclaimer", DISCLAIMER);
-        this.learningFeedbackMapper.upsert(
+        int saved = this.learningFeedbackMapper.saveGenerated(
                 instanceId,
                 draft.goalCompletionSummary(),
                 this.jsonSupport.write(draft.strengths()),
                 this.jsonSupport.write(draft.improvements()),
                 this.jsonSupport.write(detail),
-                "generated"
+                token
         );
+        if (saved != 1) throw new com.aiworldengine.shared.error.BusinessException("FEEDBACK_PROCESSING", "反馈已由另一次请求接管，请刷新查看");
     }
 
     private static List<String> extractLearnerLines(List<CommittedEventEntity> events) {

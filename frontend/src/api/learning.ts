@@ -122,6 +122,11 @@ export async function getFeedback(instanceId: number | string) {
   return data
 }
 
+export async function retryFeedback(instanceId: number | string) {
+  const { data } = await http.post<ApiEnvelope<LearningFeedback>>(`/instances/${instanceId}/feedback/retry`)
+  return data
+}
+
 export type LearningFeedback = {
   status?: string
   goalCompletionSummary?: string

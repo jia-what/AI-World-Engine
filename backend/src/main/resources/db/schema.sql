@@ -89,6 +89,8 @@ CREATE TABLE IF NOT EXISTS interaction_turns (
   committed_event_id  BIGINT       NULL,
   created_at          DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   finished_at         DATETIME     NULL,
+  attempt_token       VARCHAR(36)  NULL,
+  attempt_started_at  DATETIME     NULL,
   UNIQUE KEY uk_turn_key (instance_id, client_turn_key),
   CONSTRAINT fk_it_instance FOREIGN KEY (instance_id) REFERENCES learning_instances(id),
   CONSTRAINT fk_it_user FOREIGN KEY (user_id) REFERENCES users(id)
@@ -119,6 +121,8 @@ CREATE TABLE IF NOT EXISTS learning_feedbacks (
   detail_json              JSON         NULL,
   helpful_mark             VARCHAR(32)  NULL,
   status                   VARCHAR(32)  NOT NULL DEFAULT 'pending',
+  generation_token         VARCHAR(36)  NULL,
+  generation_started_at    DATETIME     NULL,
   created_at               DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at               DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_lf_instance FOREIGN KEY (instance_id) REFERENCES learning_instances(id)

@@ -53,22 +53,22 @@ public class WorldRuntime {
         this.jsonSupport = jsonSupport;
     }
 
+    @org.springframework.beans.factory.annotation.Value("${app.ai.timeout-ms:30000}")
+    private long aiTimeoutMs = 30000;
+
     public TurnResult handleTurn(TurnCommand command) {
-        InstanceTruthRepository.CommitResult commitResult;
-        ProposalValidator.ValidatedEffects validated;
-        Proposal proposal;
         LearningInstanceEntity instance = this.requireOwnedInstance(command.instanceId(), command.userId());
+        InteractionTurnEntity turn = this.interactionTurnMapper.findByClientKey(command.instanceId(), command.clientTurnKey());
+        if (turn != null) {
+            if (!java.util.Objects.equals(turn.getInputText(), command.inputText())) {
+                throw new BusinessException("IDEMPOTENCY_CONFLICT", "同一提交编号不能使用不同内容");
+            }
+            if ("committed".equals(turn.getStatus())) return this.rebuildCommittedResult(turn);
+        }
         if (!"active".equals(instance.getLifecycleStatus())) {
-            throw new BusinessException("INSTANCE_NOT_ACTIVE", "\u5f53\u524d\u5b9e\u4f8b\u4e0d\u53ef\u4e92\u52a8");
+            throw new BusinessException("INSTANCE_NOT_ACTIVE", "当前实例不可互动");
         }
-        InteractionTurnEntity existing = this.interactionTurnMapper.findByClientKey(command.instanceId(), command.clientTurnKey());
-        if (existing != null && "committed".equals(existing.getStatus()) && existing.getCommittedEventId() != null) {
-            return this.rebuildCommittedResult(existing);
-        }
-        if (existing != null && "processing".equals(existing.getStatus())) {
-            throw new BusinessException("CONFLICT", "\u76f8\u540c\u56de\u5408\u6b63\u5728\u5904\u7406\u4e2d\uff0c\u8bf7\u7a0d\u540e\u91cd\u8bd5");
-        }
-        InteractionTurnEntity turn = existing;
+        String token = java.util.UUID.randomUUID().toString();
         if (turn == null) {
             turn = new InteractionTurnEntity();
             turn.setInstanceId(command.instanceId());
@@ -76,80 +76,81 @@ public class WorldRuntime {
             turn.setClientTurnKey(command.clientTurnKey());
             turn.setStatus("processing");
             turn.setInputText(command.inputText());
+            turn.setAttemptToken(token);
             try {
                 this.interactionTurnMapper.insert(turn);
+            } catch (DuplicateKeyException ex) {
+                // Re-read the winning insert; it owns the unique client key.
+                return handleTurn(command);
             }
-            catch (DuplicateKeyException ex) {
-                InteractionTurnEntity raced = this.interactionTurnMapper.findByClientKey(command.instanceId(), command.clientTurnKey());
-                if (raced != null && "committed".equals(raced.getStatus())) {
-                    return this.rebuildCommittedResult(raced);
-                }
-                throw new BusinessException("DUPLICATE_TURN", "\u56de\u5408\u5e42\u7b49\u952e\u51b2\u7a81");
+        } else {
+            int lease = (int) Math.min(Integer.MAX_VALUE, Math.max(180L, aiTimeoutMs / 1000 * 2 + 30));
+            if (this.interactionTurnMapper.claimRetry(turn.getId(), token, lease) != 1) {
+                InteractionTurnEntity latest = this.interactionTurnMapper.findByClientKey(command.instanceId(), command.clientTurnKey());
+                if (latest != null && "committed".equals(latest.getStatus())) return rebuildCommittedResult(latest);
+                throw new BusinessException("TURN_PROCESSING", "本次提交仍在处理中，请稍后确认");
             }
-        } else if ("failed".equals(turn.getStatus())) {
-            this.interactionTurnMapper.reopenForRetry(turn.getId());
-            turn.setStatus("processing");
+            turn.setAttemptToken(token);
         }
+        try {
+            return processClaimedTurn(command, instance, turn);
+        } catch (RuntimeException ex) {
+            String code = ex instanceof BusinessException business ? business.getCode() : "TURN_RETRYABLE";
+            try {
+                // A late worker cannot fail a newer attempt, or a transaction already committed.
+                this.interactionTurnMapper.markFailed(turn.getId(), code, "本次处理未成功，请重试或修改输入", token);
+            } catch (RuntimeException unavailable) {
+                // A database outage can leave processing behind; its lease allows later recovery.
+            }
+            if (ex instanceof BusinessException business) throw business;
+            throw new BusinessException("TURN_RETRYABLE", "提交结果暂时无法确认，请使用原提交重试");
+        }
+    }
+
+    private TurnResult processClaimedTurn(TurnCommand command, LearningInstanceEntity instance, InteractionTurnEntity turn) {
         InstanceStateEntity state = this.instanceStateMapper.findByInstanceId(command.instanceId());
-        if (state == null) {
-            throw new BusinessException("NOT_FOUND", "\u5b9e\u4f8b\u72b6\u6001\u4e0d\u5b58\u5728");
-        }
+        if (state == null) throw new BusinessException("NOT_FOUND", "实例状态不存在");
         Map<String, Object> version = this.scenarioMapper.findVersionBundle(instance.getScenarioVersionId());
-        if (version == null || version.isEmpty()) {
-            throw new BusinessException("NOT_FOUND", "情景版本不存在");
-        }
-        String completionRulesJson = version.get("completionRulesJson") == null
-                ? null
-                : String.valueOf(version.get("completionRulesJson"));
-        ProposalValidator.EpilogueLimit epilogue = this.evaluateEpilogue(command.instanceId(), state, completionRulesJson);
+        if (version == null || version.isEmpty()) throw new BusinessException("NOT_FOUND", "情景版本不存在");
+        String rules = version.get("completionRulesJson") == null ? null : String.valueOf(version.get("completionRulesJson"));
+        ProposalValidator.EpilogueLimit epilogue = this.evaluateEpilogue(command.instanceId(), state, rules);
         if (epilogue.goalReached() && !epilogue.canContinue()) {
-            this.interactionTurnMapper.markFailed(turn.getId(), "GOAL_REACHED", "沟通目标已达成，请完成情景");
             throw new BusinessException("GOAL_REACHED", "沟通目标已达成，补充互动已用完，请完成情景");
         }
-        String currentStateJson = this.buildCurrentStateJson(state);
-        String recentEventsJson = this.buildRecentEventsJson(command.instanceId());
+        Proposal proposal;
         long started = System.currentTimeMillis();
         try {
-            proposal = this.proposalProvider.propose(new ProposalProvider.ProposalContext(command.instanceId(), String.valueOf(version.get("rulesJson")), currentStateJson, recentEventsJson, command.inputText()));
-            this.aiCallLogMapper.insert(turn.getId(), command.instanceId(), this.proposalProvider.getClass().getSimpleName(), "success", (int)(System.currentTimeMillis() - started), null);
+            proposal = this.proposalProvider.propose(new ProposalProvider.ProposalContext(command.instanceId(),
+                    String.valueOf(version.get("rulesJson")), buildCurrentStateJson(state),
+                    buildRecentEventsJson(command.instanceId()), command.inputText()));
+            logAiAttempt(turn, started, "success", null);
+        } catch (RuntimeException ex) {
+            logAiAttempt(turn, started, "failed", ex instanceof BusinessException b ? b.getCode() : "AI_UNAVAILABLE");
+            if (ex instanceof BusinessException business) throw business;
+            throw new BusinessException("AI_UNAVAILABLE", "模型服务暂时不可用，请重试");
         }
-        catch (BusinessException ex) {
-            this.aiCallLogMapper.insert(turn.getId(), command.instanceId(), this.proposalProvider.getClass().getSimpleName(), "failed", (int)(System.currentTimeMillis() - started), ex.getMessage());
-            this.interactionTurnMapper.markFailed(turn.getId(), ex.getCode(), ex.getMessage());
-            throw ex;
-        }
-        catch (RuntimeException ex) {
-            this.aiCallLogMapper.insert(turn.getId(), command.instanceId(), this.proposalProvider.getClass().getSimpleName(), "failed", (int)(System.currentTimeMillis() - started), ex.getMessage());
-            this.interactionTurnMapper.markFailed(turn.getId(), "AI_UNAVAILABLE", "\u6a21\u578b\u8c03\u7528\u5931\u8d25");
-            throw new BusinessException("AI_UNAVAILABLE", "\u6a21\u578b\u670d\u52a1\u6682\u65f6\u4e0d\u53ef\u7528\uff0c\u8bf7\u91cd\u8bd5");
-        }
-        try {
-            validated = this.proposalValidator.validate(
-                    proposal,
-                    state.getTaskProgressJson(),
-                    state.getFactsJson(),
-                    completionRulesJson
-            );
-        }
-        catch (BusinessException ex) {
-            this.interactionTurnMapper.markFailed(turn.getId(), ex.getCode(), ex.getMessage());
-            throw ex;
-        }
-        // Prepare response-derived data before Commit. The optimistic version check ensures this
-        // calculation applies only to the state against which the proposal was validated.
+        ProposalValidator.ValidatedEffects validated = this.proposalValidator.validate(proposal,
+                state.getTaskProgressJson(), state.getFactsJson(), rules);
         List<String> responseEffects = new java.util.ArrayList<>(this.committedEventMapper.allTurnEffects(command.instanceId()));
         responseEffects.add(validated.acceptedEffectsJson());
         ProposalValidator.EpilogueLimit after = this.proposalValidator.evaluateEpilogue(
-                this.proposalValidator.requiredFlagsSatisfied(validated.taskProgressJson(), completionRulesJson),
-                responseEffects, completionRulesJson);
+                this.proposalValidator.requiredFlagsSatisfied(validated.taskProgressJson(), rules), responseEffects, rules);
+        InstanceTruthRepository.CommitResult committed = this.instanceTruthRepository.commit(
+                new InstanceTruthRepository.CommitCommand(command.instanceId(), turn.getId(), state.getStateVersion(),
+                        state.getStateVersion() + 1, validated.taskProgressJson(), validated.factsJson(),
+                        validated.completionStatus(), "TURN_COMMITTED", command.inputText(), validated.presentationText(),
+                        validated.acceptedEffectsJson(), turn.getAttemptToken()));
+        return this.toTurnResult(turn.getId(), committed.stateVersion(), validated.presentationText(),
+                validated.taskProgressJson(), validated.factsJson(), validated.completionStatus(), validated.lightweightHintsJson(), after);
+    }
+
+    private void logAiAttempt(InteractionTurnEntity turn, long started, String status, String errorCode) {
         try {
-            commitResult = this.instanceTruthRepository.commit(new InstanceTruthRepository.CommitCommand(command.instanceId(), turn.getId(), state.getStateVersion(), state.getStateVersion() + 1, validated.taskProgressJson(), validated.factsJson(), validated.completionStatus(), "TURN_COMMITTED", command.inputText(), validated.presentationText(), validated.acceptedEffectsJson()));
+            this.aiCallLogMapper.insert(turn.getId(), turn.getInstanceId(), this.proposalProvider.getClass().getSimpleName(),
+                    status, (int) (System.currentTimeMillis() - started), errorCode);
+        } catch (RuntimeException unavailable) {
+            // Auxiliary logging must not determine whether an attempt may commit or retry.
         }
-        catch (BusinessException ex) {
-            this.interactionTurnMapper.markFailed(turn.getId(), ex.getCode(), ex.getMessage());
-            throw ex;
-        }
-        return this.toTurnResult(turn.getId(), commitResult.stateVersion(), validated.presentationText(), validated.taskProgressJson(), validated.factsJson(), validated.completionStatus(), validated.lightweightHintsJson(), after);
     }
 
     @Transactional
@@ -260,6 +261,11 @@ public class WorldRuntime {
                 rules = String.valueOf(version.get("completionRulesJson"));
             }
         }
+        ProposalValidator.EpilogueLimit limit = this.evaluateEpilogue(turn.getInstanceId(), state, rules);
+        if (instance == null || !"active".equals(instance.getLifecycleStatus())) {
+            limit = new ProposalValidator.EpilogueLimit(limit.maxExtraTurns(), limit.extraTurnsUsed(),
+                    limit.extraTurnsRemaining(), limit.goalReached(), false);
+        }
         return this.toTurnResult(
                 turn.getId(),
                 state.getStateVersion(),
@@ -268,7 +274,7 @@ public class WorldRuntime {
                 state.getFactsJson(),
                 state.getCompletionStatus(),
                 "[]",
-                this.evaluateEpilogue(turn.getInstanceId(), state, rules)
+                limit
         );
     }
 }

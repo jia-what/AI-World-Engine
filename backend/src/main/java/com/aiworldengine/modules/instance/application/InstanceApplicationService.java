@@ -202,7 +202,17 @@ public class InstanceApplicationService {
     public Map<String, Object> complete(Long instanceId) {
         Long userId = SecurityUtils.currentUser().getUserId();
         this.worldRuntime.complete(instanceId, userId);
+        return retryFeedback(instanceId);
+    }
+
+    public Map<String, Object> retryFeedback(Long instanceId) {
+        Long userId = SecurityUtils.currentUser().getUserId();
         LearningInstanceEntity instance = this.requireOwned(instanceId, userId);
+        if (!"completed".equals(instance.getLifecycleStatus())) {
+            throw new BusinessException("CONFLICT", "仅已完成情景可生成学习反馈");
+        }
+        Map<String, Object> existing = this.learningFeedbackMapper.findByInstanceId(instanceId);
+        if (existing != null && "generated".equals(existing.get("status"))) return getFeedback(instanceId);
         Map<String, Object> version = this.scenarioMapper.findVersionBundle(instance.getScenarioVersionId());
         List<CommittedEventEntity> events = this.committedEventMapper.allDialogue(instanceId);
         String title = version == null ? "this scenario" : String.valueOf(version.get("title"));

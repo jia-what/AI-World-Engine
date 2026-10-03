@@ -14,6 +14,10 @@ public class InteractionTurnEntity {
     private Long committedEventId;
     private LocalDateTime createdAt;
     private LocalDateTime finishedAt;
+    private String attemptToken;
+
+    public String getAttemptToken() { return attemptToken; }
+    public void setAttemptToken(String attemptToken) { this.attemptToken = attemptToken; }
 
     public Long getId() {
         return this.id;

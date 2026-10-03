@@ -64,6 +64,11 @@ public class InstanceController {
         return ApiResponse.ok(this.instanceApplicationService.getFeedback(instanceId), this.requestId(request));
     }
 
+    @PostMapping("/{instanceId}/feedback/retry")
+    public ApiResponse<Map<String, Object>> retryFeedback(@PathVariable Long instanceId, HttpServletRequest request) {
+        return ApiResponse.ok(this.instanceApplicationService.retryFeedback(instanceId), this.requestId(request));
+    }
+
     private String requestId(HttpServletRequest request) {
         Object value = request.getAttribute("requestId");
         return value == null ? null : value.toString();

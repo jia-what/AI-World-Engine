@@ -46,7 +46,7 @@ implements InstanceTruthRepository {
         return this.writeCommit(new InstanceTruthRepository.CommitCommand(command.instanceId(), null,
                 command.expectedStateVersion(), command.expectedStateVersion() + 1,
                 command.taskProgressJson(), command.factsJson(), "completed", "INSTANCE_COMPLETED",
-                null, "", command.acceptedEffectsJson()), true);
+                null, "", command.acceptedEffectsJson(), null), true);
     }
 
     private InstanceTruthRepository.CommitResult writeCommit(InstanceTruthRepository.CommitCommand command,
@@ -73,7 +73,7 @@ implements InstanceTruthRepository {
                 throw new BusinessException("CONFLICT", "实例完成失败");
             }
         } else {
-            if (this.interactionTurnMapper.markCommitted(command.turnId(), event.getId()) != 1) {
+            if (this.interactionTurnMapper.markCommitted(command.turnId(), event.getId(), command.attemptToken()) != 1) {
                 throw new BusinessException("CONFLICT", "回合提交失败");
             }
             this.learningInstanceMapper.touchLastInteracted(command.instanceId());
