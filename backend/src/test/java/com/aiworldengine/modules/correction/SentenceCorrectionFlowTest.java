@@ -62,6 +62,10 @@ class SentenceCorrectionFlowTest {
                     UNIQUE (user_id, client_request_id)
                 )
                 """);
+        jdbc.execute("DROP TABLE IF EXISTS review_cards");
+        jdbc.execute("CREATE TABLE review_cards(id BIGINT PRIMARY KEY AUTO_INCREMENT, user_id BIGINT NOT NULL, "
+                + "item_type VARCHAR(16) NOT NULL, item_id BIGINT NOT NULL, due_date DATE NOT NULL, "
+                + "UNIQUE(user_id, item_type, item_id))");
     }
 
     @Test

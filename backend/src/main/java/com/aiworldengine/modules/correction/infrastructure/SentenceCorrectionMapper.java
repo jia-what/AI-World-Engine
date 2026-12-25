@@ -10,11 +10,22 @@ import org.apache.ibatis.annotations.Select;
 @Mapper
 public interface SentenceCorrectionMapper {
     @Select("""
-            SELECT id, original_text, corrected_text, explanation, source, created_at
+            SELECT id, original_text, corrected_text, explanation, source, created_at,
+                   EXISTS(SELECT 1 FROM review_cards r WHERE r.user_id = sentence_corrections.user_id
+                       AND r.item_type = 'correction' AND r.item_id = sentence_corrections.id) AS in_review
             FROM sentence_corrections
             WHERE user_id = #{userId} AND client_request_id = #{requestId}
             """)
     SentenceCorrection findByRequest(@Param("userId") Long userId, @Param("requestId") String requestId);
+
+    @Select("""
+            SELECT id, original_text, corrected_text, explanation, source, created_at,
+                   EXISTS(SELECT 1 FROM review_cards r WHERE r.user_id = sentence_corrections.user_id
+                       AND r.item_type = 'correction' AND r.item_id = sentence_corrections.id) AS in_review
+            FROM sentence_corrections
+            WHERE user_id = #{userId} AND id = #{id}
+            """)
+    SentenceCorrection findById(@Param("userId") Long userId, @Param("id") Long id);
 
     @Insert("""
             INSERT INTO sentence_corrections
@@ -32,7 +43,9 @@ public interface SentenceCorrectionMapper {
 
     @Select("""
             <script>
-            SELECT id, original_text, corrected_text, explanation, source, created_at
+            SELECT id, original_text, corrected_text, explanation, source, created_at,
+                   EXISTS(SELECT 1 FROM review_cards r WHERE r.user_id = sentence_corrections.user_id
+                       AND r.item_type = 'correction' AND r.item_id = sentence_corrections.id) AS in_review
             FROM sentence_corrections
             WHERE user_id = #{userId}
             <if test="beforeId != null">AND id &lt; #{beforeId}</if>

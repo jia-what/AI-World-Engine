@@ -35,7 +35,13 @@
       </article>
       <RouterLink to="/scenarios">去情景列表自由练习 →</RouterLink>
     </section>
-    <CheckinCalendar />
+    <aside>
+      <RouterLink v-if="dueCount !== null" to="/review" class="review-link">
+        <strong>今日复习</strong>
+        <span>{{ dueCount ? `还有 ${dueCount} 项，去复习 →` : '今天没有待复习内容' }}</span>
+      </RouterLink>
+      <CheckinCalendar />
+    </aside>
   </div>
 </template>
 
@@ -44,6 +50,7 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { studyPaths, enterStep, type Step, type StudyPath } from '../../api/study'
+import { reviewToday } from '../../api/review'
 import CheckinCalendar from './CheckinCalendar.vue'
 
 const router = useRouter()
@@ -52,6 +59,7 @@ const paths = ref<StudyPath[]>([])
 const loading = ref(true)
 const entering = ref('')
 const error = ref('')
+const dueCount = ref<number | null>(null)
 const done = (path: StudyPath) => path.steps.filter(s => s.status === 'done').length
 
 async function load() {
@@ -78,11 +86,16 @@ async function enter(path: StudyPath, step: Step) {
     entering.value = ''
   }
 }
-onMounted(load)
+onMounted(() => {
+  void load()
+  // The shortcut is optional; the route page still works without it.
+  reviewToday().then((today) => { dueCount.value = today.dueCount }, () => {})
+})
 </script>
 
 <style scoped>
 .study { display:grid; grid-template-columns:minmax(0,1fr) 310px; gap:24px; align-items:start; color:#17365d }
+.review-link { display:grid; gap:4px; margin-bottom:18px; padding:16px 18px; border:1px solid #dee6ef; border-radius:16px; background:white }
 .subtitle, li p { color:#60748b; font-size:14px; margin:6px 0 0; line-height:1.6 }
 .subtitle { margin-bottom:20px }
 .route { background:white; margin-bottom:18px; border-radius:16px; overflow:hidden; border:1px solid #dee6ef }

@@ -3,8 +3,10 @@
     <header class="app-header" v-if="showHeader">
       <div class="brand" @click="$router.push('/scenarios')">AI 英语互动学习</div>
       <nav v-if="auth.isAuthenticated" class="nav">
-        <RouterLink to="/study">学习路线与打卡</RouterLink>
+        <RouterLink to="/study">学习路线</RouterLink>
         <RouterLink to="/scenarios">情景</RouterLink>
+        <RouterLink to="/review">今日复习</RouterLink>
+        <RouterLink to="/vocabulary">生词本</RouterLink>
         <RouterLink to="/corrections">句子纠错</RouterLink>
         <RouterLink to="/my-learning">我的学习</RouterLink>
         <RouterLink to="/profile">个人资料</RouterLink>

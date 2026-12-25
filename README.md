@@ -11,7 +11,9 @@
 - 免登录浏览情景，登录后开始练习
 - 情景对话：任务进度、暂停与继续、放弃、完成后的学习反馈
 - 学习路线闯关与每日签到
-- 句子纠错与纠错历史
+- 句子纠错与纠错历史，有修改的句子自动进入复习
+- 生词本：添加、搜索、编辑单词和短语
+- 今日复习：错句和生词共用一套间隔复习计划，对照答案后自评，由 FSRS 算法安排下次日期
 - 学习记录与统计、个人资料
 
 **管理员**
@@ -25,12 +27,13 @@
 |------|------|
 | 后端 | Java 17、Spring Boot 3.3、Spring Security + JWT、MyBatis、MySQL 8 |
 | 前端 | Vue 3、TypeScript、Vite、Pinia、Element Plus |
+| 复习算法 | [FSRS](https://github.com/open-spaced-repetition)（Java 实现，MIT 许可） |
 | AI | OpenAI 兼容接口（如 DeepSeek），默认使用不联网的模拟模式 |
 
 ## 目录
 
 ```text
-backend/    后端，按业务模块划分（scenario、instance、runtime、correction、study、user、ai）
+backend/    后端，按业务模块划分（scenario、instance、runtime、correction、vocabulary、review、study、user、ai）
 frontend/   前端
 docs/       设计文档
 ```

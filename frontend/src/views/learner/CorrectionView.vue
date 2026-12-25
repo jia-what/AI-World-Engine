@@ -45,6 +45,9 @@
             <dd>{{ result.explanation }}</dd>
           </div>
         </dl>
+        <p v-if="result.inReview" class="in-review">
+          已加入<RouterLink to="/review">今日复习</RouterLink>，可在下方历史中移出。
+        </p>
       </article>
     </div>
 
@@ -63,7 +66,13 @@
         </summary>
         <p lang="en" class="suggestion">{{ item.correctedText }}</p>
         <p>{{ item.explanation }}</p>
-        <el-tag v-if="item.source === 'mock'" type="info" size="small">模拟结果</el-tag>
+        <div class="history-actions">
+          <el-tag v-if="item.source === 'mock'" type="info" size="small">模拟结果</el-tag>
+          <el-button text type="primary" size="small" :loading="switchingId === item.id"
+            :disabled="switchingId !== null" @click="toggleReview(item)">
+            {{ item.inReview ? '移出复习' : '加入复习' }}
+          </el-button>
+        </div>
       </details>
       <el-button
         v-if="nextBeforeId !== null"
@@ -79,7 +88,8 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { listCorrections, submitCorrection, type SentenceCorrection } from '../../api/corrections'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import { listCorrections, setCorrectionReview, submitCorrection, type SentenceCorrection } from '../../api/corrections'
 
 const text = ref('')
 const submitError = ref('')
@@ -89,6 +99,7 @@ const history = ref<SentenceCorrection[]>([])
 const nextBeforeId = ref<number | null>(null)
 const historyLoading = ref(false)
 const historyError = ref(false)
+const switchingId = ref<number | null>(null)
 let pending: { clientRequestId: string; text: string } | null = null
 let historyRequest = 0
 
@@ -140,6 +151,26 @@ async function loadHistory(beforeId: number | null = null) {
     if (request === historyRequest) historyError.value = true
   } finally {
     if (request === historyRequest) historyLoading.value = false
+  }
+}
+
+async function toggleReview(item: SentenceCorrection) {
+  if (item.inReview) {
+    const confirmed = await ElMessageBox.confirm(
+      '移出后，这句话已有的复习进度会清除。', '移出复习？',
+      { type: 'warning', confirmButtonText: '移出', cancelButtonText: '取消' },
+    ).then(() => true, () => false)
+    if (!confirmed) return
+  }
+  switchingId.value = item.id
+  try {
+    await setCorrectionReview(item.id, !item.inReview)
+    item.inReview = !item.inReview
+    if (result.value?.id === item.id) result.value.inReview = item.inReview
+  } catch (error) {
+    ElMessage.error(error instanceof Error ? error.message : '操作失败，请重试')
+  } finally {
+    switchingId.value = null
   }
 }
 
@@ -235,6 +266,19 @@ function formatTime(value: string) {
 .history-item p {
   margin: 8px 0 0 16px;
   white-space: pre-wrap;
+}
+
+.history-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 0 0 16px;
+}
+
+.in-review {
+  margin: 14px 0 0;
+  color: #52667e;
+  font-size: 14px;
 }
 
 .error {

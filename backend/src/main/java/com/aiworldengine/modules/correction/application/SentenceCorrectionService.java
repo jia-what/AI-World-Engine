@@ -4,6 +4,8 @@ import com.aiworldengine.modules.ai.infrastructure.AiProperties;
 import com.aiworldengine.modules.ai.infrastructure.OpenAiCompatibleChatClient;
 import com.aiworldengine.modules.correction.domain.SentenceCorrection;
 import com.aiworldengine.modules.correction.infrastructure.SentenceCorrectionMapper;
+import com.aiworldengine.modules.review.application.ReviewService;
+import com.aiworldengine.modules.review.domain.AnswerText;
 import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.json.JsonSupport;
 import com.fasterxml.jackson.core.JsonProcessingException;
@@ -13,6 +15,7 @@ import java.util.List;
 import java.util.regex.Pattern;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class SentenceCorrectionService {
@@ -32,17 +35,23 @@ public class SentenceCorrectionService {
     private final OpenAiCompatibleChatClient chatClient;
     private final AiProperties aiProperties;
     private final JsonSupport jsonSupport;
+    private final ReviewService reviews;
+    private final TransactionTemplate transaction;
 
     public SentenceCorrectionService(
             SentenceCorrectionMapper mapper,
             OpenAiCompatibleChatClient chatClient,
             AiProperties aiProperties,
-            JsonSupport jsonSupport
+            JsonSupport jsonSupport,
+            ReviewService reviews,
+            TransactionTemplate transaction
     ) {
         this.mapper = mapper;
         this.chatClient = chatClient;
         this.aiProperties = aiProperties;
         this.jsonSupport = jsonSupport;
+        this.reviews = reviews;
+        this.transaction = transaction;
     }
 
     public SentenceCorrection submit(Long userId, String requestId, String text) {
@@ -57,7 +66,13 @@ public class SentenceCorrectionService {
 
         Draft draft = "llm".equalsIgnoreCase(aiProperties.getProvider()) ? askModel(original) : demo(original);
         try {
-            mapper.insert(userId, requestId, original, draft.correctedText(), draft.explanation(), draft.source());
+            // The model call is already finished, so this transaction only covers the two inserts.
+            transaction.executeWithoutResult(status -> {
+                mapper.insert(userId, requestId, original, draft.correctedText(), draft.explanation(), draft.source());
+                if (!AnswerText.same(original, draft.correctedText())) {
+                    reviews.add(userId, ReviewService.CORRECTION, mapper.findByRequest(userId, requestId).id());
+                }
+            });
         } catch (DuplicateKeyException ex) {
             SentenceCorrection concurrent = mapper.findByRequest(userId, requestId);
             if (concurrent == null) {
@@ -66,6 +81,21 @@ public class SentenceCorrectionService {
             return verifyOriginal(concurrent, original);
         }
         return mapper.findByRequest(userId, requestId);
+    }
+
+    public void addToReview(Long userId, Long id) {
+        SentenceCorrection correction = mapper.findById(userId, id);
+        if (correction == null) {
+            throw new BusinessException("NOT_FOUND", "纠错记录不存在");
+        }
+        if (AnswerText.same(correction.originalText(), correction.correctedText())) {
+            throw new BusinessException("CORRECTION_NOTHING_TO_REVIEW", "这句话没有需要复习的修改");
+        }
+        reviews.add(userId, ReviewService.CORRECTION, id);
+    }
+
+    public void removeFromReview(Long userId, Long id) {
+        reviews.remove(userId, ReviewService.CORRECTION, id);
     }
 
     public HistoryPage list(Long userId, Long beforeId) {

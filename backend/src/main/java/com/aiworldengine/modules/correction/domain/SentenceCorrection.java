@@ -8,6 +8,7 @@ public record SentenceCorrection(
         String correctedText,
         String explanation,
         String source,
-        LocalDateTime createdAt
+        LocalDateTime createdAt,
+        boolean inReview
 ) {
 }
