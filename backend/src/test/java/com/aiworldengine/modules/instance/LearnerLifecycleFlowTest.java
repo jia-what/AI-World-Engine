@@ -40,6 +40,8 @@ class LearnerLifecycleFlowTest {
         stranger = "Bearer " + tokens.createToken(2L, "stranger", "learner");
         db.execute("DROP ALL OBJECTS");
         db.execute("""
+                CREATE TABLE users(id BIGINT PRIMARY KEY, status VARCHAR(16));
+                INSERT INTO users VALUES(1,'active'),(2,'active');
                 CREATE TABLE scenarios(id BIGINT PRIMARY KEY, title VARCHAR(128), summary VARCHAR(512),
                     difficulty VARCHAR(32), topic VARCHAR(64), publish_status VARCHAR(32), current_version_id BIGINT);
                 CREATE TABLE scenario_versions(id BIGINT PRIMARY KEY, scenario_id BIGINT, background VARCHAR(500),

@@ -42,12 +42,12 @@ public class AuthApplicationService {
     }
 
     public Map<String, Object> login(String username, String password) {
-        User user = this.userRepository.findByUsername(username).orElseThrow(() -> new BusinessException("UNAUTHORIZED", "\u7528\u6237\u540d\u6216\u5bc6\u7801\u9519\u8bef"));
-        if (!"active".equals(user.getStatus())) {
-            throw new BusinessException("FORBIDDEN", "\u8d26\u53f7\u5df2\u505c\u7528");
-        }
+        User user = this.userRepository.findByUsername(username).orElseThrow(() -> new BusinessException("LOGIN_FAILED", "\u7528\u6237\u540d\u6216\u5bc6\u7801\u9519\u8bef"));
         if (!this.passwordEncoder.matches((CharSequence)password, user.getPasswordHash())) {
-            throw new BusinessException("UNAUTHORIZED", "\u7528\u6237\u540d\u6216\u5bc6\u7801\u9519\u8bef");
+            throw new BusinessException("LOGIN_FAILED", "\u7528\u6237\u540d\u6216\u5bc6\u7801\u9519\u8bef");
+        }
+        if (!"active".equals(user.getStatus())) {
+            throw new BusinessException("ACCOUNT_DISABLED", "账号已停用，请联系管理员");
         }
         String token = this.jwtTokenService.createToken(user.getId(), user.getUsername(), user.getRole());
         LinkedHashMap<String, Object> userView = new LinkedHashMap<String, Object>();

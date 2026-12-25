@@ -48,6 +48,8 @@ class ReviewFlowTest {
         today = LocalDate.now(ZoneId.of("Asia/Shanghai"));
         db.execute("DROP ALL OBJECTS");
         db.execute("""
+                CREATE TABLE users(id BIGINT PRIMARY KEY, status VARCHAR(16));
+                INSERT INTO users VALUES(7,'active'),(8,'active'),(1,'active'),(2,'active');
                 CREATE TABLE sentence_corrections(id BIGINT PRIMARY KEY AUTO_INCREMENT, user_id BIGINT NOT NULL,
                     client_request_id CHAR(36) NOT NULL, original_text VARCHAR(500) NOT NULL,
                     corrected_text VARCHAR(1000) NOT NULL, explanation VARCHAR(1000) NOT NULL, source VARCHAR(8) NOT NULL,

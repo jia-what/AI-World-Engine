@@ -8,11 +8,14 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 
 import static org.hamcrest.Matchers.hasSize;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -30,6 +33,7 @@ class AccountManagementFlowTest {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private JwtTokenService tokens;
     @Autowired private AdminScenarioMapper scenarios;
+    @Autowired private PasswordEncoder passwords;
 
     @BeforeEach
     void setUp() {
@@ -87,6 +91,49 @@ class AccountManagementFlowTest {
         jdbc.update("UPDATE users SET role='learner' WHERE id=2");
         mvc.perform(get("/api/v1/admin/users").header("Authorization", admin))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void aDisabledAccountIsStoppedAtOnceAndCanBeRestored() throws Exception {
+        jdbc.execute("ALTER TABLE users ADD COLUMN password_hash VARCHAR(100)");
+        jdbc.update("UPDATE users SET password_hash = ? WHERE id = 1", passwords.encode("right-password"));
+        var learner = bearer(1, "learner", "learner");
+        var admin = bearer(2, "administrator", "admin");
+        login("right-password").andExpect(status().isOk());
+
+        setStatus(learner, 2, "disabled").andExpect(status().isForbidden());
+        setStatus(admin, 2, "disabled").andExpect(jsonPath("$.error.code").value("OWN_ACCOUNT"));
+        setStatus(admin, 99, "disabled").andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
+        setStatus(admin, 1, "deleted").andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+        mvc.perform(get("/api/v1/users/me").header("Authorization", learner)).andExpect(status().isOk());
+
+        setStatus(admin, 1, "disabled").andExpect(status().isOk());
+        mvc.perform(get("/api/v1/users/me").header("Authorization", learner)).andExpect(status().isUnauthorized());
+        login("right-password").andExpect(jsonPath("$.error.code").value("ACCOUNT_DISABLED"));
+        // The status is not revealed without the password.
+        login("wrong-password").andExpect(jsonPath("$.error.code").value("LOGIN_FAILED"));
+
+        setStatus(admin, 1, "active").andExpect(status().isOk());
+        mvc.perform(get("/api/v1/users/me").header("Authorization", learner)).andExpect(status().isOk());
+        login("right-password").andExpect(status().isOk());
+    }
+
+    @Test
+    void aDatabaseOutageDoesNotLookLikeAnExpiredLogin() throws Exception {
+        jdbc.execute("DROP TABLE users");
+        mvc.perform(get("/api/v1/users/me").header("Authorization", bearer(1, "learner", "learner")))
+                .andExpect(status().isServiceUnavailable())
+                .andExpect(jsonPath("$.error.code").value("SERVICE_UNAVAILABLE"));
+    }
+
+    private ResultActions login(String password) throws Exception {
+        return mvc.perform(post("/api/v1/auth/login").contentType("application/json")
+                .content("{\"username\":\"learner\",\"password\":\"" + password + "\"}"));
+    }
+
+    private ResultActions setStatus(String token, long id, String status) throws Exception {
+        return mvc.perform(put("/api/v1/admin/users/" + id + "/status").header("Authorization", token)
+                .contentType("application/json").content("{\"status\":\"" + status + "\"}"));
     }
 
     @Test

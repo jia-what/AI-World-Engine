@@ -1,0 +1,138 @@
+package com.aiworldengine.modules.analytics.infrastructure;
+
+import java.time.LocalDate;
+import java.util.List;
+import org.apache.ibatis.annotations.Mapper;
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
+
+/** Read-only queries. Days come from the database clock, which has to run on the application's time zone. */
+@Mapper
+public interface AnalyticsMapper {
+    record DayCount(LocalDate day, String kind, long total) {
+    }
+
+    record LearnerTotals(long completedPractices, long completedScenarios, long turns, long hints, long words,
+                         long reviewCards, long masteredCards) {
+    }
+
+    record ReviewTotals(long reviews, long remembered) {
+    }
+
+    record ScenarioStats(long scenarioId, String title, String difficulty, long started, long completed,
+                         long abandoned, long turns, long hints) {
+    }
+
+    record WeakItem(String type, String text, String detail, long forgotten, long reviews) {
+    }
+
+    record SiteTotals(long users, long disabledUsers, long newUsers, long activeUsers, long publishedScenarios,
+                      long practices, long completedPractices) {
+    }
+
+    record AiCalls(long total, long failed, Double averageLatencyMs) {
+    }
+
+    @Select("""
+            SELECT CAST(created_at AS DATE) AS activity_day, 'turns' AS kind, COUNT(*) AS total
+            FROM interaction_turns WHERE user_id = #{user} AND status = 'committed' AND created_at >= #{since}
+            GROUP BY CAST(created_at AS DATE)
+            UNION ALL
+            SELECT review_date, 'reviews', COUNT(*) FROM review_logs
+            WHERE user_id = #{user} AND review_date >= #{since} GROUP BY review_date
+            UNION ALL
+            SELECT CAST(created_at AS DATE), 'corrections', COUNT(*) FROM sentence_corrections
+            WHERE user_id = #{user} AND created_at >= #{since} GROUP BY CAST(created_at AS DATE)
+            """)
+    List<DayCount> learnerDays(@Param("user") long user, @Param("since") LocalDate since);
+
+    @Select("""
+            SELECT
+              (SELECT COUNT(*) FROM learning_instances
+                WHERE user_id = #{user} AND lifecycle_status = 'completed') AS completed_practices,
+              (SELECT COUNT(DISTINCT scenario_id) FROM learning_instances
+                WHERE user_id = #{user} AND lifecycle_status = 'completed') AS completed_scenarios,
+              (SELECT COUNT(*) FROM interaction_turns WHERE user_id = #{user} AND status = 'committed') AS turns,
+              (SELECT COUNT(*) FROM interaction_hints h JOIN learning_instances i ON i.id = h.instance_id
+                WHERE i.user_id = #{user}) AS hints,
+              (SELECT COUNT(*) FROM vocabulary_words WHERE user_id = #{user}) AS words,
+              (SELECT COUNT(*) FROM review_cards WHERE user_id = #{user}) AS review_cards,
+              (SELECT COUNT(*) FROM review_cards WHERE user_id = #{user} AND stability >= #{mastered}) AS mastered_cards
+            """)
+    LearnerTotals learnerTotals(@Param("user") long user, @Param("mastered") int masteredStability);
+
+    @Select("""
+            SELECT COUNT(*) AS reviews, COUNT(CASE WHEN rating <> 'again' THEN 1 END) AS remembered
+            FROM review_logs WHERE user_id = #{user} AND review_date >= #{since}
+            """)
+    ReviewTotals reviews(@Param("user") long user, @Param("since") LocalDate since);
+
+    /** @param user a learner, or null for everyone */
+    @Select("""
+            SELECT s.id, s.title, s.difficulty, COUNT(*) AS started,
+                   COUNT(CASE WHEN i.lifecycle_status = 'completed' THEN 1 END) AS completed,
+                   COUNT(CASE WHEN i.lifecycle_status = 'abandoned' THEN 1 END) AS abandoned,
+                   COALESCE(SUM(t.turns), 0) AS turns, COALESCE(SUM(h.hints), 0) AS hints
+            FROM learning_instances i JOIN scenarios s ON s.id = i.scenario_id
+            LEFT JOIN (SELECT instance_id, COUNT(*) AS turns FROM interaction_turns
+                       WHERE status = 'committed' GROUP BY instance_id) t ON t.instance_id = i.id
+            LEFT JOIN (SELECT instance_id, COUNT(*) AS hints FROM interaction_hints
+                       GROUP BY instance_id) h ON h.instance_id = i.id
+            WHERE #{user,jdbcType=BIGINT} IS NULL OR i.user_id = #{user,jdbcType=BIGINT}
+            GROUP BY s.id, s.title, s.difficulty
+            ORDER BY started DESC, s.id LIMIT 20
+            """)
+    List<ScenarioStats> scenarios(@Param("user") Long user);
+
+    @Select("""
+            SELECT c.item_type, COALESCE(w.word, s.corrected_text) AS item_text,
+                   COALESCE(w.meaning, s.original_text) AS detail, c.lapse_count, c.review_count
+            FROM review_cards c
+            LEFT JOIN sentence_corrections s ON c.item_type = 'correction' AND s.id = c.item_id
+            LEFT JOIN vocabulary_words w ON c.item_type = 'word' AND w.id = c.item_id
+            WHERE c.user_id = #{user} AND c.lapse_count > 0
+            ORDER BY c.lapse_count DESC, c.id DESC LIMIT 10
+            """)
+    List<WeakItem> weakItems(long user);
+
+    String ACTIVE = """
+            (SELECT user_id, CAST(created_at AS DATE) AS activity_day FROM interaction_turns
+               WHERE status = 'committed' AND created_at >= #{since}
+             UNION SELECT user_id, review_date FROM review_logs WHERE review_date >= #{since}
+             UNION SELECT user_id, CAST(created_at AS DATE) FROM sentence_corrections WHERE created_at >= #{since}) a
+            """;
+
+    @Select("""
+            SELECT
+              (SELECT COUNT(*) FROM users) AS users,
+              (SELECT COUNT(*) FROM users WHERE status <> 'active') AS disabled_users,
+              (SELECT COUNT(*) FROM users WHERE created_at >= #{since}) AS new_users,
+              (SELECT COUNT(DISTINCT a.user_id) FROM
+            """ + ACTIVE + """
+              ) AS active_users,
+              (SELECT COUNT(*) FROM scenarios WHERE publish_status = 'published') AS published_scenarios,
+              (SELECT COUNT(*) FROM learning_instances) AS practices,
+              (SELECT COUNT(*) FROM learning_instances WHERE lifecycle_status = 'completed') AS completed_practices
+            """)
+    SiteTotals siteTotals(@Param("since") LocalDate since);
+
+    @Select("""
+            SELECT a.activity_day, 'activeUsers' AS kind, COUNT(DISTINCT a.user_id) AS total FROM
+            """ + ACTIVE + """
+            GROUP BY a.activity_day
+            UNION ALL
+            SELECT CAST(started_at AS DATE), 'started', COUNT(*) FROM learning_instances
+            WHERE started_at >= #{since} GROUP BY CAST(started_at AS DATE)
+            UNION ALL
+            SELECT CAST(created_at AS DATE), 'aiCalls', COUNT(*) FROM ai_call_logs
+            WHERE created_at >= #{since} GROUP BY CAST(created_at AS DATE)
+            """)
+    List<DayCount> siteDays(@Param("since") LocalDate since);
+
+    @Select("""
+            SELECT COUNT(*) AS total, COUNT(CASE WHEN status <> 'success' THEN 1 END) AS failed,
+                   AVG(latency_ms) AS average_latency
+            FROM ai_call_logs WHERE created_at >= #{since}
+            """)
+    AiCalls aiCalls(@Param("since") LocalDate since);
+}

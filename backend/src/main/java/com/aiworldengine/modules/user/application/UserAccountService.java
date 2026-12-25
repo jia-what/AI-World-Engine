@@ -46,6 +46,18 @@ public class UserAccountService {
         return new AccountsPage(hasMore ? List.copyOf(rows.subList(0, PAGE_SIZE)) : rows, hasMore);
     }
 
+    /** Takes effect with the account's next request, because every request checks the current status. */
+    public void changeStatus(Long userId, String status) {
+        // The caller is an active administrator, so forbidding this keeps at least one of them.
+        if (userId.equals(SecurityUtils.currentUser().getUserId())) {
+            throw new BusinessException("OWN_ACCOUNT", "不能修改自己的账号状态");
+        }
+        if (mapper.findStatus(userId) == null) {
+            throw new BusinessException("NOT_FOUND", "账号不存在");
+        }
+        mapper.setStatus(userId, status);
+    }
+
     public record AccountsPage(List<UserMapper.AccountSummary> items, boolean hasMore) {
     }
 }

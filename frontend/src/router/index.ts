@@ -30,6 +30,7 @@ const router = createRouter({
       component: () => import('../views/learner/CorrectionView.vue'),
     },
     { path: '/level-test', name: 'level-test', component: () => import('../views/learner/LevelTestView.vue') },
+    { path: '/analytics', name: 'analytics', component: () => import('../views/learner/AnalyticsView.vue') },
     { path: '/review', name: 'review', component: () => import('../views/learner/ReviewView.vue') },
     { path: '/vocabulary', name: 'vocabulary', component: () => import('../views/learner/VocabularyView.vue') },
     {
@@ -50,6 +51,7 @@ const router = createRouter({
         { path: '', redirect: '/admin/scenarios' },
         { path: 'scenarios', component: () => import('../views/admin/AdminScenariosView.vue') },
         { path: 'paths', component: () => import('../views/admin/AdminPathsView.vue') },
+        { path: 'stats', component: () => import('../views/admin/AdminStatsView.vue') },
         { path: 'users', component: () => import('../views/admin/AdminUsersView.vue') },
       ],
     },

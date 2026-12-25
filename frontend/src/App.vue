@@ -9,6 +9,7 @@
         <RouterLink to="/vocabulary">生词本</RouterLink>
         <RouterLink to="/corrections">句子纠错</RouterLink>
         <RouterLink to="/my-learning">我的学习</RouterLink>
+        <RouterLink to="/analytics">学习分析</RouterLink>
         <RouterLink to="/profile">个人资料</RouterLink>
         <RouterLink v-if="auth.isAdmin" to="/admin">后台管理</RouterLink>
       </nav>

@@ -58,6 +58,10 @@ export async function listAccounts(page: number) {
   return (await http.get<ApiEnvelope<Page<AccountSummary>>>('/admin/users', { params: { page } })).data.data
 }
 
+export async function changeAccountStatus(id: number, status: 'active' | 'disabled') {
+  await http.put(`/admin/users/${id}/status`, { status })
+}
+
 export async function listAdminScenarios(page: number) {
   return (await http.get<ApiEnvelope<Page<ScenarioSummary>>>('/admin/scenarios', { params: { page } })).data.data
 }

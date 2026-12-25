@@ -48,6 +48,9 @@ class SentenceCorrectionFlowTest {
 
     @BeforeEach
     void prepareHistory() {
+        jdbc.execute("DROP TABLE IF EXISTS users");
+        jdbc.execute("CREATE TABLE users(id BIGINT PRIMARY KEY, status VARCHAR(16))");
+        jdbc.execute("INSERT INTO users VALUES(7,'active'),(8,'active')");
         jdbc.execute("DROP TABLE IF EXISTS sentence_corrections");
         jdbc.execute("""
                 CREATE TABLE sentence_corrections (

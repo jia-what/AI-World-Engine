@@ -28,6 +28,12 @@ public interface UserMapper {
     @Update("UPDATE users SET email = #{email,jdbcType=VARCHAR} WHERE id = #{id}")
     int updateEmail(@Param("id") Long id, @Param("email") String email);
 
+    @Select("SELECT status FROM users WHERE id = #{id}")
+    String findStatus(Long id);
+
+    @Update("UPDATE users SET status = #{status} WHERE id = #{id}")
+    int setStatus(@Param("id") Long id, @Param("status") String status);
+
     @Select("SELECT COUNT(*) FROM users WHERE id = #{id} AND role = 'admin' AND status = 'active'")
     int countActiveAdmin(Long id);
 

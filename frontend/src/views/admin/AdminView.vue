@@ -4,7 +4,8 @@
     <nav class="admin-nav" aria-label="后台管理">
       <RouterLink to="/admin/scenarios">情景管理</RouterLink>
       <RouterLink to="/admin/paths">路线管理</RouterLink>
-      <RouterLink to="/admin/users">用户列表</RouterLink>
+      <RouterLink to="/admin/users">用户管理</RouterLink>
+      <RouterLink to="/admin/stats">数据统计</RouterLink>
     </nav>
     <RouterView />
   </section>

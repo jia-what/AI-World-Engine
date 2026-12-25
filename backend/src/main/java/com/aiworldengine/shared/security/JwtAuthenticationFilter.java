@@ -1,5 +1,6 @@
 package com.aiworldengine.shared.security;
 
+import com.aiworldengine.modules.user.infrastructure.UserMapper;
 import com.aiworldengine.shared.security.AuthUserPrincipal;
 import com.aiworldengine.shared.security.JwtTokenService;
 import io.jsonwebtoken.Claims;
@@ -10,6 +11,7 @@ import jakarta.servlet.ServletResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
+import org.springframework.dao.DataAccessException;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -20,9 +22,11 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class JwtAuthenticationFilter
 extends OncePerRequestFilter {
     private final JwtTokenService jwtTokenService;
+    private final UserMapper users;
 
-    public JwtAuthenticationFilter(JwtTokenService jwtTokenService) {
+    public JwtAuthenticationFilter(JwtTokenService jwtTokenService, UserMapper users) {
         this.jwtTokenService = jwtTokenService;
+        this.users = users;
     }
 
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
@@ -34,9 +38,21 @@ extends OncePerRequestFilter {
                 Long userId = ((Number)claims.get("uid", Number.class)).longValue();
                 String username = (String)claims.get("username", String.class);
                 String role = (String)claims.get("role", String.class);
+                // A token stays valid for a day, so a disabled account has to be stopped here.
+                if (!"active".equals(this.users.findStatus(userId))) {
+                    throw new IllegalStateException("Account is not active");
+                }
                 AuthUserPrincipal principal = new AuthUserPrincipal(userId, username, role, "", true);
                 UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken((Object)principal, null, principal.getAuthorities());
                 SecurityContextHolder.getContext().setAuthentication((Authentication)authentication);
+            }
+            catch (DataAccessException unavailable) {
+                // Not a login problem: answering 401 here would sign every user out during a database outage.
+                response.setStatus(HttpServletResponse.SC_SERVICE_UNAVAILABLE);
+                response.setContentType("application/json;charset=UTF-8");
+                response.getWriter().write("{\"success\":false,\"data\":null,\"error\":{\"code\":\"SERVICE_UNAVAILABLE\","
+                        + "\"message\":\"服务暂时不可用，请稍后重试\"}}");
+                return;
             }
             catch (Exception ignored) {
                 SecurityContextHolder.clearContext();

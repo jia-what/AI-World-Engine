@@ -55,6 +55,8 @@ class CoachFlowTest {
     void setUp() {
         db.execute("DROP ALL OBJECTS");
         db.execute("""
+                CREATE TABLE users(id BIGINT PRIMARY KEY, status VARCHAR(16));
+                INSERT INTO users VALUES(7,'active'),(8,'active');
                 CREATE TABLE learning_instances(id BIGINT PRIMARY KEY, user_id BIGINT, scenario_id BIGINT,
                     scenario_version_id BIGINT, lifecycle_status VARCHAR(32), started_at DATETIME,
                     last_interacted_at DATETIME, completed_at DATETIME, abandoned_at DATETIME);

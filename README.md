@@ -18,13 +18,16 @@
 - 句子纠错与纠错历史，有修改的句子自动进入复习
 - 生词本：添加、搜索、编辑单词和短语
 - 今日复习：错句和生词共用一套间隔复习计划，对照答案后自评，由 FSRS 算法安排下次日期
-- 学习记录与统计、个人资料
+- 学习分析：每日对话、复习、纠错数量，记住率，最容易忘的内容，各情景练习情况
+- 学习记录、个人资料
 
 **管理员**
 
 - 情景管理：新建、编辑（每次保存生成新版本）、上架与下架，管理预习素材
 - AI 生成情景：按主题和难度生成对话情景与预习素材，保存为草稿，检查后再发布（模拟模式返回固定示例）
-- 学习路线管理、用户列表
+- 学习路线管理
+- 用户管理：停用后账号立即退出登录，数据保留，可重新启用
+- 数据统计：用户、活跃、练习完成率、情景使用情况、AI 调用失败率与耗时
 
 ## 技术栈
 
@@ -38,7 +41,7 @@
 ## 目录
 
 ```text
-backend/    后端，按业务模块划分（scenario、prep、instance、runtime、coach、correction、vocabulary、review、leveltest、study、user、ai）
+backend/    后端，按业务模块划分（scenario、prep、instance、runtime、coach、correction、vocabulary、review、leveltest、study、analytics、user、ai）
 frontend/   前端
 docs/       设计文档
 ```
