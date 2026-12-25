@@ -59,6 +59,11 @@ const router = createRouter({
       meta: { public: true },
     },
     {
+      path: '/scenarios/:scenarioId/prep',
+      name: 'scenario-prep',
+      component: () => import('../views/learner/PrepView.vue'),
+    },
+    {
       path: '/instances/:instanceId',
       name: 'interaction',
       component: () => import('../views/learner/InteractionView.vue'),

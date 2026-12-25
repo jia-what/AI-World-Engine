@@ -17,14 +17,15 @@ public interface StudyMapper {
 
     record Row(String id, String title, String difficulty, boolean published, int revision,
                int stepNo, long scenarioId, String scenarioTitle, String goal, boolean available,
-               Long completedId, Long currentId) {}
+               Long completedId, Long currentId, boolean hasPrep) {}
 
     // A completed scenario counts across paths. Only resume an attempt of the current version.
     @Select("""
             SELECT p.id, p.title, p.difficulty, p.published, p.revision, t.step_no, s.id AS scenario_id,
                    s.title AS scenario_title, v.communication_goal AS goal,
                    (s.publish_status='published' AND v.id IS NOT NULL) AS available,
-                   a.completed_id, a.current_id
+                   a.completed_id, a.current_id,
+                   EXISTS(SELECT 1 FROM scenario_prep_items i WHERE i.scenario_id=s.id) AS has_prep
             FROM study_paths p JOIN study_steps t ON t.path_id=p.id
             JOIN scenarios s ON s.id=t.scenario_id
             LEFT JOIN scenario_versions v ON v.id=s.current_version_id

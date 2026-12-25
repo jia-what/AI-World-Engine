@@ -9,6 +9,7 @@
 **学习者**
 
 - 免登录浏览情景，登录后开始练习
+- 情景预习：对话前查看关键词汇、常用句型和文化提示，词汇可一键加入生词本
 - 情景对话：任务进度、暂停与继续、放弃、完成后的学习反馈
 - 学习路线闯关与每日签到
 - 句子纠错与纠错历史，有修改的句子自动进入复习
@@ -18,7 +19,7 @@
 
 **管理员**
 
-- 情景管理：新建、编辑（每次保存生成新版本）、上架与下架
+- 情景管理：新建、编辑（每次保存生成新版本）、上架与下架，管理预习素材
 - 学习路线管理、用户列表
 
 ## 技术栈
@@ -33,7 +34,7 @@
 ## 目录
 
 ```text
-backend/    后端，按业务模块划分（scenario、instance、runtime、correction、vocabulary、review、study、user、ai）
+backend/    后端，按业务模块划分（scenario、prep、instance、runtime、correction、vocabulary、review、study、user、ai）
 frontend/   前端
 docs/       设计文档
 ```

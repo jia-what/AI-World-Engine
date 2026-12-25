@@ -25,6 +25,8 @@
             <div>
               <strong>{{ step.title }}</strong>
               <p>{{ step.goal }}</p>
+              <RouterLink v-if="step.hasPrep && step.status === 'ready'" class="prep-link"
+                :to="{ path: `/scenarios/${step.scenarioId}/prep`, query: { path: path.id } }">先预习词汇和句型 →</RouterLink>
             </div>
             <el-button :type="step.status === 'done' ? 'success' : 'primary'" :plain="step.status === 'done'"
               :disabled="step.status === 'locked' || !!entering" :loading="entering === path.id + ':' + step.number"
@@ -97,6 +99,7 @@ onMounted(() => {
 .study { display:grid; grid-template-columns:minmax(0,1fr) 310px; gap:24px; align-items:start; color:#17365d }
 .review-link { display:grid; gap:4px; margin-bottom:18px; padding:16px 18px; border:1px solid #dee6ef; border-radius:16px; background:white }
 .subtitle, li p { color:#60748b; font-size:14px; margin:6px 0 0; line-height:1.6 }
+.prep-link { display:inline-block; margin-top:8px }
 .subtitle { margin-bottom:20px }
 .route { background:white; margin-bottom:18px; border-radius:16px; overflow:hidden; border:1px solid #dee6ef }
 header { background:#17365d; color:white; padding:21px 24px }

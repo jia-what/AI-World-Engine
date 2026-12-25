@@ -1,0 +1,155 @@
+package com.aiworldengine.modules.prep.application;
+
+import com.aiworldengine.modules.prep.infrastructure.PrepMapper;
+import com.aiworldengine.modules.prep.infrastructure.PrepMapper.Scenario;
+import com.aiworldengine.modules.prep.infrastructure.PrepMapper.StoredItem;
+import com.aiworldengine.modules.vocabulary.application.VocabularyService;
+import com.aiworldengine.shared.error.BusinessException;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.Set;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/**
+ * Material a learner reads before the conversation. It belongs to the scenario, not to a scenario version,
+ * so fixing a typo does not interrupt practices that are in progress.
+ */
+@Service
+public class PrepService {
+    private static final int MAX_ITEMS_PER_KIND = 20;
+    private static final long NOBODY = 0;
+    private static final Map<String, String> KIND_NAMES = Map.of("word", "词汇", "sentence", "句型", "culture", "文化提示");
+    private final PrepMapper mapper;
+
+    public PrepService(PrepMapper mapper) {
+        this.mapper = mapper;
+    }
+
+    /** What content, meaning and note hold depends on the kind. See {@link #clean}. */
+    public record Item(
+            @NotNull(message = "素材类型无效")
+            @Pattern(regexp = "word|sentence|culture", message = "素材类型无效") String kind,
+            String content, String meaning, String note
+    ) {
+    }
+
+    public record LearnerView(long scenarioId, String title, String goal, List<StoredItem> items) {
+    }
+
+    public record AdminView(long scenarioId, String title, int revision, List<Item> items) {
+    }
+
+    public LearnerView forLearner(long user, long scenarioId) {
+        Scenario scenario = mapper.scenario(scenarioId);
+        if (scenario == null || !"published".equals(scenario.publishStatus())) {
+            throw new BusinessException("NOT_FOUND", "情景不存在或未发布");
+        }
+        return new LearnerView(scenario.id(), scenario.title(), scenario.goal(), mapper.items(scenarioId, user));
+    }
+
+    public AdminView forAdmin(long scenarioId) {
+        Scenario scenario = mapper.scenario(scenarioId);
+        if (scenario == null) {
+            throw notFound();
+        }
+        return new AdminView(scenario.id(), scenario.title(), currentRevision(scenarioId),
+                mapper.items(scenarioId, NOBODY).stream()
+                        .map(item -> new Item(item.kind(), item.content(), item.meaning(), item.note())).toList());
+    }
+
+    /** Replaces the whole list, so its order is exactly the order the administrator sees. */
+    @Transactional
+    public AdminView save(long scenarioId, int revision, List<Item> drafts) {
+        List<Item> items = cleanAll(drafts);
+        if (mapper.lockScenario(scenarioId) == null) {
+            throw notFound();
+        }
+        if (currentRevision(scenarioId) != revision) {
+            throw new BusinessException("CONFLICT", "预习素材已变更，请重新打开再编辑");
+        }
+        mapper.saveRevision(scenarioId, revision + 1);
+        mapper.clearItems(scenarioId);
+        for (int i = 0; i < items.size(); i++) {
+            Item item = items.get(i);
+            mapper.addItem(scenarioId, i + 1, item.kind(), item.content(), item.meaning(), item.note());
+        }
+        return forAdmin(scenarioId);
+    }
+
+    private int currentRevision(long scenarioId) {
+        Integer revision = mapper.revision(scenarioId);
+        return revision == null ? 0 : revision;
+    }
+
+    private static List<Item> cleanAll(List<Item> drafts) {
+        List<Item> items = new ArrayList<>();
+        Map<String, Integer> counts = new HashMap<>();
+        Set<String> words = new HashSet<>();
+        for (Item draft : drafts) {
+            String name = KIND_NAMES.get(draft.kind());
+            int number = counts.merge(draft.kind(), 1, Integer::sum);
+            String place = "第 " + number + " 条" + name;
+            if (number > MAX_ITEMS_PER_KIND) {
+                throw invalid("每类素材最多 " + MAX_ITEMS_PER_KIND + " 条");
+            }
+            Item item = clean(draft, place);
+            if ("word".equals(item.kind()) && !words.add(item.content().toLowerCase(Locale.ROOT))) {
+                throw invalid(place + "和前面的重复");
+            }
+            items.add(item);
+        }
+        return items;
+    }
+
+    private static Item clean(Item draft, String place) {
+        return switch (draft.kind()) {
+            // Same limits as the word list, so a learner can always save the word.
+            case "word" -> {
+                String word = VocabularyService.clean(required(draft.content(), 64, place + "的英文"));
+                if (!word.matches(VocabularyService.WORD_PATTERN)) {
+                    throw invalid(place + "只能包含英文字母、空格、连字符和撇号");
+                }
+                yield new Item("word", word, required(draft.meaning(), 200, place + "的释义"),
+                        optional(draft.note(), 500, place + "的例句"));
+            }
+            case "sentence" -> new Item("sentence", required(draft.content(), 300, place + "的英文"),
+                    required(draft.meaning(), 200, place + "的中文"), optional(draft.note(), 500, place + "的用法说明"));
+            default -> new Item("culture", required(draft.content(), 100, place + "的标题"), null,
+                    required(draft.note(), 500, place + "的内容"));
+        };
+    }
+
+    private static String required(String text, int max, String name) {
+        String value = optional(text, max, name);
+        if (value == null) {
+            throw invalid("请填写" + name);
+        }
+        return value;
+    }
+
+    private static String optional(String text, int max, String name) {
+        if (text == null || text.isBlank()) {
+            return null;
+        }
+        String value = text.strip();
+        if (value.length() > max) {
+            throw invalid(name + "不能超过 " + max + " 个字符");
+        }
+        return value;
+    }
+
+    private static BusinessException invalid(String message) {
+        return new BusinessException("VALIDATION_ERROR", message);
+    }
+
+    private static BusinessException notFound() {
+        return new BusinessException("NOT_FOUND", "情景不存在");
+    }
+}

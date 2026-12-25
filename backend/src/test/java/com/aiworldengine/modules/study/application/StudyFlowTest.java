@@ -39,6 +39,8 @@ class StudyFlowTest {
                 CREATE TABLE study_paths(id VARCHAR PRIMARY KEY,title VARCHAR,difficulty VARCHAR,published BOOLEAN,revision INT DEFAULT 1);
                 CREATE TABLE study_steps(path_id VARCHAR, step_no INT,scenario_id BIGINT, PRIMARY KEY(path_id,step_no));
                 CREATE TABLE scenarios(id BIGINT,title VARCHAR,publish_status VARCHAR,current_version_id BIGINT);
+                CREATE TABLE scenario_prep_items(scenario_id BIGINT);
+                INSERT INTO scenario_prep_items VALUES(10);
                 CREATE TABLE scenario_versions(id BIGINT, communication_goal VARCHAR);
                 CREATE TABLE learning_instances(id BIGINT,user_id BIGINT,scenario_id BIGINT,scenario_version_id BIGINT,lifecycle_status VARCHAR);
                 INSERT INTO study_paths VALUES('a','旅行','A2',true,1);
@@ -76,6 +78,8 @@ class StudyFlowTest {
     void routeChecksOwnerAndUnlocksOnlyAfterCompletion() throws Exception {
         mvc.perform(get("/api/v1/admin/study-paths").header("Authorization", user)).andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/study-paths").header("Authorization", user))
+                .andExpect(jsonPath("$.data[0].steps[0].hasPrep").value(true))
+                .andExpect(jsonPath("$.data[0].steps[1].hasPrep").value(false))
                 .andExpect(jsonPath("$.data[0].steps[1].status").value("locked"));
         mvc.perform(post("/api/v1/study-paths/a/steps/20").header("Authorization", user))
                 .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));

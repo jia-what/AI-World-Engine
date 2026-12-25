@@ -29,7 +29,7 @@ public class VocabularyController {
 
     public record WordRequest(
             @NotBlank(message = "请填写单词") @Size(max = 64, message = "单词或短语不超过 64 个字符")
-            @Pattern(regexp = "\\s*[A-Za-z][A-Za-z'’\\- ]*", message = "单词或短语只能包含英文字母、空格、连字符和撇号")
+            @Pattern(regexp = VocabularyService.WORD_PATTERN, message = "单词或短语只能包含英文字母、空格、连字符和撇号")
             String word,
             @NotBlank(message = "请填写释义") @Size(max = 200, message = "释义不超过 200 个字符") String meaning,
             @Size(max = 500, message = "例句不超过 500 个字符") String example

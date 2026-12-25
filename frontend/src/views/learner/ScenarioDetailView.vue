@@ -14,8 +14,11 @@
         <el-descriptions-item label="背景">{{ detail.background }}</el-descriptions-item>
       </el-descriptions>
       <div class="actions">
-        <el-button type="primary" :loading="creating" @click="startLearning">
-          {{ auth.isAuthenticated ? '开始练习' : '登录后开始练习' }}
+        <el-button v-if="hasPrep" type="primary" @click="router.push(`/scenarios/${detail.scenarioId}/prep`)">
+          先预习
+        </el-button>
+        <el-button :type="hasPrep ? 'default' : 'primary'" :loading="creating" @click="startLearning">
+          {{ !auth.isAuthenticated ? '登录后开始练习' : hasPrep ? '直接开始练习' : '开始练习' }}
         </el-button>
       </div>
     </template>
@@ -27,6 +30,7 @@ import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { createInstance, getScenario, type ScenarioDetail } from '../../api/learning'
+import { getPrep } from '../../api/prep'
 import { useAuthStore } from '../../stores/auth'
 
 const auth = useAuthStore()
@@ -35,10 +39,16 @@ const router = useRouter()
 const loading = ref(true)
 const creating = ref(false)
 const detail = ref<ScenarioDetail | null>(null)
+const hasPrep = ref(false)
 
 onMounted(async () => {
+  const id = String(route.params.scenarioId)
   try {
-    const res = await getScenario(String(route.params.scenarioId))
+    // Preparation is optional: practice stays available when it cannot be loaded.
+    const [res, prep] = await Promise.all([
+      getScenario(id), auth.isAuthenticated ? getPrep(id).catch(() => null) : null,
+    ])
+    hasPrep.value = Boolean(prep?.items.length)
     detail.value = res.data
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : '加载失败')

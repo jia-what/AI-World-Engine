@@ -1,5 +1,6 @@
 <template>
   <ScenarioEditor v-if="editing" :details="selected" @cancel="editing = false" @saved="afterSave" />
+  <PrepEditor v-else-if="material" :material="material" @cancel="material = null" @saved="afterPrepSave" />
   <section v-else aria-labelledby="scenarios-title">
     <div class="toolbar">
       <h2 id="scenarios-title">情景管理</h2>
@@ -10,23 +11,24 @@
       <el-button text type="primary" @click="load(page)">重新加载</el-button>
     </div>
     <el-table v-loading="loading" :data="items" row-key="scenarioId" empty-text="暂无情景">
-      <el-table-column label="情景名称" prop="title" min-width="170" />
+      <el-table-column label="情景名称" prop="title" min-width="150" />
       <el-table-column label="主题" prop="topic" min-width="85" />
       <el-table-column label="难度" prop="difficulty" width="65" />
       <el-table-column label="版本" prop="versionNumber" width="70" />
-      <el-table-column label="状态" width="100">
+      <el-table-column label="状态" width="90">
         <template #default="{ row }">
           <el-tag :type="row.publishStatus === 'published' ? 'success' : 'info'">
             {{ statusLabels[row.publishStatus] || row.publishStatus }}
           </el-tag>
         </template>
       </el-table-column>
-      <el-table-column label="操作" width="186">
+      <el-table-column label="操作" width="172" fixed="right">
         <template #default="{ row }">
-          <el-button text type="primary" :disabled="busy" @click="edit(row.scenarioId)">编辑</el-button>
-          <el-button v-if="row.publishStatus === 'published'" text type="warning" :disabled="busy"
+          <el-button link type="primary" :disabled="busy" @click="edit(row.scenarioId)">编辑</el-button>
+          <el-button link type="primary" :disabled="busy || !row.versionId" @click="editPrep(row.scenarioId)">预习</el-button>
+          <el-button v-if="row.publishStatus === 'published'" link type="warning" :disabled="busy"
             @click="setStatus(row.scenarioId, 'archived')">下架</el-button>
-          <el-button v-else text type="primary" :disabled="busy"
+          <el-button v-else link type="primary" :disabled="busy"
             @click="setStatus(row.scenarioId, 'published')">{{ row.publishStatus === 'archived' ? '重新发布' : '发布' }}</el-button>
         </template>
       </el-table-column>
@@ -45,12 +47,15 @@ import { ElMessage } from 'element-plus'
 import {
   changeScenarioStatus, getAdminScenario, listAdminScenarios, type ScenarioDetails, type ScenarioSummary,
 } from '../../api/management'
+import { getPrepMaterial, type PrepMaterial } from '../../api/prep'
+import PrepEditor from './PrepEditor.vue'
 import ScenarioEditor from './ScenarioEditor.vue'
 
 const statusLabels: Record<string, string> = { draft: '草稿', published: '已发布', archived: '已下架' }
 const items = ref<ScenarioSummary[]>([])
 const selected = ref<ScenarioDetails | null>(null)
 const editing = ref(false)
+const material = ref<PrepMaterial | null>(null)
 const page = ref(1)
 const hasMore = ref(false)
 const loading = ref(false)
@@ -92,6 +97,23 @@ async function edit(id: number) {
   } finally {
     updating.value = false
   }
+}
+
+async function editPrep(id: number) {
+  updating.value = true
+  error.value = ''
+  try {
+    material.value = await getPrepMaterial(id)
+  } catch (failure) {
+    error.value = message(failure, '预习素材加载失败')
+  } finally {
+    updating.value = false
+  }
+}
+
+function afterPrepSave() {
+  material.value = null
+  ElMessage.success('预习素材已保存')
 }
 
 async function setStatus(id: number, status: 'published' | 'archived') {

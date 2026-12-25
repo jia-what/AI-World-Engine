@@ -226,3 +226,27 @@ CREATE TABLE IF NOT EXISTS review_logs (
   KEY idx_review_log_day (user_id, review_date),
   CONSTRAINT fk_review_log_user FOREIGN KEY (user_id) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Preparation material shown before a conversation. The revision detects simultaneous edits.
+CREATE TABLE IF NOT EXISTS scenario_preps (
+  scenario_id BIGINT PRIMARY KEY,
+  revision    INT      NOT NULL DEFAULT 1,
+  created_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at  DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_prep_scenario FOREIGN KEY (scenario_id) REFERENCES scenarios(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- word: content = word, meaning, note = example
+-- sentence: content = English sentence, meaning, note = usage
+-- culture: content = title, note = text
+CREATE TABLE IF NOT EXISTS scenario_prep_items (
+  scenario_id BIGINT       NOT NULL,
+  position    INT          NOT NULL,
+  kind        VARCHAR(16)  NOT NULL,
+  content     VARCHAR(300) NOT NULL,
+  meaning     VARCHAR(200) NULL,
+  note        VARCHAR(500) NULL,
+  created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (scenario_id, position),
+  CONSTRAINT fk_prep_item FOREIGN KEY (scenario_id) REFERENCES scenario_preps(scenario_id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

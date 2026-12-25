@@ -13,6 +13,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class VocabularyService {
+    /** Letters, spaces, hyphens and apostrophes, starting with a letter. */
+    public static final String WORD_PATTERN = "\\s*[A-Za-z][A-Za-z'’\\- ]*";
     private static final int PAGE_SIZE = 20;
     private final VocabularyMapper mapper;
     private final ReviewService reviews;
@@ -81,7 +83,7 @@ public class VocabularyService {
         reviews.remove(user, ReviewService.WORD, id);
     }
 
-    private static String clean(String word) {
+    public static String clean(String word) {
         return word.replace('’', '\'').strip().replaceAll("\\s+", " ");
     }
 

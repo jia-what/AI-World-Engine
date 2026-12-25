@@ -15,6 +15,7 @@ export type Step = {
   goal: string
   status: 'done' | 'locked' | 'ready' | 'started'
   instanceId: number | null
+  hasPrep: boolean
 }
 
 export type StudyPath = {

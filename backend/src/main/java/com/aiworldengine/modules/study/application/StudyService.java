@@ -46,7 +46,8 @@ public class StudyService {
         return calendar(today, mapper.dates(user, today));
     }
 
-    public record Step(int number, long scenarioId, String title, String goal, String status, Long instanceId) {}
+    public record Step(int number, long scenarioId, String title, String goal, String status, Long instanceId,
+                       boolean hasPrep) {}
     public record PathView(String id, String title, String difficulty, boolean published, int revision,
                            List<Step> steps) {}
 
@@ -58,7 +59,8 @@ public class StudyService {
             String status = row.completedId() != null ? "done" : locked ? "locked" :
                     row.currentId() == null ? "ready" : "started";
             steps.add(new Step(row.stepNo(), row.scenarioId(), row.scenarioTitle(), row.goal(), status,
-                    "done".equals(status) ? row.completedId() : "started".equals(status) ? row.currentId() : null));
+                    "done".equals(status) ? row.completedId() : "started".equals(status) ? row.currentId() : null,
+                    row.hasPrep()));
             if (row.completedId() == null) locked = true;
         }
         return new PathView(path.id(), path.title(), path.difficulty(), path.published(), path.revision(), steps);
