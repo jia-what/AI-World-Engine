@@ -58,3 +58,14 @@ temp/
 output/playwright/
 build/
 dist/
+
+# School materials with names and student numbers, and local working files. Never publish.
+docs/reviews/*.doc
+docs/reviews/*.docx
+docs/reviews/*.pdf
+output/
+_migration/
+.codex-attachments/
+.claude/
+00-*.md
+!docs/**/00-*.md

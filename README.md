@@ -1,40 +1,88 @@
-# AI World Engine
+# AI 情景英语学习系统
 
-长期目标：开源 AI World Engine。  
-毕业设计 V1：基于情景角色扮演的 AI 英语互动学习平台。
+毕业设计：基于 Spring Boot + Vue 的 AI 情景英语学习系统设计与实现。
 
-## 仓库结构
+学习者在酒店入住、餐厅点餐等情景里与 AI 角色对话，完成沟通任务。AI 只提出回复和进度建议，由后端校验后才写入学习进度。
+
+## 功能
+
+**学习者**
+
+- 免登录浏览情景，登录后开始练习
+- 情景对话：任务进度、暂停与继续、放弃、完成后的学习反馈
+- 学习路线闯关与每日签到
+- 句子纠错与纠错历史
+- 学习记录与统计、个人资料
+
+**管理员**
+
+- 情景管理：新建、编辑（每次保存生成新版本）、上架与下架
+- 学习路线管理、用户列表
+
+## 技术栈
+
+| 部分 | 技术 |
+|------|------|
+| 后端 | Java 17、Spring Boot 3.3、Spring Security + JWT、MyBatis、MySQL 8 |
+| 前端 | Vue 3、TypeScript、Vite、Pinia、Element Plus |
+| AI | OpenAI 兼容接口（如 DeepSeek），默认使用不联网的模拟模式 |
+
+## 目录
 
 ```text
-AI-World-Engine/
-├── README.md
-├── PROJECT_CONSTITUTION.md
-├── start-dev.bat / stop-dev.bat
-├── backend/                  # Spring Boot 3 模块化单体
-├── frontend/                 # Vue3 + Vite + Element Plus
-└── docs/
+backend/    后端，按业务模块划分（scenario、instance、runtime、correction、study、user、ai）
+frontend/   前端
+docs/       设计文档
 ```
 
-## 当前阶段
+## 本地运行
 
-**Post-Slice P0–P5 已完成**（Mock 垂直切片 + LLM 适配 + UX + 第二情景 + 毕设包装）。
+需要 JDK 17、Maven 3.9+、MySQL 8、Node.js 20+。
 
-日常演示默认 Mock。若数据库需刷新种子（含 Restaurant Ordering）：
+**1. 初始化数据库**（在 MySQL 客户端中执行，避免终端编码影响中文）
 
-```bash
-mysql -u root -p < backend/src/main/resources/db/schema.sql
-mysql -u root -p < backend/src/main/resources/db/data.sql
+```sql
+SET NAMES utf8mb4;
+SOURCE backend/src/main/resources/db/schema.sql;
+SOURCE backend/src/main/resources/db/data.sql;
 ```
 
-## 一键启动（Windows）
+已有数据库升级时，按日期顺序执行 `backend/src/main/resources/db/migrations/` 下的脚本。
 
-双击 `start-dev.bat`。浏览器：http://localhost:5173
+**2. 启动后端**（PowerShell）
 
-## 文档入口
+```powershell
+$env:SPRING_DATASOURCE_USERNAME='root'
+$env:SPRING_DATASOURCE_PASSWORD='你的数据库密码'
+$env:APP_JWT_SECRET='至少 32 位的随机字符串'
+cd backend
+mvn -DskipTests package
+java -jar target/ai-english-learning-backend-0.1.0-SNAPSHOT.jar
+```
 
-| 文档 | 说明 |
-|------|------|
-| [产品定位](./docs/product/product-positioning.md) | 毕设交付边界 |
-| [Vertical Slice 验收](./docs/design/06-vertical-slice-acceptance.md) | 演示验收 |
-| [AI Proposal 设计](./docs/design/07-ai-proposal-provider.md) | 真模型接入 |
-| [毕设包装](./docs/reviews/thesis-packaging-guide.md) | 论文/演示结构 |
+不设置 `APP_JWT_SECRET` 时每次启动会随机生成，重启后需要重新登录。
+
+项目路径含中文时，`mvn spring-boot:run` 可能找不到启动类，请使用上面的 jar 方式。
+
+**3. 启动前端**
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+打开 http://localhost:5173 。
+
+`start-dev.bat` 可以一键启动，使用前需把其中的 `JAVA_HOME` 改成本机路径。
+
+**接入真实模型**：把 `backend/src/main/resources/application-local.yml.example` 复制为 `application-local.yml` 并填写密钥，启动时加 `--spring.profiles.active=local`。该文件已被忽略，不会提交。
+
+## 测试
+
+```powershell
+cd backend
+mvn test
+```
+
+默认使用 H2 内存数据库，并跳过仅限 MySQL 的一项。设置 `TEST_MYSQL_SERVER`、`TEST_MYSQL_USER`、`TEST_MYSQL_PASSWORD` 后，事务测试会在 MySQL 的临时库中运行。
