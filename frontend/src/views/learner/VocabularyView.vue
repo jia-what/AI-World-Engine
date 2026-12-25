@@ -22,6 +22,7 @@
         <li v-for="item in words" :key="item.id">
           <div class="word">
             <strong lang="en">{{ item.word }}</strong>
+            <SpeakButton :text="item.word" />
             <span>{{ item.meaning }}</span>
             <p v-if="item.example" lang="en">{{ item.example }}</p>
             <small>{{ schedule(item) }}</small>
@@ -64,6 +65,7 @@
 import { onMounted, reactive, ref } from 'vue'
 import { ElMessage, ElMessageBox, type FormInstance, type FormRules } from 'element-plus'
 import { deleteWord, listWords, saveWord, type Word, type WordDraft } from '../../api/vocabulary'
+import SpeakButton from '../../components/SpeakButton.vue'
 
 const words = ref<Word[]>([])
 const keyword = ref('')

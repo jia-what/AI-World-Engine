@@ -18,6 +18,7 @@
           <li v-for="item in words" :key="item.content" class="word">
             <div>
               <strong lang="en">{{ item.content }}</strong>
+              <SpeakButton :text="item.content" />
               <span>{{ item.meaning }}</span>
               <p v-if="item.note" lang="en">{{ item.note }}</p>
             </div>
@@ -34,6 +35,7 @@
         <ul>
           <li v-for="(item, index) in sentences" :key="index">
             <strong lang="en">{{ item.content }}</strong>
+            <SpeakButton :text="item.content" />
             <p>{{ item.meaning }}</p>
             <small v-if="item.note">{{ item.note }}</small>
           </li>
@@ -67,6 +69,7 @@ import { createInstance } from '../../api/learning'
 import { getPrep, type PrepKind, type ScenarioPrep } from '../../api/prep'
 import { enterStep } from '../../api/study'
 import { saveWord } from '../../api/vocabulary'
+import SpeakButton from '../../components/SpeakButton.vue'
 
 const route = useRoute()
 const router = useRouter()

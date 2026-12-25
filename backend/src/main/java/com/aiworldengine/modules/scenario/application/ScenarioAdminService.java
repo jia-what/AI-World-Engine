@@ -143,6 +143,19 @@ public class ScenarioAdminService {
                 }
             }
         }
+        JsonNode examples = draft.rules().get("taskExamples");
+        if (examples != null) {
+            if (!examples.isObject()) {
+                throw invalid("提示例句须为对象，按任务编号填写英文例句");
+            }
+            examples.fields().forEachRemaining(field -> {
+                JsonNode example = field.getValue();
+                if (!taskProgress.has(field.getKey()) || !example.isTextual()
+                        || example.asText().isBlank() || example.asText().length() > 300) {
+                    throw invalid("提示例句须对应已有任务编号，且为 1–300 字符的文本");
+                }
+            });
+        }
         JsonNode flags = draft.completionRules().path("requiredFlags");
         if (!flags.isArray() || flags.isEmpty()) {
             throw invalid("完成条件至少需要一个任务编号");

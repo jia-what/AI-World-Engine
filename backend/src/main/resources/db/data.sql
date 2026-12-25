@@ -33,6 +33,12 @@ INSERT INTO scenario_versions (
       JSON_OBJECT('key', 'providedName', 'label', '告知预订姓名'),
       JSON_OBJECT('key', 'providedId', 'label', '出示证件'),
       JSON_OBJECT('key', 'receivedKey', 'label', '领取房卡')
+    ),
+    'taskExamples', JSON_OBJECT(
+      'greeted', 'Hello, I''d like to check in, please.',
+      'providedName', 'I have a reservation under the name Li Ming.',
+      'providedId', 'Here is my passport.',
+      'receivedKey', 'Could I have my room key, please?'
     )
   ),
   JSON_OBJECT(
@@ -94,6 +100,11 @@ INSERT INTO scenario_versions (
       JSON_OBJECT('key', 'greeted', 'label', '和服务员打招呼'),
       JSON_OBJECT('key', 'ordered', 'label', '点餐'),
       JSON_OBJECT('key', 'paid', 'label', '结账付款')
+    ),
+    'taskExamples', JSON_OBJECT(
+      'greeted', 'Hello. A table for one, please.',
+      'ordered', 'I''d like the tomato pasta, please.',
+      'paid', 'Could I have the bill, please?'
     )
   ),
   JSON_OBJECT(

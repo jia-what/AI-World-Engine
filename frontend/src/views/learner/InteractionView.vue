@@ -51,6 +51,24 @@
       <div v-for="(msg, idx) in messages" :key="idx" class="msg" :class="msg.role">
         <div class="role">{{ msg.role === 'user' ? 'You' : aiRole }}</div>
         <div class="text">{{ msg.text }}</div>
+        <SpeakButton v-if="msg.role === 'ai'" :text="msg.text" />
+        <template v-else>
+          <div v-if="comments[msg.sequenceNo]" class="comment">
+            <p v-if="comments[msg.sequenceNo].changed" lang="en">
+              <strong>{{ comments[msg.sequenceNo].correctedText }}</strong>
+              <SpeakButton :text="comments[msg.sequenceNo].correctedText" />
+            </p>
+            <p v-else>{{ comments[msg.sequenceNo].source === 'mock' ? '没有检查出问题' : '这句话不需要修改' }}</p>
+            <p>{{ comments[msg.sequenceNo].explanation }}</p>
+            <template v-if="comments[msg.sequenceNo].changed">
+              <span v-if="comments[msg.sequenceNo].inReview">已加入<RouterLink to="/review">今日复习</RouterLink></span>
+              <el-button v-else link type="primary" size="small" @click="addToReview(comments[msg.sequenceNo])">加入复习</el-button>
+            </template>
+            <el-tag v-if="comments[msg.sequenceNo].source === 'mock'" type="info" size="small">模拟结果</el-tag>
+          </div>
+          <el-button v-else link type="primary" size="small" :loading="commenting === msg.sequenceNo"
+            :disabled="commenting !== null" @click="comment(msg.sequenceNo)">点评这句</el-button>
+        </template>
       </div>
       <el-empty v-if="!messages.length && !loading" description="尚无消息" />
     </div>
@@ -59,6 +77,16 @@
       <strong>{{ inputEnabled ? '沟通目标已达成' : '补充互动已结束' }}</strong>
       <p v-if="inputEnabled">还可以再聊 {{ extraTurnsRemaining }} 轮，之后请点击「完成情景」。</p>
       <p v-else>请点击「完成情景」查看学习反馈。不能再继续对话。</p>
+    </div>
+
+    <div v-if="hint" class="hint-box" aria-live="polite">
+      <strong>提示：{{ hint.task }}</strong>
+      <p>{{ hint.hint }}</p>
+      <p v-if="hint.example" lang="en">
+        {{ hint.example }}
+        <SpeakButton :text="hint.example" />
+        <el-button link type="primary" size="small" @click="inputText = hint.example">填入输入框</el-button>
+      </p>
     </div>
 
     <el-input
@@ -72,6 +100,13 @@
     <div class="send-row">
       <el-button type="primary" :loading="sending" :disabled="loading || completing || (!inputEnabled && !pendingTurn)" @click="send">
         {{ sending ? '正在确认…' : pendingTurn ? '确认/重试本次提交' : '发送' }}
+      </el-button>
+      <el-button v-if="dictation.supported" :type="dictation.listening.value ? 'danger' : 'default'"
+        :disabled="!inputEnabled || !!pendingTurn || busy" @click="dictation.toggle">
+        {{ dictation.listening.value ? '正在听，点击结束' : '语音输入' }}
+      </el-button>
+      <el-button v-if="!canComplete" :loading="hinting" :disabled="!inputEnabled || !!pendingTurn || busy" @click="askHint">
+        给我提示{{ hintCount ? `（已用 ${hintCount} 次）` : '' }}
       </el-button>
       <el-button :loading="loading" :disabled="historyLoading || sending || completing" @click="reload">刷新恢复</el-button>
       <el-button
@@ -128,6 +163,10 @@ import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '../../stores/auth'
+import SpeakButton from '../../components/SpeakButton.vue'
+import { useDictation } from '../../utils/speech'
+import { commentLine, getCoaching, requestHint, type Hint, type LineComment } from '../../api/coach'
+import { setCorrectionReview } from '../../api/corrections'
 import {
   changeLifecycle,
   completeInstance,
@@ -167,7 +206,17 @@ const scenarioId = ref<number | null>(null)
 const switching = ref(false)
 const taskLabels = ref<{ key: string; label: string }[]>([])
 const taskProgress = ref<Record<string, boolean>>({})
-const messages = ref<{ role: 'user' | 'ai'; text: string }[]>([])
+type Message = { role: 'user' | 'ai'; text: string; sequenceNo: number }
+const messages = ref<Message[]>([])
+const hint = ref<Hint | null>(null)
+const hintCount = ref(0)
+const hinting = ref(false)
+const comments = ref<Record<number, LineComment>>({})
+const commenting = ref<number | null>(null)
+const dictation = useDictation(
+  (text) => { inputText.value = [inputText.value.trim(), text].filter(Boolean).join(' ') },
+  (message) => ElMessage.warning(message),
+)
 const feedback = ref<LearningFeedback | null>(null)
 const hasEarlierEvents = ref(false)
 const nextBeforeSequenceNo = ref<number | null>(null)
@@ -175,9 +224,10 @@ const historyLoading = ref(false)
 
 function eventMessages(events: CommittedEvent[]) {
   return events.flatMap((event) => {
-    const rows: { role: 'user' | 'ai'; text: string }[] = []
-    if (event.inputText) rows.push({ role: 'user', text: event.inputText })
-    if (event.presentationText) rows.push({ role: 'ai', text: event.presentationText })
+    const rows: Message[] = []
+    const { sequenceNo } = event
+    if (event.inputText) rows.push({ role: 'user', text: event.inputText, sequenceNo })
+    if (event.presentationText) rows.push({ role: 'ai', text: event.presentationText, sequenceNo })
     return rows
   })
 }
@@ -259,7 +309,52 @@ const improvementItems = computed(() => {
 onMounted(() => {
   if (pendingTurn.value) inputText.value = pendingTurn.value.inputText
   reload()
+  loadCoaching()
 })
+
+async function loadCoaching() {
+  try {
+    const data = await getCoaching(instanceId)
+    hintCount.value = data.hintCount
+    comments.value = Object.fromEntries(data.comments.map((item) => [item.sequenceNo, item]))
+  } catch {
+    // The conversation works without it, and asking again returns the stored result.
+  }
+}
+
+async function askHint() {
+  if (hinting.value) return
+  hinting.value = true
+  try {
+    hint.value = await requestHint(instanceId)
+    hintCount.value = hint.value.hintCount
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '暂时无法给出提示，请重试')
+  } finally {
+    hinting.value = false
+  }
+}
+
+async function comment(sequenceNo: number) {
+  if (commenting.value !== null) return
+  commenting.value = sequenceNo
+  try {
+    comments.value[sequenceNo] = await commentLine(instanceId, sequenceNo)
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '点评失败，请重试')
+  } finally {
+    commenting.value = null
+  }
+}
+
+async function addToReview(item: LineComment) {
+  try {
+    await setCorrectionReview(item.correctionId, true)
+    item.inReview = true
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '加入复习失败，请重试')
+  }
+}
 
 async function recoverFeedback() {
   if (feedbackRetrying.value) return
@@ -345,6 +440,7 @@ async function send() {
     return
   }
   sending.value = true
+  dictation.cancel()
   try {
     if (!pendingTurn.value) {
       const draft = { clientTurnKey: crypto.randomUUID(), inputText: inputText.value.trim() }
@@ -357,6 +453,7 @@ async function send() {
     sessionStorage.removeItem(pendingStorageKey)
     pendingTurn.value = null
     inputText.value = ''
+    hint.value = null
     // Read committed history instead of appending a potentially replayed reply twice.
     await reload()
   } catch (e) {
@@ -420,6 +517,22 @@ async function completeLearning() {
   align-items: center;
   gap: 8px;
   font-size: 13px;
+}
+.hint-box,
+.comment {
+  margin-bottom: 12px;
+  padding: 10px 12px;
+  background: #fffbeb;
+  border: 1px solid #fde68a;
+  border-radius: 8px;
+  font-size: 14px;
+}
+.comment {
+  margin: 6px 0 0;
+}
+.hint-box p,
+.comment p {
+  margin: 4px 0;
 }
 .epilogue-box {
   margin-bottom: 16px;

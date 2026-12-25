@@ -59,6 +59,7 @@
             <template v-for="(part, i) in parts.expected" :key="i">
               <span v-if="part.same || !answer">{{ part.text }}</span><ins v-else>{{ part.text }}</ins>{{ ' ' }}
             </template>
+            <SpeakButton :text="result.answer" />
           </dd>
           <template v-if="result.explanation">
             <dt>{{ current.type === 'word' ? '例句' : '修改说明' }}</dt>
@@ -86,6 +87,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage, type InputInstance } from 'element-plus'
 import { checkAnswer, rateCard, reviewToday, type Rating, type ReviewItem, type ReviewResult } from '../../api/review'
 import { compareWords } from '../../utils/compareWords'
+import SpeakButton from '../../components/SpeakButton.vue'
 
 const router = useRouter()
 const ratings: { value: Rating; label: string }[] = [

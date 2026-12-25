@@ -112,7 +112,8 @@ public class WorldRuntime {
         var savedRules = jsonSupport.readTree((String) version.get("rulesJson"));
         if (savedRules != null && savedRules.isObject()) {
             savedRules.fields().forEachRemaining(rule -> context.set(rule.getKey(), rule.getValue()));
-            context.remove("taskLabels"); // Display names for learners, not an instruction for the model.
+            // Display names and hint examples are for learners, not instructions for the model.
+            context.remove(java.util.List.of("taskLabels", "taskExamples"));
         }
         context.put("background", (String) version.get("background"));
         context.put("learnerRole", (String) version.get("learnerRole"));
