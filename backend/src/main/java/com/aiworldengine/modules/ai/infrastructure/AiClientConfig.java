@@ -15,9 +15,19 @@ import org.springframework.web.client.RestClient;
 public class AiClientConfig {
     @Bean(name={"aiRestClient"})
     RestClient aiRestClient(AiProperties aiProperties) {
-        HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(Math.max(1000, aiProperties.getTimeoutMs()))).build();
+        return client(aiProperties, 1);
+    }
+
+    @Bean(name={"aiLongRestClient"})
+    RestClient aiLongRestClient(AiProperties aiProperties) {
+        return client(aiProperties, 3);
+    }
+
+    private static RestClient client(AiProperties aiProperties, int readTimeoutFactor) {
+        long timeout = Math.max(1000, aiProperties.getTimeoutMs());
+        HttpClient httpClient = HttpClient.newBuilder().connectTimeout(Duration.ofMillis(timeout)).build();
         JdkClientHttpRequestFactory requestFactory = new JdkClientHttpRequestFactory(httpClient);
-        requestFactory.setReadTimeout(Duration.ofMillis(Math.max(1000, aiProperties.getTimeoutMs())));
+        requestFactory.setReadTimeout(Duration.ofMillis(timeout * readTimeoutFactor));
         return RestClient.builder().requestFactory((ClientHttpRequestFactory)requestFactory).build();
     }
 }

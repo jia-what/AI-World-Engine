@@ -1,0 +1,150 @@
+-- Run in the current application database after the other migrations of this date. Safe to run again.
+-- Six more scenarios with preparation material and three study paths. Existing rows are never changed.
+INSERT INTO scenarios(code, title, summary, difficulty, topic, publish_status)
+VALUES
+  ('coffee-shop-order', 'Coffee Shop Order', 'Practice ordering a drink in a coffee shop.', 'A1', 'cafe', 'published'),
+  ('asking-directions', 'Asking for Directions', 'Practice asking a stranger for the way.', 'A1', 'travel', 'published'),
+  ('airport-check-in', 'Airport Check-in', 'Practice checking in for a flight.', 'A2', 'airport', 'published'),
+  ('clothes-shopping', 'Clothes Shopping', 'Practice buying clothes and asking about size and price.', 'A2', 'shopping', 'published'),
+  ('doctor-visit', 'Doctor Visit', 'Practice describing symptoms and understanding advice.', 'B1', 'health', 'published'),
+  ('job-interview', 'Job Interview', 'Practice introducing yourself and answering interview questions.', 'B2', 'work', 'published')
+ON DUPLICATE KEY UPDATE id = scenarios.id;
+
+INSERT INTO scenario_versions(scenario_id, version_no, background, learner_role, ai_role, communication_goal,
+  opening_text, rules_json, initial_state_json, completion_rules_json, feedback_policy_json)
+SELECT s.id, 1, v.background, v.learner_role, v.ai_role, v.goal, v.opening, CAST(v.rules AS JSON),
+  CAST(v.initial_state AS JSON), CAST(v.completion AS JSON),
+  JSON_OBJECT('focus', JSON_ARRAY('politeness', 'clarity', 'task_completion'))
+FROM scenarios s JOIN (VALUES
+  ROW('coffee-shop-order', 'You stop at a small coffee shop on your way to class.', 'Customer', 'Barista', 'Order a drink and tell the barista how you want it.', 'Hi there! What can I get for you today?',
+    '{"language":"en","mustStayInRole":true,"forbiddenTopics":["politics","violence"],"taskLabels":[{"key":"orderedDrink","label":"点一杯饮品"},{"key":"choseSize","label":"说明杯型"},{"key":"choseHereOrToGo","label":"说明堂食还是带走"}],"taskExamples":{"orderedDrink":"I''d like a latte, please.","choseSize":"A medium one, please.","choseHereOrToGo":"To go, please."},"taskDescriptions":{"orderedDrink":"The learner orders a drink.","choseSize":"The learner chooses a size.","choseHereOrToGo":"The learner says whether the drink is for here or to go."},"demoKeywords":{"orderedDrink":["coffee","latte","cappuccino","americano","green tea","black tea","juice","hot chocolate"],"choseSize":["small","medium","large"],"choseHereOrToGo":["to go","for here","take away","takeaway","drink it here"]}}',
+    '{"taskProgress":{"orderedDrink":false,"choseSize":false,"choseHereOrToGo":false},"facts":{},"completionStatus":"in_progress"}',
+    '{"requiredFlags":["orderedDrink","choseSize","choseHereOrToGo"],"maxExtraTurns":2}'),
+  ROW('asking-directions', 'You are in a new city and want to find the train station.', 'Tourist', 'Local resident', 'Find out how to get to the train station.', 'Hello. You look a bit lost. Are you okay?',
+    '{"language":"en","mustStayInRole":true,"forbiddenTopics":["politics","violence"],"taskLabels":[{"key":"askedForHelp","label":"礼貌地请对方帮忙"},{"key":"askedRoute","label":"询问去火车站的路"},{"key":"askedDistance","label":"询问远近或时间"},{"key":"thankedHelper","label":"道谢"}],"taskExamples":{"askedForHelp":"Excuse me, could you help me, please?","askedRoute":"How do I get to the train station?","askedDistance":"Is it far from here?","thankedHelper":"Thank you for your help."},"taskDescriptions":{"askedForHelp":"The learner politely asks for help.","askedRoute":"The learner asks the way to the train station.","askedDistance":"The learner asks about distance or time.","thankedHelper":"The learner thanks the local resident."},"demoKeywords":{"askedForHelp":["excuse me","help me","i''m lost","i am lost"],"askedRoute":["how do i get","how can i get","where is","way to"],"askedDistance":["far","how long","near here","minutes"],"thankedHelper":["thank"]}}',
+    '{"taskProgress":{"askedForHelp":false,"askedRoute":false,"askedDistance":false,"thankedHelper":false},"facts":{},"completionStatus":"in_progress"}',
+    '{"requiredFlags":["askedForHelp","askedRoute","askedDistance","thankedHelper"],"maxExtraTurns":2}'),
+  ROW('airport-check-in', 'You are at the airline counter two hours before your flight to London.', 'Passenger', 'Airline agent', 'Check in for your flight, drop off your bag and choose a seat.', 'Good morning. Where are you flying to today?',
+    '{"language":"en","mustStayInRole":true,"forbiddenTopics":["politics","violence"],"taskLabels":[{"key":"statedDestination","label":"说明目的地"},{"key":"showedPassport","label":"出示护照"},{"key":"checkedBaggage","label":"托运行李"},{"key":"choseSeat","label":"选择座位"}],"taskExamples":{"statedDestination":"I''m flying to London.","showedPassport":"Here is my passport.","checkedBaggage":"I have one bag to check.","choseSeat":"Could I have a window seat, please?"},"taskDescriptions":{"statedDestination":"The learner states the destination.","showedPassport":"The learner presents a passport.","checkedBaggage":"The learner says what baggage to check in.","choseSeat":"The learner asks for a type of seat."},"demoKeywords":{"statedDestination":["flying to","fly to","going to","london"],"showedPassport":["passport"],"checkedBaggage":["bag","suitcase","luggage","carry-on"],"choseSeat":["window","aisle","seat"]}}',
+    '{"taskProgress":{"statedDestination":false,"showedPassport":false,"checkedBaggage":false,"choseSeat":false},"facts":{},"completionStatus":"in_progress"}',
+    '{"requiredFlags":["statedDestination","showedPassport","checkedBaggage","choseSeat"],"maxExtraTurns":2}'),
+  ROW('clothes-shopping', 'You are in a clothes shop looking for something to wear to a friend''s party.', 'Customer', 'Shop assistant', 'Find something in your size and buy it.', 'Hello! Are you looking for anything special today?',
+    '{"language":"en","mustStayInRole":true,"forbiddenTopics":["politics","violence"],"taskLabels":[{"key":"describedItem","label":"说明想买什么"},{"key":"askedSize","label":"询问尺码"},{"key":"askedToTryOn","label":"要求试穿"},{"key":"paidForItem","label":"决定购买并付款"}],"taskExamples":{"describedItem":"I''m looking for a blue shirt.","askedSize":"Do you have this in a medium?","askedToTryOn":"Can I try it on?","paidForItem":"I''ll take it. Can I pay by card?"},"taskDescriptions":{"describedItem":"The learner says what clothes they want.","askedSize":"The learner asks for a size.","askedToTryOn":"The learner asks to try the item on.","paidForItem":"The learner decides to buy and pays."},"demoKeywords":{"describedItem":["looking for","shirt","dress","jacket","trousers","sweater"],"askedSize":["size","small","medium","large"],"askedToTryOn":["try it on","try on","try this on","fitting room"],"paidForItem":["take it","pay","buy it"]}}',
+    '{"taskProgress":{"describedItem":false,"askedSize":false,"askedToTryOn":false,"paidForItem":false},"facts":{},"completionStatus":"in_progress"}',
+    '{"requiredFlags":["describedItem","askedSize","askedToTryOn","paidForItem"],"maxExtraTurns":2}'),
+  ROW('doctor-visit', 'You have felt unwell for a few days, so you made an appointment at a clinic.', 'Patient', 'Doctor', 'Describe your symptoms and make sure you understand the treatment.', 'Good morning. Please have a seat. What seems to be the problem?',
+    '{"language":"en","mustStayInRole":true,"forbiddenTopics":["politics","violence"],"taskLabels":[{"key":"describedSymptoms","label":"描述症状"},{"key":"saidHowLong","label":"说明持续了多久"},{"key":"mentionedAllergies","label":"说明有无过敏"},{"key":"confirmedTreatment","label":"确认用药方法"}],"taskExamples":{"describedSymptoms":"I have a sore throat and a high temperature.","saidHowLong":"It started three days ago.","mentionedAllergies":"I''m allergic to penicillin.","confirmedTreatment":"How often should I take this medicine?"},"taskDescriptions":{"describedSymptoms":"The learner describes at least one symptom.","saidHowLong":"The learner says how long the problem has lasted.","mentionedAllergies":"The learner says whether they have allergies.","confirmedTreatment":"The learner asks about or confirms the treatment."},"demoKeywords":{"describedSymptoms":["sore throat","headache","fever","temperature","cough","stomach","pain","hurts"],"saidHowLong":["ago","since","for two days","for three days","for a week","yesterday"],"mentionedAllergies":["allergic","allergy","allergies"],"confirmedTreatment":["how often","take this","take the medicine","how many times"]}}',
+    '{"taskProgress":{"describedSymptoms":false,"saidHowLong":false,"mentionedAllergies":false,"confirmedTreatment":false},"facts":{},"completionStatus":"in_progress"}',
+    '{"requiredFlags":["describedSymptoms","saidHowLong","mentionedAllergies","confirmedTreatment"],"maxExtraTurns":2}'),
+  ROW('job-interview', 'You are interviewing for a junior position at an international company.', 'Job applicant', 'Hiring manager', 'Present your background and motivation convincingly, and ask a question about the job.', 'Thanks for coming in today. Could you start by telling me a little about yourself?',
+    '{"language":"en","mustStayInRole":true,"forbiddenTopics":["politics","violence"],"taskLabels":[{"key":"introducedSelf","label":"介绍个人背景"},{"key":"gaveExample","label":"举例说明经历或能力"},{"key":"explainedMotivation","label":"说明应聘理由"},{"key":"askedQuestion","label":"向面试官提问"}],"taskExamples":{"introducedSelf":"I recently graduated with a degree in computer science.","gaveExample":"In my last project, I built a website for a local shop.","explainedMotivation":"I''m interested in this position because I enjoy solving real problems.","askedQuestion":"What does a typical day in this role look like?"},"taskDescriptions":{"introducedSelf":"The learner introduces their background.","gaveExample":"The learner gives a concrete example of experience or skill.","explainedMotivation":"The learner explains why they want the job.","askedQuestion":"The learner asks a relevant question about the job or company."},"demoKeywords":{"introducedSelf":["graduated","degree","major","studied","my name is","student"],"gaveExample":["project","experience","internship","worked","responsible for"],"explainedMotivation":["interested in","because","would like to join","attracted"],"askedQuestion":["what does","what is the team","could you tell me","typical day","next step"]}}',
+    '{"taskProgress":{"introducedSelf":false,"gaveExample":false,"explainedMotivation":false,"askedQuestion":false},"facts":{},"completionStatus":"in_progress"}',
+    '{"requiredFlags":["introducedSelf","gaveExample","explainedMotivation","askedQuestion"],"maxExtraTurns":2}')
+) AS v(code, background, learner_role, ai_role, goal, opening, rules, initial_state, completion) ON v.code COLLATE utf8mb4_unicode_ci = s.code
+ON DUPLICATE KEY UPDATE id = scenario_versions.id;
+
+UPDATE scenarios s JOIN scenario_versions sv ON sv.scenario_id = s.id AND sv.version_no = 1
+SET s.current_version_id = sv.id
+WHERE s.current_version_id IS NULL AND s.code IN ('coffee-shop-order', 'asking-directions', 'airport-check-in', 'clothes-shopping', 'doctor-visit', 'job-interview');
+
+START TRANSACTION;
+CREATE TEMPORARY TABLE new_preps AS
+SELECT s.id, s.code FROM scenarios s
+WHERE s.code IN ('coffee-shop-order', 'asking-directions', 'airport-check-in', 'clothes-shopping', 'doctor-visit', 'job-interview')
+  AND NOT EXISTS (SELECT 1 FROM scenario_preps p WHERE p.scenario_id = s.id);
+INSERT INTO scenario_preps(scenario_id) SELECT id FROM new_preps;
+INSERT INTO scenario_prep_items(scenario_id, position, kind, content, meaning, note)
+SELECT n.id, item.position, item.kind, item.content, item.meaning, item.note
+FROM new_preps n JOIN (VALUES
+  ROW('coffee-shop-order', 1, 'word', 'latte', '拿铁咖啡', 'A latte, please.'),
+  ROW('coffee-shop-order', 2, 'word', 'medium', '中杯，中等的', 'A medium coffee, please.'),
+  ROW('coffee-shop-order', 3, 'word', 'to go', '带走', 'Can I have it to go?'),
+  ROW('coffee-shop-order', 4, 'word', 'sugar', '糖', 'No sugar, thank you.'),
+  ROW('coffee-shop-order', 5, 'word', 'milk', '牛奶', 'With a little milk, please.'),
+  ROW('coffee-shop-order', 6, 'word', 'receipt', '收据', 'Can I have the receipt?'),
+  ROW('coffee-shop-order', 7, 'sentence', 'I''d like a latte, please.', '我想要一杯拿铁。', '点单时用 I''d like…，比 I want… 礼貌。'),
+  ROW('coffee-shop-order', 8, 'sentence', 'Can I have it to go?', '可以带走吗？', '堂食说 for here。'),
+  ROW('coffee-shop-order', 9, 'sentence', 'How much is it?', '多少钱？', NULL),
+  ROW('coffee-shop-order', 10, 'culture', '会被问到名字', NULL, '很多咖啡店会问你的名字并写在杯子上，做好后叫名字取餐。'),
+  ROW('asking-directions', 1, 'word', 'train station', '火车站', 'The train station is near the park.'),
+  ROW('asking-directions', 2, 'word', 'turn left', '左转', 'Turn left at the bank.'),
+  ROW('asking-directions', 3, 'word', 'go straight', '直走', 'Go straight for two minutes.'),
+  ROW('asking-directions', 4, 'word', 'corner', '拐角', 'The shop is on the corner.'),
+  ROW('asking-directions', 5, 'word', 'map', '地图', 'Can you show me on the map?'),
+  ROW('asking-directions', 6, 'word', 'far', '远的', 'It is not far from here.'),
+  ROW('asking-directions', 7, 'sentence', 'Excuse me, could you help me, please?', '打扰一下，可以帮个忙吗？', '和陌生人说话先说 Excuse me。'),
+  ROW('asking-directions', 8, 'sentence', 'How do I get to the train station?', '去火车站怎么走？', '把 the train station 换成你要去的地方。'),
+  ROW('asking-directions', 9, 'sentence', 'Is it far from here?', '离这里远吗？', NULL),
+  ROW('asking-directions', 10, 'culture', '先说 Excuse me', NULL, '向陌生人问路时，先说 Excuse me 引起注意，再提问，最后道谢。'),
+  ROW('airport-check-in', 1, 'word', 'boarding pass', '登机牌', 'Here is your boarding pass.'),
+  ROW('airport-check-in', 2, 'word', 'luggage', '行李', 'How much luggage can I take?'),
+  ROW('airport-check-in', 3, 'word', 'window seat', '靠窗座位', 'I would like a window seat.'),
+  ROW('airport-check-in', 4, 'word', 'aisle seat', '靠过道座位', 'An aisle seat is fine.'),
+  ROW('airport-check-in', 5, 'word', 'gate', '登机口', 'Your flight leaves from gate twelve.'),
+  ROW('airport-check-in', 6, 'word', 'delayed', '延误的', 'Is the flight delayed?'),
+  ROW('airport-check-in', 7, 'word', 'carry-on', '随身行李', 'This is my carry-on.'),
+  ROW('airport-check-in', 8, 'sentence', 'I have one bag to check.', '我有一件行李要托运。', 'check 在这里是“托运”。'),
+  ROW('airport-check-in', 9, 'sentence', 'Could I have a window seat, please?', '可以给我靠窗的座位吗？', '靠过道是 an aisle seat。'),
+  ROW('airport-check-in', 10, 'sentence', 'What time does boarding start?', '几点开始登机？', NULL),
+  ROW('airport-check-in', 11, 'culture', '提前到达', NULL, '国际航班一般建议提前两到三小时到机场，办理登机和安检都需要时间。'),
+  ROW('clothes-shopping', 1, 'word', 'fitting room', '试衣间', 'Where is the fitting room?'),
+  ROW('clothes-shopping', 2, 'word', 'try on', '试穿', 'Can I try on this jacket?'),
+  ROW('clothes-shopping', 3, 'word', 'size', '尺码', 'What size are you?'),
+  ROW('clothes-shopping', 4, 'word', 'discount', '折扣', 'Is there a discount?'),
+  ROW('clothes-shopping', 5, 'word', 'refund', '退款', 'Can I get a refund?'),
+  ROW('clothes-shopping', 6, 'word', 'cash', '现金', 'Can I pay in cash?'),
+  ROW('clothes-shopping', 7, 'sentence', 'I''m looking for a blue shirt.', '我在找一件蓝衬衫。', '只是看看可以说 I''m just looking, thanks.'),
+  ROW('clothes-shopping', 8, 'sentence', 'Can I try it on?', '我可以试穿吗？', '多件衣服用 try them on。'),
+  ROW('clothes-shopping', 9, 'sentence', 'Do you have this in a medium?', '这件有中号吗？', NULL),
+  ROW('clothes-shopping', 10, 'culture', '尺码不同', NULL, '英国、美国和中国的尺码标准不一样，买之前最好试穿，并保留收据以便退换。'),
+  ROW('doctor-visit', 1, 'word', 'symptom', '症状', 'What symptoms do you have?'),
+  ROW('doctor-visit', 2, 'word', 'sore throat', '喉咙痛', 'I have a sore throat.'),
+  ROW('doctor-visit', 3, 'word', 'fever', '发烧', 'I had a fever last night.'),
+  ROW('doctor-visit', 4, 'word', 'cough', '咳嗽', 'My cough gets worse at night.'),
+  ROW('doctor-visit', 5, 'word', 'allergic', '过敏的', 'I am allergic to penicillin.'),
+  ROW('doctor-visit', 6, 'word', 'prescription', '处方', 'Here is your prescription.'),
+  ROW('doctor-visit', 7, 'word', 'appointment', '预约', 'I have an appointment at ten.'),
+  ROW('doctor-visit', 8, 'word', 'side effect', '副作用', 'Are there any side effects?'),
+  ROW('doctor-visit', 9, 'sentence', 'It started three days ago.', '三天前开始的。', '也可以说 I''ve had it for three days.'),
+  ROW('doctor-visit', 10, 'sentence', 'I''m allergic to penicillin.', '我对青霉素过敏。', '没有过敏说 I don''t have any allergies.'),
+  ROW('doctor-visit', 11, 'sentence', 'How often should I take this medicine?', '这个药多久吃一次？', '回答常见 twice a day（一天两次）。'),
+  ROW('doctor-visit', 12, 'culture', '先预约再就诊', NULL, '在英国等国家，一般先预约社区的全科医生（GP），再由 GP 决定是否转到专科。'),
+  ROW('doctor-visit', 13, 'culture', '凭处方买药', NULL, '不少药需要医生处方才能在药店购买。'),
+  ROW('job-interview', 1, 'word', 'position', '职位', 'I am applying for this position.'),
+  ROW('job-interview', 2, 'word', 'degree', '学位', 'I have a degree in marketing.'),
+  ROW('job-interview', 3, 'word', 'internship', '实习', 'I did an internship last summer.'),
+  ROW('job-interview', 4, 'word', 'responsible for', '负责', 'I was responsible for testing.'),
+  ROW('job-interview', 5, 'word', 'strength', '优势', 'My main strength is communication.'),
+  ROW('job-interview', 6, 'word', 'deadline', '截止日期', 'We finished before the deadline.'),
+  ROW('job-interview', 7, 'word', 'teamwork', '团队合作', 'The project improved my teamwork.'),
+  ROW('job-interview', 8, 'word', 'motivated', '有动力的', 'I am motivated to learn new skills.'),
+  ROW('job-interview', 9, 'sentence', 'I recently graduated with a degree in computer science.', '我最近毕业，专业是计算机科学。', '还没毕业可以说 I''m in my final year.'),
+  ROW('job-interview', 10, 'sentence', 'In my last project, I was responsible for the design.', '在上一个项目里，我负责设计。', '说清楚自己做了什么，而不只是团队做了什么。'),
+  ROW('job-interview', 11, 'sentence', 'What does a typical day in this role look like?', '这个岗位日常的工作是怎样的？', '面试最后通常会让你提问。'),
+  ROW('job-interview', 12, 'culture', '用具体例子回答', NULL, '英语面试常用 STAR 方法：说明情境、任务、行动和结果，比只说“我很努力”更有说服力。'),
+  ROW('job-interview', 13, 'culture', '准备一两个问题', NULL, '面试官问 Do you have any questions? 时，准备好问题能体现你对岗位的兴趣。')
+) AS item(code, position, kind, content, meaning, note) ON item.code COLLATE utf8mb4_unicode_ci = n.code;
+DROP TEMPORARY TABLE new_preps;
+COMMIT;
+
+START TRANSACTION;
+CREATE TEMPORARY TABLE new_paths AS
+SELECT p.* FROM (VALUES
+  ROW('starter-a1', '英语会话起步', 'A1'),
+  ROW('outing-a2', '出行与购物', 'A2'),
+  ROW('advance-b1', '生活与职场进阶', 'B1')
+) AS p(id, title, difficulty)
+WHERE NOT EXISTS (SELECT 1 FROM study_paths s WHERE s.id = p.id COLLATE utf8mb4_unicode_ci);
+INSERT INTO study_paths(id, title, difficulty, published) SELECT id, title, difficulty, TRUE FROM new_paths;
+INSERT INTO study_steps(path_id, step_no, scenario_id)
+SELECT n.id, step.step_no, s.id
+FROM new_paths n JOIN (VALUES
+  ROW('starter-a1', 1, 'coffee-shop-order'),
+  ROW('starter-a1', 2, 'asking-directions'),
+  ROW('outing-a2', 1, 'airport-check-in'),
+  ROW('outing-a2', 2, 'clothes-shopping'),
+  ROW('advance-b1', 1, 'doctor-visit'),
+  ROW('advance-b1', 2, 'job-interview')
+) AS step(path_id, step_no, code) ON step.path_id = n.id JOIN scenarios s ON s.code = step.code COLLATE utf8mb4_unicode_ci;
+DROP TEMPORARY TABLE new_paths;
+COMMIT;

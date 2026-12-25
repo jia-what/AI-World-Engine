@@ -19,19 +19,31 @@ public class OpenAiCompatibleChatClient {
     private static final Logger log = LoggerFactory.getLogger(OpenAiCompatibleChatClient.class);
     private final AiProperties aiProperties;
     private final RestClient aiRestClient;
+    private final RestClient aiLongRestClient;
     private final JsonSupport jsonSupport;
 
     public OpenAiCompatibleChatClient(
             AiProperties aiProperties,
             @Qualifier("aiRestClient") RestClient aiRestClient,
+            @Qualifier("aiLongRestClient") RestClient aiLongRestClient,
             JsonSupport jsonSupport
     ) {
         this.aiProperties = aiProperties;
         this.aiRestClient = aiRestClient;
+        this.aiLongRestClient = aiLongRestClient;
         this.jsonSupport = jsonSupport;
     }
 
     public String completeJson(String systemPrompt, String userPrompt) {
+        return this.complete(this.aiRestClient, systemPrompt, userPrompt);
+    }
+
+    /** For answers of a page or more, which may take longer than a conversation turn is allowed to. */
+    public String completeLongJson(String systemPrompt, String userPrompt) {
+        return this.complete(this.aiLongRestClient, systemPrompt, userPrompt);
+    }
+
+    private String complete(RestClient client, String systemPrompt, String userPrompt) {
         if (this.aiProperties.getApiKey() == null || this.aiProperties.getApiKey().isBlank()) {
             throw new BusinessException("AI_UNAVAILABLE", "未配置 AI API Key（AI_API_KEY / app.ai.api-key）");
         }
@@ -44,7 +56,7 @@ public class OpenAiCompatibleChatClient {
         body.putObject("response_format").put("type", "json_object");
         String baseUrl = trimTrailingSlash(this.aiProperties.getBaseUrl());
         try {
-            JsonNode response = this.aiRestClient.post()
+            JsonNode response = client.post()
                     .uri(baseUrl + "/chat/completions")
                     .contentType(MediaType.APPLICATION_JSON)
                     .header("Authorization", "Bearer " + this.aiProperties.getApiKey())

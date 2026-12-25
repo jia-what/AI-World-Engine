@@ -125,7 +125,19 @@ implements ProposalProvider {
     }
 
     private String buildUserPrompt(ProposalProvider.ProposalContext context) {
-        return "scenarioRulesJson:\n%s\n\ncurrentStateJson:\n%s\n\nrecentEventsJson:\n%s\n\nlearnerInput:\n%s\n".formatted(LlmProposalProvider.nullToEmpty(context.scenarioRulesJson()), LlmProposalProvider.nullToEmpty(context.currentStateJson()), LlmProposalProvider.nullToEmpty(context.recentEventsJson()), LlmProposalProvider.nullToEmpty(context.inputText()));
+        return "scenarioRulesJson:\n%s\n\ncurrentStateJson:\n%s\n\nrecentEventsJson:\n%s\n\nlearnerInput:\n%s\n".formatted(this.rulesForModel(context.scenarioRulesJson()), LlmProposalProvider.nullToEmpty(context.currentStateJson()), LlmProposalProvider.nullToEmpty(context.recentEventsJson()), LlmProposalProvider.nullToEmpty(context.inputText()));
+    }
+
+    /** Demo keywords drive the offline provider only. A real model should judge the meaning instead. */
+    private String rulesForModel(String rulesJson) {
+        if (rulesJson == null || !rulesJson.contains("demoKeywords")) {
+            return LlmProposalProvider.nullToEmpty(rulesJson);
+        }
+        JsonNode rules = this.jsonSupport.readTree(rulesJson);
+        if (rules instanceof ObjectNode object) {
+            object.remove("demoKeywords");
+        }
+        return this.jsonSupport.write(rules);
     }
 
     private static String nullToEmpty(String value) {

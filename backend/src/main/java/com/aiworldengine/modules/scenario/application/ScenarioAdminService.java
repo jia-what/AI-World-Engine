@@ -46,8 +46,18 @@ public class ScenarioAdminService {
 
     @Transactional
     public ScenarioDetails create(ScenarioDraft draft) {
+        return create(draft, "custom-");
+    }
+
+    /** The code prefix is what marks a scenario as generated in the administrator's list. */
+    @Transactional
+    public ScenarioDetails createGenerated(ScenarioDraft draft) {
+        return create(draft, "ai-");
+    }
+
+    private ScenarioDetails create(ScenarioDraft draft, String codePrefix) {
         validateSettings(draft);
-        Map<String, Object> row = new HashMap<>(Map.of("code", "custom-" + UUID.randomUUID(),
+        Map<String, Object> row = new HashMap<>(Map.of("code", codePrefix + UUID.randomUUID(),
                 "draft", draft, "createdBy", SecurityUtils.currentUser().getUserId()));
         mapper.insertScenario(row);
         Long id = ((Number) row.get("id")).longValue();

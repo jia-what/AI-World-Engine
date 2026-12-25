@@ -88,6 +88,23 @@ public class PrepService {
         return revision == null ? 0 : revision;
     }
 
+    /** Keeps what passes the usual checks. For generated material, where one bad entry should not lose the rest. */
+    public static List<Item> usable(List<Item> drafts) {
+        List<Item> kept = new ArrayList<>();
+        for (Item draft : drafts) {
+            if (draft.kind() == null || !KIND_NAMES.containsKey(draft.kind())) {
+                continue;
+            }
+            kept.add(draft);
+            try {
+                cleanAll(kept);
+            } catch (BusinessException ex) {
+                kept.remove(kept.size() - 1);
+            }
+        }
+        return kept;
+    }
+
     private static List<Item> cleanAll(List<Item> drafts) {
         List<Item> items = new ArrayList<>();
         Map<String, Integer> counts = new HashMap<>();

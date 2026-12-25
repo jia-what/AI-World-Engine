@@ -34,6 +34,7 @@ export type ScenarioSummary = {
   publishStatus: string
   versionId: number | null
   versionNumber: number | null
+  generated: boolean
 }
 
 export type ScenarioDetails = {
@@ -69,6 +70,13 @@ export async function saveScenario(id: number | null, draft: ScenarioDraft) {
   const response = id === null
     ? await http.post<ApiEnvelope<ScenarioDetails>>('/admin/scenarios', draft)
     : await http.put<ApiEnvelope<ScenarioDetails>>(`/admin/scenarios/${id}`, draft)
+  return response.data.data
+}
+
+/** `sample` is true when the server runs without a model and returned its fixed example. */
+export async function generateScenario(theme: string, difficulty: string) {
+  const response = await http.post<ApiEnvelope<{ scenario: ScenarioDetails; prepCount: number; sample: boolean }>>(
+    '/admin/scenarios/generate', { theme, difficulty }, { timeout: 200000 })
   return response.data.data
 }
 

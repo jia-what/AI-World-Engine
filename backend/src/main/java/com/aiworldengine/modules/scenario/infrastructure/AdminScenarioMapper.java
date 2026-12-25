@@ -13,7 +13,8 @@ import org.apache.ibatis.annotations.Update;
 @Mapper
 public interface AdminScenarioMapper {
     @Select("""
-            SELECT s.id, s.title, s.difficulty, s.topic, s.publish_status, s.current_version_id, sv.version_no
+            SELECT s.id, s.title, s.difficulty, s.topic, s.publish_status, s.current_version_id, sv.version_no,
+                   s.code LIKE 'ai-%' AS ai_generated
             FROM scenarios s LEFT JOIN scenario_versions sv ON sv.id = s.current_version_id
             ORDER BY s.id DESC LIMIT #{limit} OFFSET #{offset}
             """)
@@ -66,7 +67,7 @@ public interface AdminScenarioMapper {
     void setStatus(@Param("id") Long id, @Param("status") String status);
 
     record ScenarioSummary(Long scenarioId, String title, String difficulty, String topic, String publishStatus,
-                           Long versionId, Integer versionNumber) {
+                           Long versionId, Integer versionNumber, boolean generated) {
     }
 
     record LockedScenario(Long versionId) {
