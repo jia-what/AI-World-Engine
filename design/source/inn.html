@@ -1,0 +1,20 @@
+<!doctype html>
+<meta charset="utf-8"><title>inn</title>
+<style>body{margin:0;background:#8fae55}canvas{display:block;width:100%;margin-bottom:6px}</style>
+<div id="out"></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as E from './engine.js'
+import * as I from './inn.js'
+import { styles } from './world.js'
+const cut = (cv, x, y, w, h) => { const c = Object.assign(document.createElement('canvas'), { width: Math.round(w), height: Math.round(h) }); c.getContext('2d').drawImage(cv, x, y, w, h, 0, 0, c.width, c.height); return c }
+/** The front, with the doorway cut out of it; the two door leaves become a picture of their own. */
+window.front = async (W, H, ss = 2, dome = 40, tag = '') => { const t = performance.now(), s = I.front(W, H), cv = await E.shoot({ ...s, ss, dome }), [x, y, w, h] = s.nodes.hole.map((v, i) => (v / 100) * (i % 2 ? H : W)), leaf = cut(cv, x, y, w, h); if (!tag) { cv.getContext('2d').clearRect(x, y, w, h); await E.save('inn-door', leaf, 0.92) } return { hole: s.nodes.hole, size: await E.save('inn-front' + tag, cv, 0.88), ms: Math.round(performance.now() - t) } }
+/** The room, with a soft bloom around each lamp. */
+window.room = async (W, H, ss = 2, dome = 40, tag = '') => { const t = performance.now(), s = I.inside(W, H), cv = await E.shoot({ ...s, ss, dome }), g = cv.getContext('2d'); g.globalCompositeOperation = 'screen'; for (const [x, y, r, c] of s.nodes.glow) { const X = (x / 100) * W, Y = (y / 100) * H, R = (r / 100) * H, l = g.createRadialGradient(X, Y, 0, X, Y, R); l.addColorStop(0, c + 'b0'); l.addColorStop(0.18, c + '58'); l.addColorStop(0.5, c + '1c'); l.addColorStop(1, c + '00'); g.fillStyle = l; g.fillRect(X - R, Y - R, 2 * R, 2 * R) } g.globalCompositeOperation = 'source-over'; return { size: await E.save('inn-room' + tag, cv, 0.88), ms: Math.round(performance.now() - t) } }
+let sheet
+/** Sixteen steps and a standing pose, nine to a row. */
+window.away = async (from, to, px = 480) => { sheet ??= Object.assign(document.createElement('canvas'), { width: px * 9, height: px * 2 }); for (let i = from; i < to; i++) { const s = I.away(i / 16, i === 16)(px, px), cv = await E.shoot({ ...s, ss: 3, dome: 24 }); sheet.getContext('2d').drawImage(cv, (i % 9) * px, Math.floor(i / 9) * px) } return E.save('walk-up', sheet) }
+window.country = async (W = 2560, H = 1280) => { const s = styles.landA0(W, H), cv = await E.shoot({ ...s, ss: 2, dome: 40 }); return { size: await E.save('landA0', cv), nodes: s.nodes, road: s.road } }
+window.ready = true
+</script>

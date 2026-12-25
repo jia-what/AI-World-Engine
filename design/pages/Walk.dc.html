@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>走路过图</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,700;9..144,900&family=Noto+Serif+SC:wght@600;700;900&display=swap">
+<style>
+body{margin:0}
+.app{--ink:#2b1f18;--soft:#665443;--on:#5f8f3f;--off:#dccfae;--font:Fraunces,'Noto Serif SC','Songti SC',SimSun,serif;--paper:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='260' height='260'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.55' numOctaves='3' stitchTiles='stitch'/%3E%3CfeDiffuseLighting lighting-color='%23fff' surfaceScale='.85'%3E%3CfeDistantLight azimuth='50' elevation='72'/%3E%3C/feDiffuseLighting%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");position:relative;height:100vh;min-height:760px;overflow:hidden;background:#8fae55;color:var(--ink);font-family:var(--font);font-size:16px;font-weight:700;line-height:1.5;font-variant-numeric:lining-nums}
+.app *{box-sizing:border-box}
+:where(.app) a{color:inherit;text-decoration:none}
+:where(.app button){font:inherit;color:inherit;border:0;padding:0;background:none;cursor:pointer;touch-action:manipulation}:where(.app button:disabled){cursor:default}
+.map{position:absolute;inset:0;overflow-x:auto;overflow-y:hidden;scrollbar-width:none}.map::-webkit-scrollbar{display:none}
+.world{position:relative;width:max(200vh,1520px,100vw);aspect-ratio:2}.land{display:block;width:100%;height:100%}
+.place{position:absolute;transform:translate(-50%,-78%);aspect-ratio:1;pointer-events:none!important}
+.place img{display:block;width:100%;height:100%;transform-origin:50% 80%;transition:transform .5s cubic-bezier(.2,2.2,.4,1),filter .25s}
+.place i{position:absolute;left:14%;right:14%;top:26%;bottom:10%;pointer-events:auto}
+.place:hover img{filter:brightness(1.06)}.place:active img{transform:scale(1.05,.92);transition-duration:.06s}
+.place.locked img{filter:saturate(.4) brightness(.93)}.place.on img{filter:brightness(1.06) drop-shadow(0 0 2px #fff) drop-shadow(0 0 8px #fff3bf)}
+.place.plot i{display:none}.place.fresh img{animation:land .75s cubic-bezier(.3,1.5,.5,1) both}@keyframes land{0%{opacity:0;transform:translateY(-34%) scale(.9,1.1)}55%{opacity:1;transform:translateY(0) scale(1.09,.86)}100%{transform:none}}
+.spot{position:absolute;transform:translate(-50%,-100%);z-index:200}
+.spot.on{z-index:210}
+.tag{position:relative;display:inline-flex;align-items:center;gap:6px;padding:3px 12px;font-size:16px;font-weight:900;white-space:nowrap;background-color:#fff7e2;border:2.5px solid #2b1f18;border-radius:14px 12px 15px 11px/12px 15px 11px 14px;box-shadow:0 3px 0 #2b1f18}
+.tag::after{content:'';position:absolute;left:50%;top:100%;width:3px;height:11px;margin-left:-1px;background:#2b1f18}
+.done .tag{background-color:#cfe3a4}.now .tag{background-color:#c9452d;color:#fff8e6;font-size:18px}.spot.locked .tag{background-color:#d6cdb6;color:#584d40}.spot.plot .tag{background-color:#f6e3ae;font-size:14px;font-weight:700}.new .tag{background-color:#2c6690;color:#fff7e2}
+.spot.on .tag{outline:3px solid #fff;outline-offset:2px}
+.bob{display:block;animation:bob 1.6s ease-in-out infinite}@keyframes bob{50%{transform:translateY(-6px)}}
+.panel,.card,.key,.dock,.tag{background-image:var(--paper);background-blend-mode:multiply}
+.hud{position:absolute;inset:0;z-index:300;display:flex;flex-direction:column;justify-content:space-between;padding:20px 26px 24px;pointer-events:none}
+.hud header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:10px}.stats{display:flex;gap:10px}
+.panel{display:flex;align-items:center;gap:8px;height:56px;padding:0 16px 0 12px;pointer-events:auto;font-size:16px;font-weight:700;background-color:#fff7e2;border:3px solid #2b1f18;border-radius:20px 17px 21px 16px/17px 21px 16px 20px;box-shadow:0 5px 0 #2b1f18,0 10px 18px #2b1f1833}.panel strong{font-size:23px;line-height:1;font-weight:900}
+.where{padding:0 7px;gap:10px}.where b{font-weight:900;font-size:18px;white-space:nowrap}.where span{font-size:14px;color:var(--soft)}
+.app .turn{width:38px;height:38px;border-radius:13px 11px 14px 10px;background-color:#f6d987;border:2.5px solid #2b1f18;display:grid;place-items:center}.app .turn:disabled{background-color:#e6dcc4;opacity:.45}
+.foot{display:flex;align-items:flex-end;justify-content:space-between;gap:22px}
+.card{position:relative;pointer-events:auto;flex:0 1 600px;padding:18px 24px 24px;display:flex;flex-wrap:wrap;align-items:center;gap:12px 24px;background-color:#fff7e2;border:4px solid #2b1f18;border-radius:30px 25px 32px 26px/26px 31px 25px 30px;box-shadow:0 7px 0 #2b1f18,0 20px 34px #2b1f1859}
+.card::before{content:'';position:absolute;inset:6px;border:1.5px solid #c69d48;border-radius:22px 18px 24px 19px/19px 23px 18px 22px;pointer-events:none}
+.info{flex:1 1 270px;min-width:0}.info p{margin:0;font-weight:600}.info .path{font-size:15px;font-weight:700;color:var(--soft)}.card h1{margin:0;font-size:31px;line-height:1.25;font-weight:900;letter-spacing:.06em}
+.bar{display:flex;gap:6px;margin-top:8px}.bar span{flex:1 1 0;min-width:0;font-size:13px;color:var(--soft)}.bar i{display:block;margin-bottom:2px;height:13px;border:2.5px solid #2b1f18;border-radius:8px 7px 9px 6px;box-shadow:inset 0 3px 0 #ffffff59}
+.acts{flex:1 0 178px;display:flex;flex-direction:column;gap:14px}
+.app .key{display:block;width:100%;border:3.5px solid #2b1f18;border-radius:22px 18px 23px 17px/19px 23px 17px 22px;font-weight:900;letter-spacing:.06em;box-shadow:inset 0 3px 0 #ffffff70,inset 0 -5px 0 #2b1f1824,0 7px 0 #2b1f18;transform-origin:50% 100%;transition:transform .45s cubic-bezier(.2,2.3,.4,1),box-shadow .18s,filter .2s}
+.app .key:hover:not(:disabled){filter:brightness(1.05);transform:translateY(-1px)}
+.app .key:active:not(:disabled){transform:translateY(7px) scale(1.035,.87);box-shadow:inset 0 3px 0 #ffffff50,inset 0 -2px 0 #2b1f1824,0 0 0 #2b1f18;transition-duration:.05s}
+.app .key:disabled{filter:grayscale(1);opacity:.7}
+.app .go{height:60px;font-size:22px;background-color:#c9452d;color:#fff8e6;text-shadow:0 2px 0 #6d1f12}.app .alt{height:46px;font-size:17px;background-color:#f6e3ae}
+.ask{flex:1 1 100%}.ask p{margin:0}.ask .line{font-size:23px;line-height:1.35;font-weight:700}.path{font-size:15px;color:var(--soft)}
+.app .tell{flex:1 1 150px}.app .redo{width:112px;flex:none}
+.opts{flex:1 1 100%;display:grid;grid-template-columns:1fr 1fr;gap:15px 14px}.app .opt{min-height:52px;padding:8px 14px;font-size:17px;font-weight:700;letter-spacing:0;text-align:left;background-color:#fffaf0}.app .opt.yes{background-color:#c4dc93}.app .opt.no{background-color:#f3b19c}
+@media(min-width:761px){.four{grid-template-columns:repeat(4,1fr);gap:10px}.app .four .opt{padding:6px 4px;font-size:15px;text-align:center}}
+.end{flex:1 1 100%;display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:48px}.end p{margin:0}.app .end .alt{width:132px;flex:none}
+.dock{pointer-events:auto;display:flex;gap:4px;padding:8px;background-color:#2c6690;border:4px solid #2b1f18;border-radius:28px 24px 30px 23px/24px 29px 23px 28px;box-shadow:0 7px 0 #2b1f18,0 18px 30px #2b1f1840}.dock a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;width:62px;height:60px;font-size:14px;color:#fff7e2;border-radius:17px 15px 18px 14px;font-weight:700}.dock a.sel{background:#f6d987;color:#2b1f18;box-shadow:inset 0 0 0 2.5px #2b1f18}
+.app :focus-visible{outline:4px solid #fff;outline-offset:3px}
+@media(max-width:760px){.world{width:276vh}.hud{padding:14px 12px}.panel{padding:0 11px 0 9px;gap:5px}.panel span.w{display:none}.where{order:3;margin:0 auto;height:48px;padding:0 5px;gap:9px}.app .turn{width:34px;height:34px}.foot{flex-direction:column;align-items:center;gap:16px}.card{flex:none;width:100%;padding:14px 18px 18px}.app .card h1{font-size:27px}.acts{flex:1 1 100%}.app .go{height:54px}.app .alt{height:44px}.opts{gap:12px 10px}.app .opt{font-size:15px;padding:8px 10px}.ask .line{font-size:19px}.dock a{width:60px;height:56px}}
+@media(prefers-reduced-motion:reduce){.bob,.place.fresh img{animation:none}.app .key,.place img{transition:none}}
+.app .walk{overflow:hidden}.app .pano{position:absolute;left:0;top:0;height:100%;aspect-ratio:3.75;transform-origin:0 0}
+.set{position:absolute;inset:0}
+.gate,.hero{position:absolute;transform:translate(-50%,-78%);aspect-ratio:1;pointer-events:none}
+.gate{z-index:50}.gate img{display:block;width:100%;height:100%}
+.hero{z-index:60;overflow:hidden;transform-origin:50% 78%}.hero img{position:absolute;left:0;top:0;height:100%;width:1700%;max-width:none}.hero .l{visibility:hidden}
+.app .sign{z-index:220;pointer-events:auto}.sign .tag{background-color:#2c6690;color:#fff7e2;font-size:17px}
+.app .bottom{justify-content:center}.app .bottom .key{pointer-events:auto;width:300px;max-width:100%}
+.app .spot,.app .hud{transition:opacity .3s}.away .spot,.away .hud{opacity:0;pointer-events:none}.away .hud *{pointer-events:none}
+.store{display:none}.wind{position:absolute;inset:0;width:100%;height:100%;z-index:250;pointer-events:none}
+.arrive{position:absolute;left:0;right:0;top:19%;z-index:360;margin:0;text-align:center;font-size:clamp(46px,7vw,84px);line-height:1.1;font-weight:900;letter-spacing:.14em;text-indent:.14em;color:#fff7e2;-webkit-text-stroke:10px #2b1f18;paint-order:stroke fill;opacity:0;pointer-events:none}
+.app .catch{position:absolute;inset:0;z-index:400;width:100%;height:100%;display:flex;align-items:flex-end;justify-content:center;padding-bottom:26px}.catch span{padding:4px 14px;border-radius:12px;background:#2b1f18cc;color:#fff7e2;font-size:14px}
+</style>
+</helmet>
+<div class="{{ cls }}">
+  <div class="map walk" ref="{{ mapRef }}">
+    <div class="pano" ref="{{ panoRef }}">
+      <div class="set" ref="{{ setA }}">
+        <img class="land" decoding="sync" src="/_blob/pano" alt="一条小路从绿野穿过石拱门，通向红叶山谷" draggable="false">
+        <div class="place done" style="left:21.65%;top:66.76%;height:42.64%;z-index:10"><img src="/_blob/q-airport" alt="" draggable="false"></div>
+        <div class="spot done" style="left:21.65%;top:42.56%"><span class="tag"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l4 4 8-9"></path></svg>机场值机</span></div>
+        <div class="place done" style="left:37.75%;top:69.72%;height:44.59%;z-index:10"><img src="/_blob/q-clothes" alt="" draggable="false"></div>
+        <div class="spot done" style="left:37.75%;top:42.26%"><span class="tag"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11l4 4 8-9"></path></svg>买衣服</span></div>
+        <div class="place now" style="left:61.71%;top:62.42%;height:40.53%;z-index:10"><img src="/_blob/q-doctor" alt="" draggable="false"></div>
+        <div class="spot now" style="left:61.71%;top:38.93%"><span class="tag"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 4l9 6-9 6z"></path></svg>看医生</span></div>
+        <div class="place locked" style="left:78.47%;top:64.67%;height:41.93%;z-index:10"><img src="/_blob/q-interview" alt="" draggable="false"></div>
+        <div class="spot locked" style="left:78.47%;top:35.82%"><span class="tag"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h10v8H5zM7 9V6a3 3 0 0 1 6 0v3"></path></svg>求职面试</span></div>
+        <div class="gate" style="left:50%;top:69.07%;height:43.35%"><img src="/_blob/gate" alt="" draggable="false"></div>
+        <button type="button" class="spot sign" onClick="{{ signA.go }}" style="left:50%;top:36.66%"><span class="tag">{{ signA.text }}</span></button>
+      </div>
+      <div class="set" ref="{{ setB }}">
+        <img class="land" decoding="sync" src="/_blob/pano-cold" alt="小路穿过积雪的石拱门，通向雪原小镇" draggable="false">
+        <div class="place locked" style="left:61.71%;top:62.42%;height:40.53%;z-index:10"><img src="/_blob/q-library" alt="" draggable="false"></div>
+        <div class="spot locked" style="left:61.71%;top:38.12%"><span class="tag"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h10v8H5zM7 9V6a3 3 0 0 1 6 0v3"></path></svg>图书馆办证</span></div>
+        <div class="place locked" style="left:78.47%;top:64.67%;height:41.93%;z-index:10"><img src="/_blob/q-station" alt="" draggable="false"></div>
+        <div class="spot locked" style="left:78.47%;top:36.23%"><span class="tag"><svg aria-hidden="true" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 9h10v8H5zM7 9V6a3 3 0 0 1 6 0v3"></path></svg>火车站买票</span></div>
+        <div class="gate" style="left:50%;top:69.07%;height:43.35%"><img src="/_blob/gate-cold" alt="" draggable="false"></div>
+        <button type="button" class="spot sign" onClick="{{ signB.go }}" style="left:50%;top:36.66%"><span class="tag">{{ signB.text }}</span></button>
+      </div>
+      <div class="hero" ref="{{ heroRef }}"><img class="r" src="/_blob/walk-r" alt="" draggable="false"><img class="l" src="/_blob/walk-l" alt="" draggable="false"></div>
+    </div>
+  </div>
+  <div class="store" ref="{{ storeRef }}" aria-hidden="true"><img src="/_blob/blown" alt=""><img src="/_blob/bank-red" alt=""><img src="/_blob/bank-green" alt=""><img src="/_blob/drift" alt=""></div>
+  <canvas class="wind" ref="{{ windRef }}" aria-hidden="true"></canvas>
+  <div class="hud">
+    <header style="justify-content:center">
+      <div class="panel where"><button type="button" class="turn" onClick="{{ prev }}" disabled="{{ first }}" aria-label="上一张地图"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4l-6 6 6 6"></path></svg></button><b role="status">{{ place }}</b><span>{{ count }}</span><button type="button" class="turn" onClick="{{ next }}" disabled="{{ last }}" aria-label="下一张地图"><svg aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M8 4l6 6-6 6"></path></svg></button></div>
+    </header>
+    <div class="foot bottom"><button type="button" class="key go" onClick="{{ main }}">{{ action }}</button></div>
+  </div>
+  <p class="arrive" ref="{{ titleRef }}" aria-hidden="true">{{ place }}</p>
+  <sc-if value="{{ moving }}" hint-placeholder-val="{{ false }}"><button type="button" class="catch" onClick="{{ skip }}"><span>点一下跳过</span></button></sc-if>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":800}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { at: 0, moving: false };
+    this.move = null; this.job = 0; this.pics = {}; this.calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const keep = (k) => (el) => { this[k] = el; if (el) this.show(performance.now()); };
+    this.refs = { mapRef: keep('map'), panoRef: keep('pano'), heroRef: keep('hero'), windRef: keep('wind'), titleRef: keep('title'), storeRef: keep('store'), setA: keep('a'), setB: keep('b') };
+    this.dust = this.scatter();
+  }
+  componentDidMount() {
+    if (this.store) ['blown', 'red', 'green', 'snow'].forEach((k, i) => { const im = this.store.children[i], take = () => createImageBitmap(im).then((bit) => { this.pics[k] = bit; this.warm = [...(this.warm || []), bit]; }).catch(() => { this.pics[k] = im; }); if (im.complete && im.naturalWidth) take(); else im.addEventListener('load', take, { once: true }); });
+    // Have the hidden map ready, so nothing stalls while the wind covers the screen
+    if (this.map) this.map.querySelectorAll('img').forEach((im) => im.decode && im.decode().catch(() => {}));
+    const tick = (now) => { this.job = requestAnimationFrame(tick); this.step(now); };
+    if (this.calm) { this.onSize = () => this.show(0); window.addEventListener('resize', this.onSize); this.show(0); } else this.job = requestAnimationFrame(tick);
+  }
+  componentWillUnmount() { cancelAnimationFrame(this.job); if (this.onSize) window.removeEventListener('resize', this.onSize); }
+  // Each stop: which long picture, where on its road the traveller stands, where the camera rests, and the wind that belongs there
+  stops() { return [{ name: '湖畔绿野', set: 'a', t: 0, cam: 0.33, wind: 'green' }, { name: '红叶山谷', set: 'a', t: 1, cam: 0.67, wind: 'red' }, { name: '雪原小镇', set: 'b', t: 1, cam: 0.67, wind: 'snow' }]; }
+  roads() { return {"a":[[40.47,74.01,2.67],[40.86,74,2.67],[41.24,73.99,2.67],[41.63,73.99,2.67],[42.02,74.01,2.68],[42.41,74.03,2.68],[42.8,74.03,2.67],[43.19,74.04,2.67],[43.63,74.09,2.67],[44.03,74.1,2.67],[44.42,73.97,2.67],[44.81,73.7,2.67],[45.19,73.35,2.66],[45.57,72.95,2.66],[45.94,72.53,2.65],[46.29,72.13,2.65],[46.63,71.77,2.65],[46.94,71.46,2.64],[47.24,71.2,2.62],[47.53,71,2.62],[47.8,70.81,2.61],[48.06,70.61,2.59],[48.31,70.42,2.59],[48.58,70.19,2.57],[48.82,70,2.56],[49.05,69.8,2.55],[49.29,69.61,2.54],[49.53,69.42,2.53],[49.77,69.24,2.52],[50.02,69.06,2.51],[50.26,68.88,2.5],[50.49,68.7,2.49],[50.71,68.51,2.48],[50.92,68.32,2.47],[51.12,68.13,2.46],[51.32,67.95,2.45],[51.52,67.76,2.44],[51.73,67.58,2.43],[51.96,67.38,2.42],[52.19,67.22,2.41],[52.43,67.08,2.4],[52.68,66.96,2.4],[52.95,66.83,2.39],[53.24,66.67,2.38],[53.54,66.49,2.37],[53.87,66.31,2.38],[54.2,66.12,2.37],[54.53,65.96,2.37],[54.87,65.81,2.37],[55.21,65.65,2.36],[55.55,65.53,2.36],[55.9,65.45,2.36],[56.24,65.4,2.37],[56.63,65.36,2.37],[56.98,65.33,2.37],[57.32,65.3,2.37],[57.67,65.28,2.37],[58.02,65.25,2.37],[58.37,65.23,2.37],[58.72,65.21,2.37],[59.07,65.2,2.38],[59.41,65.19,2.37],[59.76,65.19,2.38],[60.11,65.19,2.38],[60.46,65.2,2.38],[60.81,65.21,2.38],[61.16,65.22,2.38],[61.51,65.23,2.38],[61.91,65.25,2.39],[62.26,65.27,2.39],[62.61,65.29,2.39],[62.96,65.31,2.38],[63.32,65.34,2.38],[63.67,65.38,2.39],[64.03,65.42,2.39],[64.38,65.46,2.39],[64.74,65.51,2.4],[65.09,65.57,2.39],[65.45,65.65,2.4],[65.81,65.74,2.4],[66.16,65.84,2.4],[66.52,65.95,2.4],[66.88,66.06,2.4],[67.29,66.19,2.41],[67.65,66.31,2.41],[68.01,66.43,2.41],[68.37,66.53,2.41],[68.73,66.6,2.41],[69.09,66.66,2.41],[69.46,66.71,2.42],[69.82,66.73,2.42],[70.19,66.7,2.42],[70.55,66.66,2.43],[70.92,66.61,2.43],[71.29,66.56,2.42],[71.65,66.54,2.43],[72.02,66.52,2.43],[72.39,66.48,2.43],[72.81,66.44,2.43],[73.18,66.45,2.44],[73.55,66.53,2.44],[73.92,66.65,2.44],[74.29,66.78,2.44],[74.66,66.88,2.44],[75.04,66.99,2.45],[75.41,67.09,2.44],[75.78,67.2,2.45]],"b":[[40.47,74.17,2.67],[40.86,74.19,2.66],[41.24,74.22,2.67],[41.63,74.24,2.68],[42.02,74.25,2.67],[42.41,74.26,2.67],[42.8,74.26,2.67],[43.19,74.26,2.67],[43.63,74.23,2.67],[44.03,74.17,2.67],[44.42,74.02,2.67],[44.81,73.78,2.66],[45.19,73.48,2.67],[45.57,73.12,2.66],[45.94,72.72,2.66],[46.29,72.31,2.65],[46.63,71.91,2.64],[46.94,71.54,2.63],[47.24,71.23,2.62],[47.53,71,2.62],[47.8,70.81,2.61],[48.06,70.61,2.59],[48.31,70.42,2.59],[48.58,70.19,2.57],[48.82,70,2.56],[49.05,69.8,2.55],[49.29,69.61,2.54],[49.53,69.42,2.53],[49.77,69.24,2.52],[50.02,69.06,2.51],[50.26,68.88,2.5],[50.49,68.7,2.49],[50.71,68.51,2.48],[50.92,68.32,2.47],[51.12,68.13,2.46],[51.32,67.95,2.45],[51.52,67.76,2.44],[51.73,67.58,2.43],[51.96,67.38,2.42],[52.19,67.22,2.41],[52.43,67.08,2.4],[52.68,66.97,2.4],[52.95,66.87,2.39],[53.24,66.79,2.39],[53.54,66.7,2.38],[53.87,66.62,2.38],[54.19,66.53,2.37],[54.53,66.44,2.37],[54.87,66.33,2.37],[55.21,66.19,2.36],[55.55,66.05,2.37],[55.9,65.91,2.36],[56.24,65.78,2.36],[56.63,65.65,2.37],[56.98,65.55,2.37],[57.32,65.46,2.37],[57.67,65.38,2.37],[58.02,65.32,2.37],[58.37,65.27,2.37],[58.72,65.24,2.37],[59.06,65.21,2.37],[59.41,65.2,2.38],[59.76,65.19,2.37],[60.11,65.19,2.38],[60.46,65.2,2.38],[60.81,65.21,2.38],[61.16,65.22,2.38],[61.51,65.23,2.38],[61.91,65.25,2.39],[62.26,65.27,2.39],[62.61,65.29,2.39],[62.96,65.31,2.38],[63.32,65.34,2.38],[63.67,65.38,2.39],[64.03,65.42,2.39],[64.38,65.48,2.4],[64.74,65.54,2.4],[65.09,65.61,2.4],[65.45,65.69,2.4],[65.81,65.78,2.4],[66.16,65.88,2.4],[66.52,65.99,2.4],[66.88,66.11,2.41],[67.29,66.24,2.4],[67.65,66.36,2.41],[68.01,66.48,2.41],[68.37,66.6,2.42],[68.73,66.7,2.41],[69.09,66.79,2.41],[69.46,66.87,2.42],[69.82,66.93,2.42],[70.19,66.96,2.42],[70.55,66.94,2.42],[70.92,66.94,2.42],[71.28,66.96,2.43],[71.65,66.96,2.43],[72.02,66.95,2.43],[72.39,66.93,2.43],[72.8,66.89,2.44],[73.17,66.84,2.43],[73.55,66.81,2.44],[73.92,66.79,2.44],[74.29,66.81,2.45],[74.66,66.86,2.45],[75.04,66.94,2.45],[75.41,67.02,2.45],[75.78,67.12,2.45]]}; }
+  // The same scatter of leaves and flakes every time; only the clock moves them
+  scatter() { let s = 20261; const r = () => (s = (s * 16807) % 2147483647) / 2147483647; return Array.from({ length: 460 }, () => ({ m: (r() + r() + r() - 1.5) * 0.85 + 0.14, y: r(), z: r() ** 2.2, k: r(), spin: (r() - 0.5) * 9, flip: 3 + r() * 6, a: r() * 6.28, amp: 0.02 + r() * 0.07 })); }
+  ease(a, b, x) { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * t * (t * (6 * t - 15) + 10); }
+  go(to) {
+    if ((this.move && !this.move.done) || to < 0 || to > 2 || to === this.state.at) return;
+    if (this.calm) { this.setState({ at: to }); this.show(0); return; }
+    this.move = { from: this.state.at, to, dir: to > this.state.at ? 1 : -1, start: performance.now(), swapped: false, done: false }; this.setState({ moving: true });
+  }
+  skip() { if (this.move) this.move.start = Math.min(this.move.start, performance.now() - 3400); }
+  step(now) {
+    const m = this.move;
+    if (m) { const s = (now - m.start) / 1000; if (s >= 1.6 && !m.swapped) { m.swapped = true; this.setState({ at: m.to }); } if (s >= 3.4 && !m.done) { m.done = true; this.setState({ moving: false }); } if (s >= 4.6 || (m.done && s < 0)) this.move = null; }
+    this.show(now);
+  }
+  // Draws one moment: the traveller, the camera and the wind all follow from the clock
+  show(now) {
+    const { map, pano, hero, a, b, title } = this; if (!map || !pano || !hero || !a || !b) return;
+    const m = this.move, s = m ? (now - m.start) / 1000 : 9, before = m && s < 1.6, stop = this.stops()[m ? (before ? m.from : m.to) : this.state.at], dir = m ? m.dir : this.dir || 1, v = 0.29; this.dir = dir;
+    let t = stop.t, gone = 0, still = true;
+    if (before) { gone = s < 0.25 ? (v * s * s) / 0.5 : v * (s - 0.125); t += dir * Math.max(0, gone); still = false; }
+    else if (m && s < 3.35) { const r = 3.35 - s; gone = r < 0.35 ? (v * r * r) / 0.7 : v * (r - 0.175); t -= dir * gone; gone = 1 - gone; still = false; }
+    const road = this.roads()[stop.set], q = Math.min(road.length - 1.001, Math.max(0, t * 60)), i = Math.floor(q), f = q - i, [x, y, u] = road[i].map((n, k) => n + (road[i + 1][k] - n) * f);
+    a.style.visibility = stop.set === 'a' ? 'visible' : 'hidden'; b.style.visibility = stop.set === 'b' ? 'visible' : 'hidden';
+    const gust = m ? this.ease(0.75, 1.35, s) * (1 - this.ease(1.9, 2.8, s)) : 0, H = map.clientHeight, W = map.clientWidth, PW = H * 3.75;
+    hero.style.left = x + '%'; hero.style.top = y + '%'; hero.style.height = u * 7.6 + '%'; hero.style.zIndex = t < 0.467 ? 60 : 40; hero.style.transform = 'translate(-50%,-78%) rotate(' + (dir * 6 * gust).toFixed(2) + 'deg)';
+    const [right, left] = hero.children, on = dir > 0 ? right : left; right.style.visibility = dir > 0 ? 'visible' : 'hidden'; left.style.visibility = dir > 0 ? 'hidden' : 'visible'; on.style.transform = 'translateX(' + (-(still ? 16 : Math.floor(gone * 96) % 16) * 100) / 17 + '%)';
+    const k = m ? this.ease(0, 0.95, s) * (1 - this.ease(1.95, 3.4, s)) : 0, Z = Math.pow(W > 760 ? 2.15 : 1.7, k), hx = (x / 100) * PW, hy = ((y - u * 2.9) / 100) * H, wide = W / PW < 0.3 ? hx : stop.cam * PW, clamp = (n, lo, hi) => Math.min(Math.max(n, lo), Math.max(lo, hi));
+    const cx = clamp(wide + (hx + (dir * W * 0.05) / Z - wide) * k, W / 2 / Z, PW - W / 2 / Z), cy = clamp(H / 2 + (hy - H / 2) * k, H / 2 / Z, H - H / 2 / Z);
+    pano.style.transform = 'translate(' + (W / 2 - cx * Z).toFixed(2) + 'px,' + (H / 2 - cy * Z).toFixed(2) + 'px) scale(' + Z.toFixed(4) + ')';
+    if (title) { const o = m ? this.ease(2.35, 2.8, s) * (1 - this.ease(3.8, 4.35, s)) : 0; title.style.opacity = o.toFixed(3); title.style.transform = 'translateY(' + ((1 - this.ease(2.35, 2.95, s)) * 18).toFixed(1) + 'px)'; }
+    if (!this.calm) this.blow(now, s, W, H);
+  }
+  blow(now, s, W, H) {
+    const c = this.wind; if (!c) return; const D = Math.min(1.5, window.devicePixelRatio || 1), w = Math.round(W * D), h = Math.round(H * D); if (c.width !== w || c.height !== h) { c.width = w; c.height = h; }
+    const g = c.getContext('2d'), m = this.move, P = this.pics, T = now / 1000; g.setTransform(D, 0, 0, D, 0, 0); g.clearRect(0, 0, W, H); c.style.zIndex = m && s < 3.0 ? 350 : 250;
+    const ready = (im) => im && im.width, unit = Math.min(1.15, Math.max(0.7, H / 800));
+    const leafAt = (d, kind, x, y, size, turn, flat, al) => { const row = kind === 'green' ? 1 : 0, n = kind === 'green' && d.k < 0.6 ? Math.floor(d.k / 0.12) : Math.floor(((d.k * 7.3) % 1) * 8), px = P.blown.height / 2; g.save(); g.globalAlpha = al; g.translate(x, y); g.rotate(turn); g.scale(1, flat); g.drawImage(P.blown, n * px, row * px, px, px, -size / 2, -size / 2, size, size); g.restore(); };
+    // Send each picture to the graphics card once, unseen, before the first gust needs it
+    if (!m && this.warm && this.warm.length) { g.globalAlpha = 0.004; g.drawImage(this.warm.pop(), 0, 0, W, H); g.globalAlpha = 1; }
+    if (!this.dot) { this.dot = Object.assign(document.createElement('canvas'), { width: 64, height: 64 }); const p = this.dot.getContext('2d'), l = p.createRadialGradient(32, 32, 0, 32, 32, 32); l.addColorStop(0, '#fff'); l.addColorStop(0.42, '#fffffff0'); l.addColorStop(1, '#ffffff00'); p.fillStyle = l; p.fillRect(0, 0, 64, 64); }
+    const flake = (x, y, r, long, turn, al) => { g.save(); g.globalAlpha = al; g.translate(x, y); g.rotate(turn); g.drawImage(this.dot, -r * long, -r, 2 * r * long, 2 * r); g.restore(); };
+    // A few keep drifting while nothing else happens, so each map has its own weather
+    const idle = m ? (s < 1.6 ? 1 - this.ease(0, 0.6, s) : this.ease(2.6, 3.8, s)) : 1, here = this.stops()[this.state.at].wind;
+    if (idle > 0.01) for (let i = 0; i < (here === 'snow' ? 90 : here === 'red' ? 11 : 6); i++) { const d = this.dust[i], sp = 0.05 + 0.05 * d.z, p = (d.y * 7 + T * sp * (here === 'snow' ? 1.5 : 1)) % 1.2 - 0.1, x = (((d.k * 5 - T * 0.018 * (1 + d.z) + 0.02 * Math.sin(T * 0.9 + d.a)) % 1.1) + 1.1) % 1.1 * W - 0.05 * W, y = p * H; if (here === 'snow') flake(x, y, (1.8 + d.z * 4.5) * unit, 1, 0, 0.9 * idle); else if (ready(P.blown)) leafAt(d, here, x, y, (24 + 26 * d.z) * unit, T * d.spin * 0.12 + d.a, 0.35 + 0.65 * Math.abs(Math.cos(T * d.flip * 0.2 + d.a)), idle); }
+    if (!m) return;
+    const kind = this.stops()[m.to].wind, sgn = -m.dir, q = s - 1.6, snow = kind === 'snow', bank = P[kind], full = this.ease(1.3, 1.53, s) * (1 - this.ease(1.67, 1.9, s));
+    // Behind the leaves, a plain wash closes any gap at the moment the maps change
+    if (full > 0) { g.globalAlpha = full; g.fillStyle = { red: '#a63c26', green: '#4c7f3a', snow: '#dbe7f1' }[kind]; g.fillRect(0, 0, W, H); }
+    if (ready(bank)) for (const [size, slow, fy, lift] of [[2.5, 0.72, -1, 0.05], [2.9, 0.66, 1, -0.04]]) { const bw = Math.max(W * size, H * 2.35), bh = bw / 2, n = q / slow; if (Math.abs(n) >= 1) continue; const x = W / 2 + sgn * ((bw + W) / 2) * (0.85 * n + 0.15 * n * n * n), y = H / 2 + H * (lift + 0.05 * Math.sin(s * 5 + size)); g.save(); g.globalAlpha = 1; g.translate(x, y); g.scale(-sgn, fy); g.drawImage(bank, -bw / 2, -bh / 2, bw, bh); g.restore(); }
+    const list = this.dust, n = snow ? 460 : 150;
+    for (let i = 0; i < n; i++) { const d = list[i], e = q - d.m, sp = W * (0.75 + 1.1 * d.z) + 420 + 700 * d.z, x = W / 2 + sgn * e * sp, y = d.y * 1.1 * H - 0.05 * H + H * d.amp * Math.sin(e * 5 + d.a) + e * H * 0.1;
+      if (snow) { const r = (2.2 + 26 * d.z * d.z + 5 * d.z) * unit; if (x < -160 || x > W + 160) continue; flake(x, y + Math.abs(e) * e * sp * 0.05, r, 1.5 + 2.6 * (1 - d.z), sgn * 0.17, (0.95 - 0.35 * d.z) * (0.7 + 0.3 * d.k)); continue; }
+      const size = (30 + 250 * d.z) * unit; if (x < -size || x > W + size || !ready(P.blown)) continue; const turn = d.a + e * d.spin, flat = 0.3 + 0.7 * Math.abs(Math.cos(e * d.flip + d.a)); if (d.z > 0.3) for (const j of [2, 1]) leafAt(d, kind, x - sgn * sp * 0.009 * j, y, size, turn - d.spin * 0.012 * j, flat, 0.22); leafAt(d, kind, x, y, size, turn, flat, 1); }
+    g.globalAlpha = 1;
+  }
+  renderVals() {
+    const { at, moving } = this.state, S = this.stops(), last = at === 2;
+    return { ...this.refs, moving, cls: moving ? 'app away' : 'app', place: S[at].name, count: at + 1 + ' / 3', first: at === 0 || moving, last: last || moving, prev: () => this.go(this.state.at - 1), next: () => this.go(this.state.at + 1), skip: () => this.skip(),
+      signA: { text: at ? '回湖畔绿野' : '去红叶山谷', go: () => this.go(this.state.at ? 0 : 1) }, signB: { text: '回红叶山谷', go: () => this.go(1) }, main: () => this.go(this.state.at === 2 ? 1 : this.state.at + 1), action: (last ? '走回' : '走去') + S[last ? 1 : at + 1].name };
+  }
+}
+</script>
+</body>
+</html>

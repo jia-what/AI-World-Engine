@@ -1,0 +1,31 @@
+<!doctype html>
+<meta charset="utf-8"><title>pass</title>
+<style>body{margin:0;background:#8fae55}canvas{display:block;width:100%;margin-bottom:6px}</style>
+<div id="out"></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as E from './engine.js'
+import * as P from './pass.js'
+window.art = async (name, make, W, H, ss, dome) => { const t = performance.now(), s = make(W, H), cv = await E.shoot({ ...s, ss, dome }); return { name, size: await E.save(name, cv), nodes: s.nodes, ms: Math.round(performance.now() - t) } }
+window.P = P
+const sheets = {}
+/** Draws some of the 16 steps (and the standing pose) into one sheet per direction. */
+window.steps = async (dir, from, to, px = 280, ss = 3, dome = 24) => { const name = dir > 0 ? 'walk-r' : 'walk-l', c = sheets[name] ??= Object.assign(document.createElement('canvas'), { width: px * 17, height: px }); for (let i = from; i < to; i++) { const s = P.walker(dir, i / P.FRAMES, i === 16)(px, px), cv = await E.shoot({ ...s, ss, dome }); c.getContext('2d').drawImage(cv, i * px, 0) } return E.save(name, c) }
+const MAPLES = ['#d8452e', '#e8703a', '#c93a2c', '#f0a03c', '#e2562f', '#b8352b', '#f3bb4a', '#dd6a33'], GREENS = ['#6ba043', '#8dbb4f', '#4f8a3c', '#b4cf62', '#7fb04a', '#f6a9c0', '#fdeef0', '#f7d66a'], cv2 = (w, h) => Object.assign(document.createElement('canvas'), { width: w, height: h })
+let atlas
+/** Two rows of eight: maple leaves, then green leaves and petals. */
+window.blown = async (px = 256) => { atlas = cv2(px * 8, px * 2); const g = atlas.getContext('2d'); for (let i = 0; i < 16; i++) { const row = i >> 3, k = i % 8; g.drawImage(await E.shoot({ ...P.leaf(row ? (k < 5 ? 'oval' : 'petal') : 'maple', (row ? GREENS : MAPLES)[k], i + 1)(px, px), ss: 3, dome: 16 }), k * px, row * px) } return E.save('blown', atlas) }
+/** A bank of leaves, solid in the middle and ragged at both ends, that hides the change of scene. */
+window.bank = async (name, row, under, W = 2560, H = 1280) => { let s = 7 + row * 5; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, c = cv2(W, H), g = c.getContext('2d'), px = atlas.height / 2, sm = E.smooth, tone = [0.55, 0.78, 1].map((b) => { const t = cv2(atlas.width, atlas.height), q = t.getContext('2d'); q.filter = 'brightness(' + b + ')'; q.drawImage(atlas, 0, 0); return t }), dens = (x, y) => { const u = (x + 0.3 * (y - H / 2)) / W + 0.05 * Math.sin(y * 0.011); return sm(0.0, 0.25, u) * sm(1.0, 0.75, u) }
+  for (let y = 0; y < H; y += 8) { const o = (-0.3 * (y - H / 2)) - 0.05 * W * Math.sin(y * 0.011), l = g.createLinearGradient(o, 0, o + W, 0); l.addColorStop(0.17, under + '00'); l.addColorStop(0.25, under); l.addColorStop(0.75, under); l.addColorStop(0.83, under + '00'); g.fillStyle = l; g.fillRect(0, y, W, 8) }
+  for (const [n, lo, hi, t] of [[2600, 70, 130, 0], [1900, 80, 160, 1], [1100, 100, 210, 2]]) for (let i = 0; i < n; i++) { const x = rnd() * W, y = rnd() * H, z = lo + rnd() * (hi - lo); if (rnd() > dens(x, y) ** (t ? 1.2 : 0.7)) continue; if (x < z * 0.6 || x > W - z * 0.6) continue; const k = row && rnd() < 0.62 ? Math.floor(rnd() * 5) : Math.floor(rnd() * 8); g.save(); g.translate(x, y); g.rotate(rnd() * 6.28); g.scale(1, 0.55 + 0.45 * rnd()); g.drawImage(tone[t], k * px, row * px, px, px, -z / 2, -z / 2, z, z); g.restore() }
+  return E.save(name, c, 0.82) }
+/** The same for snow: soft puffs of powder piled on each other, lit from above, with streaks of wind through them. */
+window.drift = async (W = 1920, H = 960) => { let s = 99; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, sm = E.smooth, c = cv2(W, H), g = c.getContext('2d'), at = (x, y) => (x + 0.3 * (y - H / 2)) / W + 0.05 * Math.sin(y * 0.013), dens = (x, y) => { const u = at(x, y); return sm(0.02, 0.27, u) * sm(0.98, 0.73, u) }
+  const puff = [['#c3d6e8', '#a9c2da'], ['#dfeaf4', '#b9cfe3'], ['#ffffff', '#cddfee']].map(([hi, lo]) => { const p = cv2(256, 256), q = p.getContext('2d'), l = q.createRadialGradient(138, 112, 0, 128, 128, 128); for (let i = 0; i <= 10; i++) l.addColorStop(i / 10, E.mix(hi, lo, i / 10) + Math.round(255 * (1 - E.smooth(0.1, 1, i / 10))).toString(16).padStart(2, '0')); q.fillStyle = l; q.fillRect(0, 0, 256, 256); return p })
+  for (let y = 0; y < H; y += 6) { const o = -0.3 * (y - H / 2) - 0.05 * W * Math.sin(y * 0.013), l = g.createLinearGradient(o, 0, o + W, 0); for (const [k, e] of [[0.12, '00'], [0.25, 'ff'], [0.75, 'ff'], [0.88, '00']]) l.addColorStop(k, '#c9dbea' + e); g.fillStyle = l; g.fillRect(0, y, W, 6) }
+  for (const [n, lo, hi, t, al] of [[900, 120, 300, 0, 0.8], [1500, 60, 190, 1, 0.8], [2600, 24, 130, 2, 0.8]]) for (let i = 0; i < n; i++) { const x = rnd() * W, y = rnd() * H, z = lo + rnd() * (hi - lo), k = dens(x, y), lump = E.noise(x * 0.006 + t * 9, y * 0.009); if (rnd() > k || (t === 2 && lump < 0.45) || x < z * 1.25 || x > W - z * 1.25) continue; g.globalAlpha = al * (0.4 + 0.6 * k); g.save(); g.translate(x, y); g.rotate(-0.17 + (E.noise(x * 0.004, y * 0.006) - 0.5) * 0.9); g.drawImage(puff[t], -z * 1.2, -z / 2, z * 2.4, z); g.restore() }
+  g.lineCap = 'round'; for (let i = 0; i < 420; i++) { const x = rnd() * W, y = rnd() * H, len = 60 + rnd() * 240; if (rnd() > dens(x, y) || x < 20 || x + len > W - 20) continue; g.globalAlpha = 0.25 + rnd() * 0.5; g.strokeStyle = rnd() < 0.7 ? '#ffffff' : '#a4bfd8'; g.lineWidth = 1 + rnd() * 3.5; g.beginPath(); g.moveTo(x, y); g.quadraticCurveTo(x + len * 0.5, y - 14 - rnd() * 16, x + len, y - len * 0.16); g.stroke() }
+  g.globalAlpha = 1; return E.save('drift', c, 0.86) }
+window.ready = true
+</script>

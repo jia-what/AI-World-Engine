@@ -46,6 +46,9 @@ backend/tools/
 *.war
 .mvn/wrapper/maven-wrapper.jar
 
+# Rendered pictures before they are picked
+design/source/out/
+
 # Local overrides
 backend/src/main/resources/application-local.yml
 

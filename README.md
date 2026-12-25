@@ -43,6 +43,7 @@
 ```text
 backend/    后端，按业务模块划分（scenario、prep、instance、runtime、coach、correction、vocabulary、review、leveltest、study、analytics、user、ai）
 frontend/   前端
+design/     新版界面样稿和美术素材，打开方法见 design/README.md
 docs/       设计文档
 ```
 

@@ -1,0 +1,17 @@
+<!doctype html>
+<meta charset="utf-8"><title>fly</title>
+<style>body{margin:0;background:#8fae55}canvas{display:block;width:100%;margin-bottom:6px}#out.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px}#out.grid canvas{margin:0}</style>
+<div id="out"></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as E from './engine.js'
+import * as F from './fly.js'
+window.F = F
+const out = document.getElementById('out')
+/** Quick look: a few moments side by side, nothing saved. */
+window.look = async (mode, times, W = 800, o = {}) => { out.className = 'grid'; out.innerHTML = ''; const ms = []; for (const t of times) { const a = performance.now(), cv = await F.frame(mode, t, W, W * 9 / 16, { ss: 1.5, dome: 12, ...o }); ms.push(Math.round(performance.now() - a)); out.append(cv) } return ms }
+window.still = async (name, W, H = W) => { out.className = ''; const s = F[name](W, H), cv = await E.shoot({ ...s, ss: 2, dome: 40 }); return E.save(name === 'house' ? 'p-inn' : 'wait', cv) }
+/** The real thing: numbered pictures, made in the background; progress is in window.job. */
+window.render = (mode, from, to, fps, W, o) => { out.innerHTML = ''; window.job = { mode, at: from, to, done: false, error: null, t0: performance.now() }; (async () => { try { for (let i = from; i < to; i++) { const cv = await F.frame(mode, i / fps, W, W * 9 / 16, o), blob = await new Promise((r) => cv.toBlob(r, 'image/webp', 0.96)); await fetch('/save/fly-' + mode + '-' + String(i).padStart(4, '0'), { method: 'POST', body: blob }); job.at = i + 1 } } catch (e) { job.error = String(e.stack || e) } job.done = true; job.s = Math.round((performance.now() - job.t0) / 1000) })(); return 'started' }
+window.ready = true
+</script>

@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8"><title>art</title>
+<style>body{margin:0;background:#222}canvas{display:block;width:100%;margin-bottom:6px}</style>
+<div id="out"></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as E from './engine.js'
+import { styles } from './world.js'
+import { desk, pad } from './desk.js'
+import { atlas, atlasTall, post } from './atlas.js'
+Object.assign(styles, { desk, pad, atlas, 'atlas-tall': atlasTall, post })
+window.go = async (name, { W = 2000, H = 1000, ss = 2, dome = 40 } = {}) => { const t = performance.now(), s = styles[name](W, H), cv = await E.shoot({ ...s, ss, dome }); return { name, size: await E.save(name, cv), nodes: s.nodes, extra: s.extra, ms: Math.round(performance.now() - t) } }
+// How far down the frame each building's top edge is, so a label can sit right above it
+window.top0 = (name) => { const c = document.querySelector('[title="' + name + '"]'), D = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let y = 0; y < c.height; y++) { let n = 0; for (let x = 0; x < c.width; x++) if (D[(y * c.width + x) * 4 + 3] > 200) n++; if (n > 8) return +(y / c.height * 100).toFixed(1) } }
+window.ready = true
+</script>
