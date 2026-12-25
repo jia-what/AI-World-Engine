@@ -59,6 +59,9 @@ public interface LearningInstanceMapper {
     @Update(value={"UPDATE learning_instances\nSET lifecycle_status = 'completed',\n    completed_at = CURRENT_TIMESTAMP\nWHERE id = #{id}\n"})
     public int markCompleted(Long var1);
 
+    @Update("UPDATE learning_instances SET lifecycle_status = 'abandoned', abandoned_at = CURRENT_TIMESTAMP WHERE id = #{id}")
+    int markAbandoned(Long id);
+
     @Update(value={"UPDATE learning_instances\nSET last_interacted_at = CURRENT_TIMESTAMP\nWHERE id = #{instanceId}\n"})
     public int touchLastInteracted(Long var1);
 }

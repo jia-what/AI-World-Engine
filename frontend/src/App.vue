@@ -14,6 +14,11 @@
         <span class="username">{{ auth.username }}</span>
         <el-button text type="primary" @click="logout">退出</el-button>
       </div>
+      <nav v-else class="nav">
+        <RouterLink to="/scenarios">情景</RouterLink>
+        <RouterLink :to="{ name: 'login', query: { redirect: route.fullPath } }">登录</RouterLink>
+        <RouterLink to="/register">注册</RouterLink>
+      </nav>
     </header>
     <main class="app-main">
       <RouterView />

@@ -16,6 +16,7 @@
     <p class="footer">
       还没有账号？
       <RouterLink to="/register">注册</RouterLink>
+      · <RouterLink to="/scenarios">先看看有哪些情景</RouterLink>
     </p>
   </div>
 </template>

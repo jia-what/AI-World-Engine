@@ -128,6 +128,21 @@ public class ScenarioAdminService {
                 throw invalid("任务编号须以字母开头，初始任务值须为 false");
             }
         });
+        JsonNode labels = draft.rules().get("taskLabels");
+        if (labels != null) {
+            if (!labels.isArray()) {
+                throw invalid("任务名称须为数组，按显示顺序排列");
+            }
+            Set<String> named = new HashSet<>();
+            for (JsonNode item : labels) {
+                String key = item.path("key").asText();
+                JsonNode label = item.path("label");
+                if (!taskProgress.has(key) || !named.add(key) || !label.isTextual()
+                        || label.asText().isBlank() || label.asText().length() > 40) {
+                    throw invalid("每项任务名称须对应一个不重复的已有任务编号，且为 1–40 字符的文本");
+                }
+            }
+        }
         JsonNode flags = draft.completionRules().path("requiredFlags");
         if (!flags.isArray() || flags.isEmpty()) {
             throw invalid("完成条件至少需要一个任务编号");

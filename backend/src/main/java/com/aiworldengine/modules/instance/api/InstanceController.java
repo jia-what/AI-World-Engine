@@ -62,6 +62,11 @@ public class InstanceController {
         return ApiResponse.ok(this.instanceApplicationService.resume(instanceId), this.requestId(request));
     }
 
+    @PostMapping("/{instanceId}/abandon")
+    public ApiResponse<Map<String, Object>> abandon(@PathVariable Long instanceId, HttpServletRequest request) {
+        return ApiResponse.ok(this.instanceApplicationService.abandon(instanceId), this.requestId(request));
+    }
+
     @PostMapping(value={"/{instanceId}/complete"})
     public ApiResponse<Map<String, Object>> complete(@PathVariable Long instanceId, HttpServletRequest request) {
         return ApiResponse.ok(this.instanceApplicationService.complete(instanceId), this.requestId(request));

@@ -40,6 +40,8 @@ public class SecurityConfig {
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.OPTIONS, "/**").permitAll()
                         .requestMatchers("/api/v1/auth/**", "/actuator/health").permitAll()
+                        // Visitors may browse published scenarios. Starting a practice still requires login.
+                        .requestMatchers(HttpMethod.GET, "/api/v1/scenarios", "/api/v1/scenarios/*").permitAll()
                         .requestMatchers("/api/v1/admin/**").access((authentication, context) -> {
                             Object principal = authentication.get().getPrincipal();
                             return new AuthorizationDecision(principal instanceof AuthUserPrincipal user

@@ -22,6 +22,7 @@ const router = createRouter({
       path: '/scenarios',
       name: 'scenarios',
       component: () => import('../views/learner/ScenarioListView.vue'),
+      meta: { public: true },
     },
     {
       path: '/corrections',
@@ -53,6 +54,7 @@ const router = createRouter({
       path: '/scenarios/:scenarioId',
       name: 'scenario-detail',
       component: () => import('../views/learner/ScenarioDetailView.vue'),
+      meta: { public: true },
     },
     {
       path: '/instances/:instanceId',

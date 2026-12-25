@@ -15,7 +15,7 @@
       </el-descriptions>
       <div class="actions">
         <el-button type="primary" :loading="creating" @click="startLearning">
-          开始学习（创建实例）
+          {{ auth.isAuthenticated ? '开始练习' : '登录后开始练习' }}
         </el-button>
       </div>
     </template>
@@ -27,7 +27,9 @@ import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { createInstance, getScenario, type ScenarioDetail } from '../../api/learning'
+import { useAuthStore } from '../../stores/auth'
 
+const auth = useAuthStore()
 const route = useRoute()
 const router = useRouter()
 const loading = ref(true)
@@ -46,6 +48,10 @@ onMounted(async () => {
 })
 
 async function startLearning() {
+  if (!auth.isAuthenticated) {
+    await router.push({ name: 'login', query: { redirect: route.fullPath } })
+    return
+  }
   creating.value = true
   try {
     const res = await createInstance(Number(route.params.scenarioId))

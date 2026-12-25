@@ -27,7 +27,13 @@ INSERT INTO scenario_versions (
   JSON_OBJECT(
     'language', 'en',
     'mustStayInRole', true,
-    'forbiddenTopics', JSON_ARRAY('politics', 'violence')
+    'forbiddenTopics', JSON_ARRAY('politics', 'violence'),
+    'taskLabels', JSON_ARRAY(
+      JSON_OBJECT('key', 'greeted', 'label', '向前台说明来意'),
+      JSON_OBJECT('key', 'providedName', 'label', '告知预订姓名'),
+      JSON_OBJECT('key', 'providedId', 'label', '出示证件'),
+      JSON_OBJECT('key', 'receivedKey', 'label', '领取房卡')
+    )
   ),
   JSON_OBJECT(
     'taskProgress', JSON_OBJECT(
@@ -83,7 +89,12 @@ INSERT INTO scenario_versions (
   JSON_OBJECT(
     'language', 'en',
     'mustStayInRole', true,
-    'forbiddenTopics', JSON_ARRAY('politics', 'violence')
+    'forbiddenTopics', JSON_ARRAY('politics', 'violence'),
+    'taskLabels', JSON_ARRAY(
+      JSON_OBJECT('key', 'greeted', 'label', '和服务员打招呼'),
+      JSON_OBJECT('key', 'ordered', 'label', '点餐'),
+      JSON_OBJECT('key', 'paid', 'label', '结账付款')
+    )
   ),
   JSON_OBJECT(
     'taskProgress', JSON_OBJECT(

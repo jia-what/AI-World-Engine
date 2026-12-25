@@ -17,7 +17,7 @@
 
     <details class="configuration">
       <summary>规则与完成条件</summary>
-      <p>任务编号要在初始状态与完成条件中保持一致。模拟模式可在规则中为每项必做任务指定关键词。</p>
+      <p>任务编号要在初始状态与完成条件中保持一致。规则中的 taskLabels 是学习者看到的任务名称，按数组顺序显示。模拟模式可在规则中为每项必做任务指定关键词。</p>
       <label v-for="field in configurations" :key="field.key">
         <span>{{ field.label }}</span>
         <textarea v-model="config[field.key]" :disabled="saving" maxlength="12000" :spellcheck="false" />
@@ -47,6 +47,7 @@ const base: ScenarioDraft = {
   rules: {
     language: 'en',
     mustStayInRole: true,
+    taskLabels: [{ key: 'achievedGoal', label: '达成沟通目标' }],
     taskDescriptions: { achievedGoal: 'The learner accomplished the communication goal.' },
     demoKeywords: { achievedGoal: ['thank you'] },
   },

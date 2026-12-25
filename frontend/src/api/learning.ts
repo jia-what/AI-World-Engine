@@ -70,6 +70,18 @@ export async function listInstances(status?: string, page = 1) {
   return data
 }
 
+export const LIFECYCLE_LABELS: Record<string, string> = {
+  active: '进行中',
+  paused: '已暂停',
+  completed: '已完成',
+  abandoned: '已放弃',
+}
+
+export async function changeLifecycle(instanceId: number | string, action: 'pause' | 'resume' | 'abandon') {
+  const { data } = await http.post<ApiEnvelope<{ lifecycleStatus: string }>>(`/instances/${instanceId}/${action}`)
+  return data.data
+}
+
 export async function getInstance(instanceId: number | string) {
   const { data } = await http.get<
     ApiEnvelope<{
@@ -82,6 +94,7 @@ export async function getInstance(instanceId: number | string) {
       learnerRole?: string
       aiRole?: string
       taskProgress?: Record<string, unknown>
+      taskLabels?: { key: string; label: string }[]
       facts?: Record<string, unknown>
       completionStatus?: string
       maxExtraTurns?: number

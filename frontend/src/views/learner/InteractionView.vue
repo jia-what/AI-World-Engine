@@ -3,9 +3,24 @@
     <div class="header-row">
       <div>
         <h1 class="page-title">{{ title || '情景互动' }}</h1>
-        <p class="page-desc">实例 #{{ instanceId }} · {{ lifecycleStatus || '...' }}</p>
+        <p class="page-desc">练习 #{{ instanceId }} · {{ LIFECYCLE_LABELS[lifecycleStatus] || '加载中' }}</p>
       </div>
-      <el-tag v-if="completionStatus" type="info">{{ completionStatus }}</el-tag>
+      <div v-if="unfinished">
+        <el-button v-if="lifecycleStatus === 'active'" text :loading="switching" :disabled="busy || !!pendingTurn"
+          @click="switchLifecycle('pause')">暂停</el-button>
+        <el-button text type="danger" :disabled="busy || switching || !!pendingTurn" @click="abandon">放弃练习</el-button>
+      </div>
+    </div>
+
+    <div v-if="lifecycleStatus === 'paused'" class="epilogue-box locked">
+      <strong>练习已暂停</strong>
+      <p>进度已保存，可以从上次的位置接着聊。</p>
+      <el-button type="primary" :loading="switching" :disabled="busy" @click="switchLifecycle('resume')">继续练习</el-button>
+    </div>
+    <div v-else-if="lifecycleStatus === 'abandoned'" class="epilogue-box locked">
+      <strong>已放弃这次练习</strong>
+      <p>对话记录仍可查看，想再练一次可以重新开始。</p>
+      <el-button @click="$router.push(`/scenarios/${scenarioId}`)">重新练习</el-button>
     </div>
 
     <el-button v-if="lifecycleStatus === 'completed'" type="primary" plain @click="$router.push('/study')">
@@ -20,9 +35,9 @@
       <strong>任务进度</strong>
       <ul>
         <li v-for="item in taskProgressEntries" :key="item.key">
-          <span>{{ item.key }}</span>
+          <span>{{ item.label }}</span>
           <el-tag size="small" :type="item.value ? 'success' : 'info'">
-            {{ item.value ? 'done' : 'todo' }}
+            {{ item.value ? '已完成' : '待完成' }}
           </el-tag>
         </li>
       </ul>
@@ -81,7 +96,7 @@
     <div v-if="feedbackVisible" id="learning-feedback" class="feedback-box">
       <div class="feedback-title">
         <strong>学习反馈</strong>
-        <el-tag size="small" type="success">{{ feedback?.status || 'generated' }}</el-tag>
+        <el-tag size="small" type="success">已生成</el-tag>
       </div>
       <p class="feedback-summary">{{ feedback?.goalCompletionSummary || '暂无摘要' }}</p>
       <p v-if="feedback?.disclaimer" class="feedback-disclaimer">{{ feedback.disclaimer }}</p>
@@ -111,10 +126,12 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
-import { ElMessage } from 'element-plus'
+import { ElMessage, ElMessageBox } from 'element-plus'
 import { useAuthStore } from '../../stores/auth'
 import {
+  changeLifecycle,
   completeInstance,
+  LIFECYCLE_LABELS,
   getFeedback,
   retryFeedback,
   getInstance,
@@ -146,6 +163,9 @@ const communicationGoal = ref('')
 const lifecycleStatus = ref('')
 const completionStatus = ref('')
 const aiRole = ref('Clerk')
+const scenarioId = ref<number | null>(null)
+const switching = ref(false)
+const taskLabels = ref<{ key: string; label: string }[]>([])
 const taskProgress = ref<Record<string, boolean>>({})
 const messages = ref<{ role: 'user' | 'ai'; text: string }[]>([])
 const feedback = ref<LearningFeedback | null>(null)
@@ -181,9 +201,15 @@ async function loadEarlier() {
 const extraTurnsRemaining = ref<number | null>(null)
 const canContinue = ref(true)
 
-const taskProgressEntries = computed(() =>
-  Object.entries(taskProgress.value).map(([key, value]) => ({ key, value: Boolean(value) })),
-)
+const taskProgressEntries = computed(() => {
+  const named = taskLabels.value.filter(({ key }) => key in taskProgress.value)
+  const unnamed = Object.keys(taskProgress.value).filter((key) => !named.some((item) => item.key === key))
+  return [...named, ...unnamed.map((key) => ({ key, label: key }))]
+    .map((item) => ({ ...item, value: Boolean(taskProgress.value[item.key]) }))
+})
+
+const unfinished = computed(() => ['active', 'paused'].includes(lifecycleStatus.value))
+const busy = computed(() => loading.value || sending.value || completing.value)
 
 const allTasksDone = computed(
   () =>
@@ -193,7 +219,7 @@ const allTasksDone = computed(
 
 const canComplete = computed(
   () =>
-    lifecycleStatus.value !== 'completed' &&
+    unfinished.value &&
     (completionStatus.value === 'ready_to_complete' ||
       completionStatus.value === 'completed' ||
       allTasksDone.value),
@@ -210,7 +236,9 @@ const goalBannerVisible = computed(
 const inputPlaceholder = computed(() =>
   inputEnabled.value
     ? "输入你的英文行动或对话，例如：I'd like to check in."
-    : '沟通目标已达成，请完成情景',
+    : lifecycleStatus.value === 'active' ? '沟通目标已达成，请完成情景'
+      : lifecycleStatus.value === 'paused' ? '练习已暂停，点击「继续练习」后可以发言'
+        : unfinished.value || !lifecycleStatus.value ? '' : '这次练习已结束',
 )
 
 const feedbackVisible = computed(
@@ -247,6 +275,28 @@ async function recoverFeedback() {
   }
 }
 
+async function switchLifecycle(action: 'pause' | 'resume' | 'abandon') {
+  if (switching.value) return
+  switching.value = true
+  try {
+    await changeLifecycle(instanceId, action)
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '操作失败，请稍后再试')
+  } finally {
+    // Another tab may have changed the state, so always show what the server holds.
+    await reload()
+    switching.value = false
+  }
+}
+
+async function abandon() {
+  const confirmed = await ElMessageBox.confirm(
+    '放弃后不能继续这次练习，对话记录仍会保留。', '放弃练习？',
+    { type: 'warning', confirmButtonText: '放弃练习', cancelButtonText: '取消' },
+  ).then(() => true, () => false)
+  if (confirmed) await switchLifecycle('abandon')
+}
+
 async function reload() {
   loading.value = true
   try {
@@ -260,6 +310,8 @@ async function reload() {
     lifecycleStatus.value = data.lifecycleStatus || ''
     completionStatus.value = data.completionStatus || ''
     aiRole.value = data.aiRole || 'Clerk'
+    scenarioId.value = data.scenarioId
+    taskLabels.value = data.taskLabels || []
     taskProgress.value = (data.taskProgress as Record<string, boolean>) || {}
     messages.value = eventMessages(data.recentEvents || [])
     hasEarlierEvents.value = Boolean(data.hasEarlierEvents)
@@ -361,11 +413,10 @@ async function completeLearning() {
   padding: 0;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
-  gap: 8px;
+  gap: 8px 24px;
 }
 .progress-box li {
   display: flex;
-  justify-content: space-between;
   align-items: center;
   gap: 8px;
   font-size: 13px;
@@ -383,6 +434,9 @@ async function completeLearning() {
 }
 .epilogue-box p {
   margin: 6px 0 0;
+}
+.epilogue-box .el-button {
+  margin-top: 10px;
 }
 .chat-box {
   min-height: 240px;

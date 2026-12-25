@@ -51,9 +51,14 @@
             <p class="meta">最近互动：{{ formatTime(item.lastInteractedAt || item.startedAt) }}</p>
             <p v-if="item.completedAt" class="meta">完成时间：{{ formatTime(item.completedAt) }}</p>
           </div>
-          <el-button type="primary" @click="$router.push(`/instances/${item.instanceId}`)">
-            {{ item.lifecycleStatus === 'active' || item.lifecycleStatus === 'paused' ? '继续' : '查看' }}
-          </el-button>
+          <div class="actions">
+            <el-button v-if="unfinished(item)" text type="danger" :disabled="busyId !== null" @click="abandon(item)">
+              放弃
+            </el-button>
+            <el-button type="primary" :loading="busyId === item.instanceId" :disabled="busyId !== null" @click="openInstance(item)">
+              {{ unfinished(item) ? '继续' : '查看' }}
+            </el-button>
+          </div>
         </article>
       </div>
 
@@ -68,20 +73,20 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { getLearningStatistics, listInstances, type LearningInstance, type LearningStatistics } from '../../api/learning'
+import { useRouter } from 'vue-router'
+import { ElMessage, ElMessageBox } from 'element-plus'
+import {
+  changeLifecycle, getLearningStatistics, LIFECYCLE_LABELS as statusLabels, listInstances,
+  type LearningInstance, type LearningStatistics,
+} from '../../api/learning'
+
+const router = useRouter()
 
 const metrics = [
   { field: 'totalInstances', label: '情景练习' },
   { field: 'completedInstances', label: '已完成情景' },
   { field: 'correctionCount', label: '句子纠错' },
 ] as const
-
-const statusLabels: Record<string, string> = {
-  active: '进行中',
-  paused: '已暂停',
-  completed: '已完成',
-  abandoned: '已放弃',
-}
 
 const timeFormatter = new Intl.DateTimeFormat('zh-CN', { dateStyle: 'medium', timeStyle: 'short' })
 const statistics = ref<LearningStatistics | null>(null)
@@ -92,12 +97,46 @@ const statusFilter = ref('')
 const items = ref<LearningInstance[]>([])
 const page = ref(1)
 const hasMore = ref(false)
+const busyId = ref<number | null>(null)
 let historyRequest = 0
 
 onMounted(() => {
   void loadStatistics()
   void loadPage(1)
 })
+
+const unfinished = (item: LearningInstance) => ['active', 'paused'].includes(item.lifecycleStatus)
+
+async function openInstance(item: LearningInstance) {
+  busyId.value = item.instanceId
+  try {
+    if (item.lifecycleStatus === 'paused') await changeLifecycle(item.instanceId, 'resume')
+    await router.push(`/instances/${item.instanceId}`)
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '无法继续练习')
+    await loadPage(page.value)
+  } finally {
+    busyId.value = null
+  }
+}
+
+async function abandon(item: LearningInstance) {
+  const confirmed = await ElMessageBox.confirm(
+    '放弃后不能继续这次练习，对话记录仍会保留。', '放弃练习？',
+    { type: 'warning', confirmButtonText: '放弃练习', cancelButtonText: '取消' },
+  ).then(() => true, () => false)
+  if (!confirmed) return
+  busyId.value = item.instanceId
+  try {
+    await changeLifecycle(item.instanceId, 'abandon')
+    ElMessage.success('已放弃这次练习')
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '放弃失败')
+  } finally {
+    busyId.value = null
+    await loadPage(page.value)
+  }
+}
 
 async function loadStatistics() {
   statisticsLoading.value = true
@@ -207,6 +246,12 @@ h2 {
   padding: 14px 16px;
   border: 1px solid #e2e8f0;
   border-radius: 10px;
+}
+
+.actions {
+  display: flex;
+  align-items: center;
+  flex-shrink: 0;
 }
 
 .instance-item h3 {

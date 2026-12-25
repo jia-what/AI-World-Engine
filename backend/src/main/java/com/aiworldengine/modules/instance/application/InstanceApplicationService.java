@@ -152,6 +152,9 @@ public class InstanceApplicationService {
         data.put("learnerRole", version == null ? null : version.get("learnerRole"));
         data.put("aiRole", version == null ? null : version.get("aiRole"));
         data.put("taskProgress", this.jsonSupport.toMap(state.getTaskProgressJson()));
+        // Expose the display names only. The remaining rules stay on the server.
+        JsonNode labels = this.jsonSupport.readTree(version == null ? null : (String) version.get("rulesJson")).path("taskLabels");
+        data.put("taskLabels", labels.isArray() ? labels : List.of());
         data.put("facts", this.jsonSupport.toMap(state.getFactsJson()));
         data.put("completionStatus", state.getCompletionStatus());
         String completionRulesJson = version == null || version.get("completionRulesJson") == null
@@ -218,6 +221,17 @@ public class InstanceApplicationService {
         instance.setLifecycleStatus("active");
         this.learningInstanceMapper.updateLifecycleStatus(instance.getId(), "active");
         return Map.of("instanceId", instanceId, "lifecycleStatus", "active");
+    }
+
+    /** Ends an unfinished practice. History is kept, and a turn still in flight can no longer commit. */
+    @Transactional
+    public Map<String, Object> abandon(Long instanceId) {
+        LearningInstanceEntity instance = this.requireOwnedLocked(instanceId, SecurityUtils.currentUser().getUserId());
+        if (!"active".equals(instance.getLifecycleStatus()) && !"paused".equals(instance.getLifecycleStatus())) {
+            throw new BusinessException("CONFLICT", "仅未完成的练习可放弃");
+        }
+        this.learningInstanceMapper.markAbandoned(instanceId);
+        return Map.of("instanceId", instanceId, "lifecycleStatus", "abandoned");
     }
 
     public Map<String, Object> complete(Long instanceId) {
