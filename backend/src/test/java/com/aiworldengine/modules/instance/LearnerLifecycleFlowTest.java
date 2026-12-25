@@ -81,9 +81,9 @@ class LearnerLifecycleFlowTest {
         mvc.perform(get("/api/v1/scenarios/20")).andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
 
         mvc.perform(post("/api/v1/instances").contentType("application/json").content("{\"scenarioId\":10}"))
-                .andExpect(status().isForbidden());
-        mvc.perform(get("/api/v1/instances")).andExpect(status().isForbidden());
-        mvc.perform(get("/api/v1/admin/scenarios")).andExpect(status().isForbidden());
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/instances")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/admin/scenarios")).andExpect(status().isUnauthorized());
     }
 
     @Test

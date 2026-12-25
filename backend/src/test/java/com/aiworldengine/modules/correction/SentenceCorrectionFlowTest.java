@@ -81,7 +81,7 @@ class SentenceCorrectionFlowTest {
                 .andExpect(jsonPath("$.error.code").value("IDEMPOTENCY_CONFLICT"));
         verify(model, times(1)).completeJson(anyString(), anyString());
 
-        mvc.perform(get(URL)).andExpect(status().isForbidden());
+        mvc.perform(get(URL)).andExpect(status().isUnauthorized());
         mvc.perform(get(URL).header("Authorization", bearer(8)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items", hasSize(0)));

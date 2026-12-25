@@ -14,6 +14,12 @@ http.interceptors.request.use((config) => {
   return config
 })
 
+let sessionExpired = () => {}
+/** The app decides where to go when the server no longer accepts the login. */
+export function onSessionExpired(handler: () => void) {
+  sessionExpired = handler
+}
+
 const FRIENDLY: Record<string, string> = {
   TURN_PROCESSING: '本次提交仍在处理中，请稍后点击确认/重试',
   TURN_RETRYABLE: '结果暂时无法确认，请使用原提交重试',
@@ -42,6 +48,9 @@ http.interceptors.response.use(
     const message = validationMessage || (code && FRIENDLY[code]) || serverMessage || accessError || error.message || '请求失败'
     const err = new Error(message) as Error & { code?: string }
     err.code = code
+    // Ignore late answers to requests that were sent before signing in again.
+    const auth = useAuthStore()
+    if (status === 401 && auth.token && error.config?.headers?.Authorization === `Bearer ${auth.token}`) sessionExpired()
     return Promise.reject(err)
   },
 )

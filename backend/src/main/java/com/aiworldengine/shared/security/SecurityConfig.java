@@ -1,12 +1,19 @@
 package com.aiworldengine.shared.security;
 
 import com.aiworldengine.modules.user.infrastructure.UserMapper;
+import com.aiworldengine.shared.web.ApiResponse;
 import com.aiworldengine.shared.web.RequestIdFilter;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -33,7 +40,7 @@ public class SecurityConfig {
     }
 
     @Bean
-    public SecurityFilterChain securityFilterChain(HttpSecurity http, UserMapper users) throws Exception {
+    public SecurityFilterChain securityFilterChain(HttpSecurity http, UserMapper users, ObjectMapper json) throws Exception {
         http.csrf(AbstractHttpConfigurer::disable)
                 .cors(Customizer.withDefaults())
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
@@ -49,9 +56,24 @@ public class SecurityConfig {
                                     && users.countActiveAdmin(user.getUserId()) == 1);
                         })
                         .anyRequest().authenticated())
+                // 401 asks the learner to sign in again; 403 means a signed-in account lacks permission.
+                .exceptionHandling(errors -> errors
+                        .authenticationEntryPoint((request, response, ex) -> writeError(json, request, response,
+                                HttpServletResponse.SC_UNAUTHORIZED, "UNAUTHORIZED", "请先登录"))
+                        .accessDeniedHandler((request, response, ex) -> writeError(json, request, response,
+                                HttpServletResponse.SC_FORBIDDEN, "FORBIDDEN", "无权访问该资源")))
                 .addFilterBefore(requestIdFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
+    }
+
+    private static void writeError(ObjectMapper json, HttpServletRequest request, HttpServletResponse response,
+                                   int status, String code, String message) throws IOException {
+        response.setStatus(status);
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        json.writeValue(response.getWriter(),
+                ApiResponse.fail(code, message, (String) request.getAttribute("requestId")));
     }
 
     @Bean
