@@ -10,26 +10,27 @@ const router = createRouter({
       path: '/login',
       name: 'login',
       component: () => import('../views/auth/LoginView.vue'),
-      meta: { public: true },
+      meta: { public: true, fullScreen: true },
     },
     {
       path: '/register',
       name: 'register',
       component: () => import('../views/auth/RegisterView.vue'),
-      meta: { public: true },
+      meta: { public: true, fullScreen: true },
     },
     {
-      path: '/scenarios',
+      // With an id, that scenario's postcard is taken off the line and turned over.
+      path: '/scenarios/:scenarioId?',
       name: 'scenarios',
       component: () => import('../views/learner/ScenarioListView.vue'),
-      meta: { public: true },
+      meta: { public: true, fullScreen: true },
     },
     {
       path: '/corrections',
       name: 'corrections',
       component: () => import('../views/learner/CorrectionView.vue'),
     },
-    { path: '/level-test', name: 'level-test', component: () => import('../views/learner/LevelTestView.vue') },
+    { path: '/level-test', name: 'level-test', component: () => import('../views/learner/LevelTestView.vue'), meta: { fullScreen: true } },
     { path: '/analytics', name: 'analytics', component: () => import('../views/learner/AnalyticsView.vue') },
     { path: '/review', name: 'review', component: () => import('../views/learner/ReviewView.vue') },
     { path: '/vocabulary', name: 'vocabulary', component: () => import('../views/learner/VocabularyView.vue') },
@@ -56,12 +57,6 @@ const router = createRouter({
       ],
     },
     {
-      path: '/scenarios/:scenarioId',
-      name: 'scenario-detail',
-      component: () => import('../views/learner/ScenarioDetailView.vue'),
-      meta: { public: true },
-    },
-    {
       path: '/scenarios/:scenarioId/prep',
       name: 'scenario-prep',
       component: () => import('../views/learner/PrepView.vue'),
@@ -73,6 +68,7 @@ const router = createRouter({
       path: '/instances/:instanceId',
       name: 'interaction',
       component: () => import('../views/learner/InteractionView.vue'),
+      meta: { fullScreen: true },
     },
   ],
 })

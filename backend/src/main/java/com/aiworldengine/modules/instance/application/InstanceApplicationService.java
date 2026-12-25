@@ -146,6 +146,7 @@ public class InstanceApplicationService {
         data.put("instanceId", instance.getId());
         data.put("scenarioId", instance.getScenarioId());
         data.put("title", version == null ? null : version.get("title"));
+        data.put("place", version == null ? null : version.get("place"));
         data.put("lifecycleStatus", instance.getLifecycleStatus());
         data.put("stateVersion", state.getStateVersion());
         data.put("communicationGoal", version == null ? null : version.get("communicationGoal"));

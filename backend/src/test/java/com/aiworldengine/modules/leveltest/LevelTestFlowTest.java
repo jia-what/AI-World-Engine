@@ -6,8 +6,11 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -45,13 +48,16 @@ class LevelTestFlowTest {
         db.execute("""
                 CREATE TABLE users(id BIGINT PRIMARY KEY, role VARCHAR(16), status VARCHAR(16));
                 INSERT INTO users VALUES(1,'learner','active'),(2,'learner','active');
-                CREATE TABLE level_questions(id BIGINT PRIMARY KEY AUTO_INCREMENT, level VARCHAR(2), prompt VARCHAR(300),
-                    option_a VARCHAR(100), option_b VARCHAR(100), option_c VARCHAR(100), option_d VARCHAR(100),
-                    answer_index INT, explanation VARCHAR(300));
-                CREATE TABLE level_tests(id BIGINT PRIMARY KEY AUTO_INCREMENT, user_id BIGINT NOT NULL,
-                    result_level VARCHAR(2), created_at DATETIME DEFAULT CURRENT_TIMESTAMP, finished_at DATETIME);
-                CREATE TABLE level_test_answers(test_id BIGINT, position INT, question_id BIGINT, chosen_index INT,
-                    PRIMARY KEY(test_id, position), UNIQUE(test_id, question_id));
+                CREATE TABLE level_passages(id BIGINT PRIMARY KEY AUTO_INCREMENT, level VARCHAR(2), kind VARCHAR(16),
+                    body VARCHAR(1000));
+                CREATE TABLE level_questions(id BIGINT PRIMARY KEY AUTO_INCREMENT, level VARCHAR(2), passage_id BIGINT,
+                    prompt VARCHAR(300), option_a VARCHAR(100), option_b VARCHAR(100), option_c VARCHAR(100),
+                    option_d VARCHAR(100), answer_index INT, explanation VARCHAR(300), active BOOLEAN DEFAULT TRUE);
+                CREATE TABLE level_tests(id BIGINT PRIMARY KEY AUTO_INCREMENT, user_id BIGINT NOT NULL, stage INT DEFAULT 0,
+                    listening BOOLEAN DEFAULT TRUE, result_level VARCHAR(2), created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+                    finished_at DATETIME);
+                CREATE TABLE level_test_answers(test_id BIGINT, position INT, stage INT DEFAULT 0, question_id BIGINT,
+                    chosen_index INT, PRIMARY KEY(test_id, position), UNIQUE(test_id, question_id));
                 CREATE TABLE study_paths(id VARCHAR(36) PRIMARY KEY, title VARCHAR(60), difficulty VARCHAR(2), published BOOLEAN);
                 INSERT INTO study_paths VALUES('a1','Start','A1',TRUE),('a2','Travel','A2',TRUE),('b1','Hidden','B1',FALSE);
                 CREATE TABLE scenarios(id BIGINT PRIMARY KEY, title VARCHAR(128), difficulty VARCHAR(32),
@@ -59,84 +65,190 @@ class LevelTestFlowTest {
                 INSERT INTO scenarios VALUES(1,'Cafe','A1','published',1),(2,'Hotel','A2','published',2),
                     (3,'Doctor','B1','published',3),(4,'Draft','B2','draft',4);
                 """);
-        // The correct option of every question is its number within the level, modulo four.
-        for (String level : List.of("A1", "A2", "B1", "B2")) {
-            for (int i = 0; i < 7; i++) {
-                db.update("INSERT INTO level_questions(level, prompt, option_a, option_b, option_c, option_d, answer_index, "
-                        + "explanation) VALUES(?, ?, 'a', 'b', 'c', 'd', ?, 'why')", level, level + " question " + i, i % 4);
+        for (String level : List.of("A1", "A2", "B1", "B2", "C1")) {
+            for (int i = 0; i < 4; i++) {
+                question(level, null, i, "d");
+            }
+            db.update("INSERT INTO level_questions(level, prompt, active) VALUES(?, 'retired', FALSE)", level);
+            texts(level, "cloze", 3, 5, "d");
+            texts(level, "notice", 2, 1, null);
+            texts(level, "dialogue", 4, 1, null);
+        }
+    }
+
+    private void texts(String level, String kind, int amount, int questions, String optionD) {
+        for (int i = 0; i < amount; i++) {
+            db.update("INSERT INTO level_passages(level, kind, body) VALUES(?, ?, ?)", level, kind, level + " " + kind + i);
+            Long passage = db.queryForObject("SELECT MAX(id) FROM level_passages", Long.class);
+            for (int n = 0; n < questions; n++) {
+                question(level, passage, n % 3, optionD);
             }
         }
+    }
+
+    private void question(String level, Long passage, int answer, String optionD) {
+        db.update("INSERT INTO level_questions(level, passage_id, prompt, option_a, option_b, option_c, option_d, "
+                + "answer_index, explanation) VALUES(?, ?, 'asked', 'a', 'b', 'c', ?, ?, 'why')",
+                level, passage, optionD, answer);
     }
 
     @Test
     void anUnfinishedTestIsResumedAndNeverRevealsItsAnswers() throws Exception {
         assertTrue(call(1, HttpMethod.GET, "/latest", null).at("/data/latest").isNull());
-        JsonNode paper = call(1, HttpMethod.POST, "", null).path("data");
-        assertEquals(20, paper.path("questions").size());
-        assertFalse(paper.toString().contains("why"));
-        assertEquals(List.of("number", "prompt", "options"), names(paper.at("/questions/0")));
-        assertEquals(paper, call(1, HttpMethod.POST, "", null).path("data"));
+        JsonNode paper = start(1);
+        assertEquals(1, paper.path("stage").asInt());
+        assertEquals(10, questions(paper));
+        assertFalse(paper.toString().contains("why") || paper.toString().contains("retired"));
+        assertEquals(List.of("number", "prompt", "options"), names(paper.at("/parts/0/questions/0")));
+        assertEquals(paper, start(1));
+
+        JsonNode second = submit(1, paper, correct(paper, 6), true).at("/data/paper");
+        assertEquals(List.of("notice", "cloze", "dialogue", "dialogue"), second.findValuesAsText("kind"));
+        assertEquals(List.of("B1", "B1", "B1", "B1"), second.findValuesAsText("level"));
+        assertEquals(8, questions(second));
+        assertEquals(3, second.at("/parts/0/questions/0/options").size());
+        assertFalse(second.toString().contains("why"));
+        assertEquals(second, start(1));
+        // Handing in the first stage again only shows where the learner is.
+        assertEquals(second, submit(1, paper, correct(paper, 0), true).at("/data/paper"));
         assertTrue(call(1, HttpMethod.GET, "/latest", null).at("/data/unfinished").asBoolean());
     }
 
     @ParameterizedTest
     @CsvSource({
-            // correct answers per level, expected level, recommended path, recommended scenario
-            "0, 0, 0, 0, A1, a1, Cafe",
-            "3, 2, 5, 5, A1, a1, Cafe",
-            "5, 3, 2, 0, A2, a2, Hotel",
-            "4, 4, 3, 2, B1, a2, Doctor",
-            "5, 5, 5, 3, B2, a2, Doctor"
+            // correct answers per stage, levels of the second and third stage, result, recommended path and scenario
+            "0, 0, 0, A1, A1, A1, a1, Cafe",
+            "3, 6, 5, A1, A2, A1, a1, Cafe",
+            "3, 8, 6, A1, A2, A2, a2, Hotel",
+            "4, 5, 6, A2, A2, A2, a2, Hotel",
+            "5, 5, 5, A2, A2, A1, a1, Cafe",
+            "6, 3, 6, B1, A2, A2, a2, Hotel",
+            "6, 3, 5, B1, A2, A1, a1, Cafe",
+            "7, 6, 5, B1, B2, B1, a2, Doctor",
+            "8, 3, 2, B2, B1, A2, a2, Hotel",
+            "8, 5, 6, B2, B2, B2, a2, Doctor",
+            "8, 6, 6, B2, C1, C1, a2, Doctor",
+            "9, 3, 6, C1, B2, B2, a2, Doctor",
+            "10, 8, 8, C1, C1, C1, a2, Doctor",
+            "10, 5, 5, C1, C1, B2, a2, Doctor"
     })
-    void theLevelIsTheHighestOnePassedWithoutFailingALowerOne(
-            int a1, int a2, int b1, int b2, String level, String path, String scenario) throws Exception {
-        long id = call(1, HttpMethod.POST, "", null).at("/data/testId").asLong();
-        List<Integer> answers = answers(id, new int[] {a1, a2, b1, b2});
-        JsonNode result = submit(1, id, answers).path("data");
+    void theDifficultyFollowsTheLearnerAndTheHighestPassedLevelCounts(int first, int second, int third, String level2,
+            String level3, String level, String path, String scenario) throws Exception {
+        JsonNode one = start(1);
+        JsonNode two = submit(1, one, correct(one, first), true).at("/data/paper");
+        JsonNode three = submit(1, two, correct(two, second), true).at("/data/paper");
+        assertEquals(level2, two.at("/parts/0/level").asText());
+        assertEquals(level3, three.at("/parts/0/level").asText());
+        Set<String> texts = new HashSet<>(two.findValuesAsText("body"));
+        texts.addAll(three.findValuesAsText("body"));
+        assertEquals(8, texts.size());
+
+        JsonNode result = submit(1, three, correct(three, third), true).at("/data/result");
         assertEquals(level, result.path("level").asText());
-        assertEquals(a1 + a2 + b1 + b2, result.path("correct").asInt());
-        assertEquals(b1, result.at("/scores/2/correct").asInt());
+        assertEquals(first + second + third, result.path("correct").asInt());
+        assertEquals(26, result.path("total").asInt());
+        assertEquals(List.of("use", "reading", "listening"), result.path("skills").findValuesAsText("name"));
+        assertEquals(12, result.at("/skills/1/total").asInt());
+        assertEquals(third, result.at("/stages/2/correct").asInt());
         assertEquals(path, result.at("/paths/0/id").asText());
         assertEquals(scenario, result.at("/scenarios/0/title").asText());
 
         // Handing it in again changes nothing.
-        assertEquals(result, submit(1, id, Collections.nCopies(20, 0)).path("data"));
+        assertEquals(result, submit(1, three, correct(three, 0), true).at("/data/result"));
         assertEquals(result, call(1, HttpMethod.GET, "/latest", null).at("/data/latest"));
     }
 
     @Test
+    void whoeverCannotHearIsNotMarkedDownForIt() throws Exception {
+        JsonNode one = start(1);
+        JsonNode two = submit(1, one, correct(one, 4), true).at("/data/paper");
+        // Six questions remain, five of them are answered correctly: one level up, and no more dialogues.
+        JsonNode three = submit(1, two, correct(two, 5), false).at("/data/paper");
+        assertEquals("B1", three.at("/parts/0/level").asText());
+        assertEquals(List.of("notice", "cloze"), three.findValuesAsText("kind"));
+        JsonNode result = submit(1, three, correct(three, 4), true).at("/data/result");
+        assertEquals("B1", result.path("level").asText());
+        assertEquals(22, result.path("total").asInt());
+        assertFalse(result.path("listening").asBoolean());
+        assertEquals(List.of("use", "reading"), result.path("skills").findValuesAsText("name"));
+    }
+
+    @Test
+    void aSecondTestPrefersQuestionsTheLearnerHasNotSeen() throws Exception {
+        for (int round = 0; round < 2; round++) {
+            JsonNode paper = start(1);
+            for (int stage = 0; stage < 3; stage++) {
+                paper = submit(1, paper, correct(paper, 0), true).at("/data/paper");
+            }
+        }
+        // Four questions of each level and three short texts of A1 exist; two tests need all of them.
+        assertEquals(20, db.queryForObject("SELECT COUNT(DISTINCT question_id) FROM level_test_answers WHERE stage = 1", Integer.class));
+        assertEquals(3, db.queryForObject("SELECT COUNT(DISTINCT q.passage_id) FROM level_test_answers a JOIN level_questions q "
+                + "ON q.id = a.question_id JOIN level_passages p ON p.id = q.passage_id WHERE p.kind = 'cloze'", Integer.class));
+    }
+
+    @Test
     void invalidOrForeignSubmissionsLeaveTheTestOpen() throws Exception {
-        long id = call(1, HttpMethod.POST, "", null).at("/data/testId").asLong();
-        assertEquals("NOT_FOUND", submit(2, id, Collections.nCopies(20, 0)).at("/error/code").asText());
-        assertEquals("VALIDATION_ERROR", submit(1, id, Collections.nCopies(19, 0)).at("/error/code").asText());
-        assertEquals("VALIDATION_ERROR", submit(1, id, Collections.nCopies(20, 4)).at("/error/code").asText());
-        assertEquals(20, db.queryForObject("SELECT COUNT(*) FROM level_test_answers WHERE chosen_index IS NULL", Integer.class));
-        JsonNode result = submit(1, id, Arrays.asList(new Integer[20])).path("data");
-        assertEquals(0, result.path("correct").asInt());
-        assertTrue(result.at("/questions/0/chosen").isNull());
+        JsonNode paper = start(1);
+        String url = "/" + paper.path("testId").asLong() + "/stages/";
+        assertEquals("NOT_FOUND", submit(2, paper, correct(paper, 0), true).at("/error/code").asText());
+        assertEquals("VALIDATION_ERROR", submit(1, paper, Collections.nCopies(7, 0), true).at("/error/code").asText());
+        assertEquals("VALIDATION_ERROR", submit(1, paper, Collections.nCopies(10, 4), true).at("/error/code").asText());
+        assertEquals("VALIDATION_ERROR", call(1, HttpMethod.POST, url + 2,
+                Map.of("answers", Collections.nCopies(10, 0), "listening", true)).at("/error/code").asText());
+        assertEquals("VALIDATION_ERROR", call(1, HttpMethod.POST, url + 1,
+                Map.of("answers", Collections.nCopies(10, 0))).at("/error/code").asText());
+        assertEquals(paper, start(1));
+        assertEquals(10, db.queryForObject("SELECT COUNT(*) FROM level_test_answers WHERE chosen_index IS NULL", Integer.class));
+
+        // A question about a notice has three options only.
+        JsonNode second = submit(1, paper, Arrays.asList(new Integer[10]), true).at("/data/paper");
+        assertEquals("VALIDATION_ERROR", submit(1, second, Collections.nCopies(8, 3), true).at("/error/code").asText());
     }
 
     @Test
     void aTooSmallQuestionBankCreatesNoTest() throws Exception {
-        db.update("DELETE FROM level_questions WHERE level = 'B2' AND prompt > 'B2 question 3'");
+        db.update("DELETE FROM level_passages WHERE body = 'B2 dialogue3'");
         assertEquals("LEVEL_TEST_UNAVAILABLE", call(1, HttpMethod.POST, "", null).at("/error/code").asText());
         assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM level_tests", Integer.class));
     }
 
-    /** Correct for the first n questions of each level, blank or wrong for the rest. */
-    private List<Integer> answers(long test, int[] correctPerLevel) {
+    @Test
+    void aResultFromBeforeTheStagesIsStillShown() throws Exception {
+        db.update("INSERT INTO level_tests(id, user_id, result_level, finished_at) VALUES(50, 1, 'A2', CURRENT_TIMESTAMP)");
+        db.update("INSERT INTO level_test_answers(test_id, position, question_id, chosen_index) "
+                + "SELECT 50, id, id, 0 FROM level_questions WHERE passage_id IS NULL AND active = TRUE AND level IN ('A1', 'A2')");
+        JsonNode result = call(1, HttpMethod.GET, "/latest", null).at("/data/latest");
+        assertEquals("A2", result.path("level").asText());
+        assertEquals(2, result.path("correct").asInt());
+        assertEquals(0, result.at("/stages/0/stage").asInt());
+        assertEquals(List.of("A1", "A2"), result.path("parts").findValuesAsText("level"));
+    }
+
+    /** Correct for the first questions of the paper, wrong or blank for the others. */
+    private List<Integer> correct(JsonNode paper, int amount) {
         List<Integer> keys = db.queryForList("SELECT q.answer_index FROM level_test_answers a JOIN level_questions q "
-                + "ON q.id = a.question_id WHERE a.test_id = ? ORDER BY a.position", Integer.class, test);
+                + "ON q.id = a.question_id WHERE a.test_id = ? AND a.stage = ? ORDER BY a.position", Integer.class,
+                paper.path("testId").asLong(), paper.path("stage").asInt());
         List<Integer> answers = new ArrayList<>();
-        for (int i = 0; i < keys.size(); i++) {
-            boolean correct = i % 5 < correctPerLevel[i / 5];
-            answers.add(correct ? keys.get(i) : i % 2 == 0 ? null : Integer.valueOf((keys.get(i) + 1) % 4));
+        for (int i = 0; i < questions(paper); i++) {
+            answers.add(i < amount ? keys.get(i) : i % 2 == 0 || i >= keys.size() ? null : Integer.valueOf((keys.get(i) + 1) % 3));
         }
         return answers;
     }
 
-    private JsonNode submit(long user, long id, List<Integer> answers) throws Exception {
-        return call(user, HttpMethod.POST, "/" + id + "/submission", Collections.singletonMap("answers", answers));
+    private static int questions(JsonNode paper) {
+        return paper.findValues("prompt").size();
+    }
+
+    private JsonNode start(long user) throws Exception {
+        return call(user, HttpMethod.POST, "", null).path("data");
+    }
+
+    private JsonNode submit(long user, JsonNode paper, List<Integer> answers, boolean listening) throws Exception {
+        Map<String, Object> body = new HashMap<>(Map.of("listening", listening));
+        body.put("answers", answers);
+        return call(user, HttpMethod.POST, "/" + paper.path("testId").asLong() + "/stages/" + paper.path("stage").asInt(), body);
     }
 
     private JsonNode call(long user, HttpMethod method, String path, Map<String, ?> body) throws Exception {

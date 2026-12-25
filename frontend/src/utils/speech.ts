@@ -15,8 +15,93 @@ export function speak(text: string) {
 }
 
 export function stopSpeaking() {
+  round++
   if (canSpeak) speechSynthesis.cancel()
 }
+
+/** Goes up whenever speaking stops, so that a dialogue notices it has been interrupted. */
+let round = 0
+/** Kept here because Chrome forgets the events of an utterance nobody refers to. */
+let current: SpeechSynthesisUtterance | null = null
+
+const WOMEN = /female|aria|jenny|zira|samantha|ava\b|emma|michelle|sonia|libby|susan|hazel|karen|moira|tessa|victoria/i
+const MEN = /\bmale|guy\b|david|mark\b|ryan|daniel|alex\b|andrew|brian|christopher|eric\b|roger|steffan|thomas|george|james/i
+
+/** Browsers load their voices late. The best ones come first, those that need a foreign server last. */
+async function englishVoices() {
+  let all = speechSynthesis.getVoices()
+  if (!all.length) {
+    await new Promise<void>((resolve) => {
+      speechSynthesis.addEventListener('voiceschanged', () => resolve(), { once: true })
+      setTimeout(resolve, 1500)
+    })
+    all = speechSynthesis.getVoices()
+  }
+  const rank = (voice: SpeechSynthesisVoice) => (/natural/i.test(voice.name) ? 0 : voice.localService ? 1 : 2)
+  const english = all.filter((voice) => /^en\b/i.test(voice.lang.replace('_', '-'))).sort((a, b) => rank(a) - rank(b))
+  return { all, english }
+}
+
+/** Some systems name no voices at all and still speak; only a list without English is a clear no. */
+export async function canSpeakEnglish() {
+  if (!canSpeak) return false
+  const { all, english } = await englishVoices()
+  return !all.length || english.length > 0
+}
+
+function say(text: string, voice: SpeechSynthesisVoice | undefined, rate: number, pitch: number) {
+  return new Promise<boolean>((resolve) => {
+    const utterance = new SpeechSynthesisUtterance(text)
+    utterance.lang = voice?.lang ?? 'en-US'
+    if (voice) utterance.voice = voice
+    utterance.rate = rate
+    utterance.pitch = pitch
+    // An unreachable voice may neither start nor report an error.
+    let watch = setTimeout(() => resolve(false), 5000)
+    utterance.onstart = () => {
+      clearTimeout(watch)
+      watch = setTimeout(() => resolve(false), 8000 + text.length * 200)
+    }
+    const finish = (heard: boolean) => {
+      clearTimeout(watch)
+      resolve(heard)
+    }
+    utterance.onend = () => finish(true)
+    utterance.onerror = () => finish(false)
+    current = utterance
+    speechSynthesis.speak(current)
+  })
+}
+
+/**
+ * Reads a dialogue with one voice for each speaker. Every line starts with "W: " or "M: ".
+ * Resolves to true at the end and to false when it was stopped. Throws when nothing could be heard.
+ */
+export async function speakDialogue(script: string, rate: number) {
+  stopSpeaking()
+  const mine = round
+  const { english } = await englishVoices()
+  const local = english.filter((voice) => voice.localService)
+  // When the best voices fail, those installed on the device get a try.
+  for (const voices of local.length && local.length < english.length ? [english, local] : [english]) {
+    const woman = voices.find((voice) => WOMEN.test(voice.name)) ?? voices.find((voice) => !MEN.test(voice.name)) ?? voices[0]
+    const man = voices.find((voice) => !WOMEN.test(voice.name) && MEN.test(voice.name)) ?? voices.find((voice) => voice !== woman) ?? woman
+    const same = woman === man
+    let heard = true
+    for (const line of script.split('\n')) {
+      if (round !== mine) return false
+      const female = line.startsWith('W')
+      heard = await say(line.slice(3), female ? woman : man, rate, same ? (female ? 1.25 : 0.75) : 1)
+      if (round !== mine) return false
+      if (!heard) break
+      await new Promise((resolve) => setTimeout(resolve, 300))
+    }
+    if (heard) return round === mine
+    speechSynthesis.cancel()
+  }
+  throw new Error('这次没能读出来，可以再试一次，或换用 Edge 浏览器')
+}
+
 
 // Not part of TypeScript's DOM types yet.
 type Recognition = {

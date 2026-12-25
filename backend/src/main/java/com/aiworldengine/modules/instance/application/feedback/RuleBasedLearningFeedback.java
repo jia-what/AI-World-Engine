@@ -4,7 +4,9 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+
 
 /**
  * Honest fallback: every improvement quotes a real learner utterance.
@@ -14,7 +16,11 @@ public final class RuleBasedLearningFeedback {
     private static final Pattern THANKS_SLANG = Pattern.compile("\\b(ths|thx|ty|u)\\b", Pattern.CASE_INSENSITIVE);
     private static final Pattern FIRST_TIME_TO_HERE = Pattern.compile("first time to here", Pattern.CASE_INSENSITIVE);
     private static final Pattern INFORMATION_ARE = Pattern.compile("information are", Pattern.CASE_INSENSITIVE);
-    private static final Pattern WANT_REQUEST = Pattern.compile("\\b(i want|i need|give me|change a)\\b", Pattern.CASE_INSENSITIVE);
+    /** One sentence that asks for something bluntly. Group 1 is what the learner asks for. */
+    private static final Pattern WANT_REQUEST = Pattern.compile(
+            "(?:oh,?\\s*)?(?:sorry,?\\s*)?(?:i (?:want|need)(?: to)?\\s+|give me\\s+|(?=change\\s))([^.?!]+)[.?!]*", Pattern.CASE_INSENSITIVE);
+    private static final Pattern STARTS_WITH_VERB = Pattern.compile(
+            "(order|pay|book|buy|see|get|change|ask|take|try|go|know|speak|talk|make|use|have)\\b.*", Pattern.CASE_INSENSITIVE);
 
     private RuleBasedLearningFeedback() {
     }
@@ -72,14 +78,12 @@ public final class RuleBasedLearningFeedback {
             }
             return "Thank you very much.";
         }
-        if (WANT_REQUEST.matcher(trimmed).find()
+        Matcher request = WANT_REQUEST.matcher(trimmed);
+        if (request.matches()
                 && !containsAny(trimmed, "please")
                 && !containsAny(trimmed, "check in", "check-in")) {
-            return "Could I " + trimmed.replaceAll("(?i)^oh,\\s*sorry\\s*", "")
-                    .replaceAll("(?i)^i want to\\s*", "")
-                    .replaceAll("[.?!]+$", "")
-                    .trim()
-                    + ", please?";
+            String wish = request.group(1).trim();
+            return (STARTS_WITH_VERB.matcher(wish).matches() ? "Could I " : "Could I have ") + wish + ", please?";
         }
         return null;
     }

@@ -1,7 +1,7 @@
 <template>
-  <div class="toon study" :class="{ away: map?.moving, leaving }">
-    <WorldMap v-if="paths" :key="mapKey" ref="map" :levels="levels" :start="start" :covered="atlasOpen || bookOpen" @ready="onReady" />
-    <div v-if="!ready" class="cover">
+  <div class="toon study" :class="{ away: map?.moving }">
+    <WorldMap v-if="paths" :key="mapKey" ref="map" :levels="levels" :start="start" :covered="atlasOpen || bookOpen" :emerging="emerging" @ready="onReady" />
+    <div v-if="!ready" class="cover" :class="{ lit: emerging }">
       <section v-if="error" class="toon-card message">
         <h1>地图没有打开</h1>
         <p role="alert">{{ error }}</p>
@@ -9,22 +9,11 @@
       </section>
       <p v-else role="status">正在展开地图…</p>
     </div>
+    <p v-if="waiting" class="hold" role="status">正在进门…</p>
 
     <div v-show="ready" class="hud" :inert="atlasOpen || bookOpen || calendarOpen || map?.moving">
       <header>
-        <div class="menu-box" @keydown.esc="menuOpen = false" @focusout="onMenuBlur">
-          <button type="button" class="toon-panel" :aria-expanded="menuOpen" aria-label="我的菜单" @click="menuOpen = !menuOpen">
-            <ToonIcon name="flag" :size="28" :weight="2" fill="#f6d987" /><strong>{{ level || '我' }}</strong>
-          </button>
-          <nav v-if="menuOpen" class="toon-card menu" aria-label="我的菜单">
-            <p>{{ auth.username }}</p>
-            <RouterLink to="/level-test">{{ level ? `水平测试：${level}` : '水平测试：测一测从哪开始' }}</RouterLink>
-            <RouterLink to="/analytics">学习分析</RouterLink>
-            <RouterLink to="/profile">个人资料</RouterLink>
-            <RouterLink v-if="auth.isAdmin" to="/admin">后台管理</RouterLink>
-            <button type="button" @click="logout">退出登录</button>
-          </nav>
-        </div>
+        <MyMenu />
         <div v-if="map" class="toon-panel where">
           <button type="button" class="turn" :disabled="map.map === 0" aria-label="上一张地图" @click="map.travel(map.map - 1)">
             <ToonIcon name="left" :size="20" :weight="3.4" />
@@ -86,13 +75,7 @@
             </div>
           </template>
         </main>
-        <nav class="dock" aria-label="主导航">
-          <RouterLink to="/study" aria-current="page"><ToonIcon name="map" />闯关</RouterLink>
-          <RouterLink to="/scenarios"><ToonIcon name="talk" />情景</RouterLink>
-          <RouterLink to="/vocabulary"><ToonIcon name="book" />生词本</RouterLink>
-          <RouterLink to="/corrections"><ToonIcon name="pen" />纠错</RouterLink>
-          <RouterLink to="/my-learning"><ToonIcon name="chart" />记录</RouterLink>
-        </nav>
+        <MainDock />
       </div>
     </div>
 
@@ -120,7 +103,12 @@ import { attendance, enterStep, studyPaths, type CalendarView, type StudyPath } 
 import { useAuthStore } from '../../stores/auth'
 import { mapName } from '../../world/lands'
 import { toLevels, type Level } from '../../world/levels'
+import MainDock from '../../world/MainDock.vue'
 import MapAtlas from '../../world/MapAtlas.vue'
+import MyMenu from '../../world/MyMenu.vue'
+import { passage } from '../../world/passage'
+import { loadPicture } from '../../world/pictures'
+import { roomOf } from '../../world/places'
 import { useToonStyle } from '../../world/toon'
 import ToonIcon from '../../world/ToonIcon.vue'
 import WorldMap from '../../world/WorldMap.vue'
@@ -136,17 +124,19 @@ const map = ref<InstanceType<typeof WorldMap>>()
 const mapKey = ref(0)
 const paths = ref<StudyPath[] | null>(null)
 const recommended = ref<string[]>([])
-const level = ref('')
 const dueCount = ref<number | null>(null)
 const error = ref('')
 /** The pictures of the first map are there. */
 const ready = ref(false)
 const start = ref(0)
 const busy = ref(false)
-const leaving = ref(false)
+/** The light covers the map, but the server has not answered yet. */
+const waiting = ref(false)
+/** He comes back out of a conversation. */
+const emerging = ref(passage.lit)
+passage.lit = false
 const notice = ref('')
 const atlasOpen = ref(false)
-const menuOpen = ref(false)
 
 const levels = computed(() => toLevels(paths.value ?? [], recommended.value))
 const won = computed(() => levels.value.filter((item) => item.state === 'done').length)
@@ -183,7 +173,7 @@ async function load() {
   try {
     // The level test only marks recommended paths; the map works without it.
     const [list, overview] = await Promise.all([studyPaths(), getLevelOverview().catch(() => null)])
-    level.value = overview?.latest?.level ?? ''
+    auth.level = overview?.latest?.level ?? ''
     recommended.value = overview?.latest?.paths.map((path) => path.id) ?? []
     paths.value = list
   } catch (e) {
@@ -213,7 +203,7 @@ function onReady() {
     await map.value?.goTo(target)
     await nextTick()
     notice.value = text
-  }, 1000)
+  }, emerging.value ? 2100 : 1000)
 }
 watch(() => map.value?.selected, () => { if (ready.value) notice.value = '' })
 
@@ -226,22 +216,26 @@ function goToMap(to: number) {
 async function open(request: () => Promise<number>) {
   if (busy.value || !current.value) return
   busy.value = true
-  const { key, state } = current.value
+  const { key, state, step } = current.value
+  // Fetched while he is still walking to the door, like the server's answer. The next page reports a failure.
+  loadPicture(roomOf(step.place)).catch(() => {})
+  import('./InteractionView.vue').catch(() => {})
+  const walk = map.value?.goIn().then(() => later(() => { waiting.value = busy.value }, 700))
   try {
-    // The server answers while he is still walking to the door.
-    const [id] = await Promise.all([request(), map.value?.approach()])
+    const [id] = await Promise.all([request(), walk])
     sessionStorage.setItem(spotKey, JSON.stringify({ key, passed: state === 'done' } satisfies Spot))
-    leaving.value = true
-    await new Promise<void>((resolve) => later(resolve, 260))
     await router.push(`/instances/${id}`)
   } catch (e) {
-    leaving.value = false
-    map.value?.closeIn(false)
+    // Let him arrive first, then bring him back out.
+    await walk
+    waiting.value = false
+    void map.value?.comeOut()
     ElMessage.error(e instanceof Error ? e.message : '请稍后重试')
     // An administrator may have changed the path in the meantime.
     paths.value = await studyPaths().catch(() => paths.value)
   } finally {
     busy.value = false
+    waiting.value = false
   }
 }
 function enter() {
@@ -312,15 +306,6 @@ function onNewDay() {
 }
 const loadReview = () => reviewToday().then((today) => { dueCount.value = today.dueCount }, () => {})
 
-// ---- menu
-function onMenuBlur(event: FocusEvent) {
-  if (!(event.currentTarget as HTMLElement).contains(event.relatedTarget as Node | null)) menuOpen.value = false
-}
-function logout() {
-  auth.logout()
-  void router.push({ name: 'login' })
-}
-
 let clock: number | undefined
 onMounted(() => {
   void load()
@@ -338,25 +323,19 @@ onUnmounted(() => {
 
 <style scoped>
 .study { height: 100vh; height: 100dvh; min-height: 520px; overflow: hidden; background: #8fae55 }
-.study::after { content: ''; position: absolute; inset: 0; z-index: 500; background: #f5f7fb; opacity: 0; pointer-events: none; transition: opacity 0.25s }
-.study.leaving::after { opacity: 1 }
 .away :deep(.spot) { opacity: 0; pointer-events: none }
 .away .hud { opacity: 0 }
 
 .cover { position: absolute; inset: 0; z-index: 310; display: grid; place-items: center; padding: 20px; font-size: 22px; color: #fff7e2; background: #6d8b3c }
+.cover.lit { color: var(--soft); background: #ffefc2 }
+.hold { position: absolute; inset: 0; z-index: 430; display: grid; place-items: center; margin: 0; font-size: 22px; color: var(--soft) }
 .message { max-width: 420px; padding: 24px 30px 30px; font-size: 16px; color: var(--ink); text-align: center }
 .message h1 { margin: 0; font-size: 26px }
 
 .hud { position: absolute; inset: 0; z-index: 300; display: flex; flex-direction: column; justify-content: space-between; padding: 20px 26px 24px; pointer-events: none; transition: opacity 0.25s }
 .hud header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px }
-.hud .toon-panel, .hud .toon-card, .dock { pointer-events: auto }
+.hud .toon-panel, .hud .toon-card { pointer-events: auto }
 .stats { display: flex; gap: 10px }
-
-.menu-box { position: relative }
-.menu { position: absolute; left: 0; top: 68px; z-index: 5; display: grid; min-width: 250px; padding: 14px }
-.menu p { margin: 0; padding: 2px 12px 8px; color: var(--soft); overflow-wrap: anywhere }
-.menu a, .menu button { padding: 8px 12px; font-size: 17px; font-weight: 900; text-align: left; border-radius: 12px }
-.menu a:hover, .menu button:hover { background: #f6d98799 }
 
 .where { gap: 10px; padding: 0 7px }
 .name { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 12px }
@@ -376,10 +355,6 @@ onUnmounted(() => {
 .info li { font-size: 13px; line-height: 1.35; color: var(--soft) }
 .info li i { margin-bottom: 3px }
 .acts { flex: 1 0 178px; display: flex; flex-direction: column; align-items: center; gap: 14px }
-
-.dock { display: flex; gap: 4px; padding: 8px; background: var(--blue) var(--paper); background-blend-mode: multiply; border: 4px solid var(--ink); border-radius: 28px 24px 30px 23px / 24px 29px 23px 28px; box-shadow: 0 7px 0 var(--ink), 0 18px 30px #2b1f1840 }
-.dock a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 62px; height: 60px; font-size: 14px; color: #fff7e2; border-radius: 17px 15px 18px 14px }
-.dock a[aria-current='page'] { background: var(--yellow); color: var(--ink); box-shadow: inset 0 0 0 2.5px var(--ink) }
 
 .shade { position: absolute; inset: 0; z-index: 380; display: grid; place-items: center; padding: 16px; overflow: auto; background: #2b1f1899 }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
@@ -401,7 +376,6 @@ onUnmounted(() => {
   .info .path { font-size: 14px }
   .acts { flex: 1 1 100%; flex-flow: row wrap; justify-content: center; gap: 12px }
   .acts .toon-key { flex: 1 1 40%; width: auto; height: 50px }
-  .dock a { width: 60px; height: 56px }
 }
 @media (max-width: 760px) and (max-height: 740px) {
   .level { padding: 10px 16px 14px; row-gap: 8px }

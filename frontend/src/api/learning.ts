@@ -88,6 +88,7 @@ export async function getInstance(instanceId: number | string) {
       instanceId: number
       scenarioId: number
       title?: string
+      place?: string
       lifecycleStatus?: string
       stateVersion?: number
       communicationGoal?: string
@@ -168,6 +169,7 @@ export type ScenarioItem = {
   summary: string
   difficulty: string
   topic: string
+  place: string
   communicationGoal?: string
 }
 

@@ -10,7 +10,7 @@ const swap = (s, list) => { for (const [a, b] of list) { if (!s.includes(a)) thr
 // ---- anything drawn alone on a clear background. Ground point: 50% across, 78% down.
 const FROST = ['#5d7f78', '#a9c4bf', '#fbfdfd'], PALE = ['#7b8f8a', '#c3d3d1', '#ffffff']
 // Snow lies on whatever faces up
-const snowy = () => swap(comp, [['if(s < .5) a = stuff(a, w3, n3, kd, df);', 'if(s < .5) { a = stuff(a, w3, n3, kd, df); if(kd != 2. && kd != 3.) a = mix(a, vec3(.93,.96,1.), smoothstep(.44,.60, n3.y + (fbm(w3.xz*1.5)-.5)*.55)); }']])
+export const snowy = () => swap(comp, [['if(s < .5) a = stuff(a, w3, n3, kd, df);', 'if(s < .5) { a = stuff(a, w3, n3, kd, df); if(kd != 2. && kd != 3.) a = mix(a, vec3(.93,.96,1.), smoothstep(.44,.60, n3.y + (fbm(w3.xz*1.5)-.5)*.55)); }']])
 export const alone = (make, F, pitch, key = [0.72, 0.76, 0.74], snow = false) => (W, H) => {
   const scene = new T.Scene(); make(scene)
   const D = 60, cam = new T.PerspectiveCamera(2 * Math.atan(F / 2 / D) * 57.2958, W / H, 5, 200), f = V(0, -Math.sin(pitch), -Math.cos(pitch)), up = V(0, Math.cos(pitch), -Math.sin(pitch)), at = V(0, 0, 0).addScaledVector(up, F * 0.28); cam.position.copy(at).addScaledVector(f, -D); cam.lookAt(at); cam.updateMatrixWorld()

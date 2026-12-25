@@ -27,6 +27,9 @@ const SHAPES = {
   check: 'M5 13l5 5 9-11',
   play: 'M7 5l11 7-11 7z',
   lock: 'M6 11h12v9H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11',
+  log: 'M4 5h16v11H11l-5 4v-4H4zM8 9h8M8 12h5',
+  pause: 'M8 5v14M16 5v14',
+  mic: 'M12 3a3 3 0 0 1 3 3v5a3 3 0 0 1-6 0V6a3 3 0 0 1 3-3zM5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21',
   close: 'M6 6l12 12M18 6L6 18',
 }
 </script>

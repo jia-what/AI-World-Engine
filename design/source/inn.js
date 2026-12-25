@@ -10,7 +10,7 @@ const vary = (c, k = 0.12) => mix(c, rnd() < 0.5 ? '#ffffff' : '#2a1d18', rnd() 
 const stroke = (pts, r, c, kind = K.WOOD) => mesh(sweep(pts, () => r, { seg: 10, steps: 30 }), c, kind)
 
 /** A level camera whose horizon sits at a chosen height in the picture, so moving forward is a plain enlargement about that point. */
-const lens = (W, H, { eye, z, D, tall, horizon }) => {
+export const lens = (W, H, { eye, z, D, tall, horizon }) => {
   const full = 2 * Math.max(horizon, 1 - horizon), cam = new T.PerspectiveCamera(2 * Math.atan((tall * full) / 2 / D) * 57.29578, W / (H * full), 0.6, 420)
   cam.position.set(0, eye, z); cam.lookAt(0, eye, z - 1); cam.setViewOffset(W, H * full, 0, H * full / 2 - horizon * H, W, H); cam.updateMatrixWorld(); return cam
 }
@@ -41,7 +41,7 @@ export const front = (W, H) => {
 }
 
 // ---- the room
-const bottle = new T.LatheGeometry(P2([[0.001, 0], [0.05, 0], [0.055, 0.02], [0.055, 0.2], [0.02, 0.27], [0.018, 0.36], [0.024, 0.365], [0.024, 0.385], [0.001, 0.385]]), 18), jar = new T.LatheGeometry(P2([[0.001, 0], [0.07, 0], [0.078, 0.03], [0.078, 0.15], [0.06, 0.18], [0.06, 0.21], [0.001, 0.21]]), 18), cup = new T.LatheGeometry(P2([[0.001, 0], [0.03, 0], [0.05, 0.02], [0.055, 0.09], [0.048, 0.09], [0.042, 0.03], [0.001, 0.025]]), 18), dish = new T.LatheGeometry(P2([[0.001, 0], [0.09, 0], [0.16, 0.025], [0.155, 0.035], [0.09, 0.012], [0.001, 0.012]]), 28)
+export const bottle = new T.LatheGeometry(P2([[0.001, 0], [0.05, 0], [0.055, 0.02], [0.055, 0.2], [0.02, 0.27], [0.018, 0.36], [0.024, 0.365], [0.024, 0.385], [0.001, 0.385]]), 18), jar = new T.LatheGeometry(P2([[0.001, 0], [0.07, 0], [0.078, 0.03], [0.078, 0.15], [0.06, 0.18], [0.06, 0.21], [0.001, 0.21]]), 18), cup = new T.LatheGeometry(P2([[0.001, 0], [0.03, 0], [0.05, 0.02], [0.055, 0.09], [0.048, 0.09], [0.042, 0.03], [0.001, 0.025]]), 18), dish = new T.LatheGeometry(P2([[0.001, 0], [0.09, 0], [0.16, 0.025], [0.155, 0.035], [0.09, 0.012], [0.001, 0.012]]), 28)
 export const ROOM = { eye: 1.6, z: 7, D: 11.4, tall: 5.2, horizon: 0.42 }
 export const inside = (W, H) => {
   const scene = new T.Scene(), glow = []; reseed(2024); facing.v = [0, 0.4, 1]; const Z = -4.4, X = 4.35, TOP = 3.72, green = '#4d7347', wood = '#8c5a38', dark = '#6a4229', cam = lens(W, H, ROOM)

@@ -84,7 +84,7 @@ class TaskLabelTest {
 
     private void useRules(String rules) {
         when(scenarios.findVersionBundle(3L)).thenReturn(Map.of(
-                "rulesJson", rules, "completionRulesJson", "{\"requiredFlags\":[\"providedName\"]}"));
+                "place", "hotel", "rulesJson", rules, "completionRulesJson", "{\"requiredFlags\":[\"providedName\"]}"));
     }
 
     @Test
@@ -94,6 +94,8 @@ class TaskLabelTest {
         var detail = json.readTree(json.write(service.getDetail(1L)));
         assertEquals("告知预订姓名", detail.path("taskLabels").path(0).path("label").asText());
         assertEquals(1, detail.path("taskLabels").size());
+        assertEquals("hotel", detail.path("place").asText());
+
         assertFalse(detail.toString().contains("mustStayInRole"));
 
         for (String older : new String[]{"{}", "{\"taskLabels\":\"broken\"}"}) {

@@ -192,13 +192,14 @@
       "summary": "Practice checking into a hotel",
       "difficulty": "A2",
       "topic": "hotel",
+      "place": "hotel",
       "communicationGoal": "Successfully check in and get the room key"
     }
   ]
 }
 ```
 
-只返回 `published` 情景。
+只返回 `published` 情景。`place` 是情景所在的建筑，页面用它选择图片。
 
 ### 5.2 `GET /scenarios/{scenarioId}`
 
@@ -211,7 +212,9 @@
   "summary": "...",
   "difficulty": "A2",
   "topic": "hotel",
+  "place": "hotel",
   "learnerRole": "Traveler",
+
   "aiRole": "Front desk clerk",
   "background": "...",
   "communicationGoal": "...",
@@ -274,6 +277,7 @@
   "instanceId": 1001,
   "scenarioId": 10,
   "title": "Hotel Check-in",
+  "place": "hotel",
   "lifecycleStatus": "active",
   "stateVersion": 3,
   "communicationGoal": "...",
@@ -536,6 +540,25 @@ Controller → InteractionApplicationService → WorldRuntime
 | `PUT /admin/scenarios/{id}/status` | 发布或下架情景 |
 
 个人资料接口从 JWT 取用户编号。后台接口同时校验签发的身份和数据库中的当前管理员角色。账号列表每页最多 20 条。情景下架后，已创建的会话继续读取绑定版本。
+
+## 15. 水平测试
+
+| 接口 | 用途 |
+|---|---|
+| `GET /level-tests/latest` | `unfinished` 表示有没有未完成的测试，`latest` 是最近一次结果 |
+| `POST /level-tests` | 开始测试；有未完成的测试时返回它当前的一段 |
+| `POST /level-tests/{testId}/stages/{stage}` | 交一段答案 `{ "answers": [0, null, 2], "listening": true }`，返回下一段 `paper` 或最终 `result` |
+
+一次测试分三段，第一段 10 题，后两段各 8 题。`answers` 按题目顺序给出选项下标，`null` 表示留空。
+
+1. 第一段：A1–C1 每级 2 道选词题。答对 0–3 题从 A1 开始，4–5 题从 A2 开始，6–7 题从 B1 开始，8 题从 B2 开始，9–10 题从 C1 开始。
+2. 第二段：同一级的 1 则通知、1 篇短文（5 个空）和 2 段对话。
+3. 第三段：题型相同。第二段答对 75% 及以上升一级，不到 50% 降一级，其余留在原级。
+
+第二、三段中，同级的题合并计算，答对 65% 及以上的最高一级就是结果；都没有达到时，结果比所测最低的一级再低一级，最低为 A1。C1 是最高一级，表示 C1 及以上，不单独区分 C2。`listening` 为 `false` 时，这一段的对话题不计分，后面也不再出现。抽题时先选该用户见得最少的题，同一次测试不会重复出现同一篇材料。
+
+正确答案和解析只在测试完成后返回。重复提交已交过的一段不会改变答案，只返回当前进度。
+
 
 ## Document History
 

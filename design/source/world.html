@@ -8,7 +8,8 @@ import * as E from './engine.js'
 import { styles } from './world.js'
 import { desk, pad } from './desk.js'
 import { atlas, atlasTall, post } from './atlas.js'
-Object.assign(styles, { desk, pad, atlas, 'atlas-tall': atlasTall, post })
+import * as J from './journey.js'
+Object.assign(styles, { desk, pad, atlas, 'atlas-tall': atlasTall, post, balloon: J.balloon, 'isle-red': J.isleRed, 'isle-snow': J.isleSnow, 'isle-star': J.isleStar, 'isle-aurora': J.isleAurora, 'cloud-a': J.cloudA, 'cloud-b': J.cloudB, chart: J.chart, stamp: J.stamp, peg: J.peg })
 window.go = async (name, { W = 2000, H = 1000, ss = 2, dome = 40 } = {}) => { const t = performance.now(), s = styles[name](W, H), cv = await E.shoot({ ...s, ss, dome }); return { name, size: await E.save(name, cv), nodes: s.nodes, extra: s.extra, ms: Math.round(performance.now() - t) } }
 // How far down the frame each building's top edge is, so a label can sit right above it
 window.top0 = (name) => { const c = document.querySelector('[title="' + name + '"]'), D = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let y = 0; y < c.height; y++) { let n = 0; for (let x = 0; x < c.width; x++) if (D[(y * c.width + x) * 4 + 3] > 200) n++; if (n > 8) return +(y / c.height * 100).toFixed(1) } }

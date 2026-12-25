@@ -45,7 +45,8 @@ http.interceptors.response.use(
     const status = error.response?.status
     const accessError = status === 403 ? FRIENDLY.FORBIDDEN : status === 401 ? FRIENDLY.UNAUTHORIZED : undefined
     const validationMessage = code === 'VALIDATION_ERROR' ? serverMessage : undefined
-    const message = validationMessage || (code && FRIENDLY[code]) || serverMessage || accessError || error.message || '请求失败'
+    const unanswered = error.response ? undefined : error.code === 'ECONNABORTED' ? '服务器响应超时，请稍后重试' : '连接不上服务器，请检查网络后重试'
+    const message = validationMessage || (code && FRIENDLY[code]) || serverMessage || accessError || unanswered || error.message || '请求失败'
     const err = new Error(message) as Error & { code?: string }
     err.code = code
     // Ignore late answers to requests that were sent before signing in again.

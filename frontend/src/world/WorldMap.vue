@@ -40,6 +40,7 @@
     </div>
   </div>
   <canvas ref="wind" class="wind" aria-hidden="true" />
+  <i ref="light" class="light" aria-hidden="true" />
   <p ref="title" class="arrive" aria-hidden="true">{{ mapName(map) }}</p>
   <button v-if="moving" type="button" class="skip" @click="scene?.skip()"><span>点一下跳过</span></button>
 </template>
@@ -48,12 +49,18 @@
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import { landOf, LEVELS_PER_MAP, mapCount, mapName } from './lands'
 import { firstStop, type Level } from './levels'
-import { MapScene } from './MapScene'
+import { MapScene, type Door } from './MapScene'
 import { loadPictures, picture } from './pictures'
 import { placeKey, PLACES, SITE_TOP } from './places'
 import ToonIcon from './ToonIcon.vue'
 
-const props = defineProps<{ levels: Level[]; start: number; covered: boolean }>()
+const props = defineProps<{
+  levels: Level[]
+  start: number
+  covered: boolean
+  /** He comes out of the house he starts at. */
+  emerging: boolean
+}>()
 const emit = defineEmits<{ ready: [] }>()
 
 const ICONS = { done: 'check', next: 'play', open: 'play', locked: 'lock' } as const
@@ -63,6 +70,7 @@ const view = ref<HTMLElement>()
 const pano = ref<HTMLElement>()
 const hero = ref<HTMLElement>()
 const title = ref<HTMLElement>()
+const light = ref<HTMLElement>()
 const wind = ref<HTMLCanvasElement>()
 const scene = shallowRef<MapScene>()
 
@@ -156,13 +164,29 @@ async function travel(to: number, level = firstStop(props.levels, to)) {
   moving.value = false
 }
 
-/** Walks to the door of the selected house. `closeIn(false)` moves the camera back. */
-async function approach() {
+// ---- through the door
+function doorOf(level: Level): Door {
+  const [x, y, height] = landOf(level.map).plots[level.slot]
+  const { door, outdoors = false } = PLACES[placeKey(level.step.place)]
+  // The picture is square, and the landscape is twice as wide as high.
+  return { x: x + ((door[0] / 100 - 0.5) * height) / 2, y: y + (door[1] / 100 - 0.78) * height, outdoors }
+}
+// A hidden browser tab shows no frames; the page must go on anyway.
+const atMost = (seconds: number, movement: Promise<void>) =>
+  Promise.race([movement, new Promise<void>((resolve) => setTimeout(resolve, seconds * 1000))])
+
+/** Walks into the selected house. The screen stays filled with light until `comeOut()` or the next page. */
+async function goIn() {
   const level = props.levels[selected.value]
   if (!level || !scene.value) return
   moving.value = true
-  // A hidden browser tab shows no frames; the conversation must open anyway.
-  await Promise.race([scene.value.approach(level.slot), new Promise((resolve) => setTimeout(resolve, 5000))])
+  await atMost(5, scene.value.goIn(level.slot, doorOf(level)))
+}
+async function comeOut() {
+  const level = props.levels[selected.value]
+  if (!level || !scene.value) return
+  moving.value = true
+  await atMost(3, scene.value.comeOut(doorOf(level)))
   moving.value = false
 }
 
@@ -176,9 +200,10 @@ onMounted(async () => {
   await loadPictures(picturesOf(map.value))
   if (!view.value) return
   scene.value = new MapScene({
-    view: view.value, pano: pano.value!, hero: hero.value!, title: title.value!, wind: wind.value!,
+    view: view.value, pano: pano.value!, hero: hero.value!, title: title.value!, light: light.value!, wind: wind.value!,
   }, landOf(map.value), Math.max(0, selected.value) % LEVELS_PER_MAP)
   scene.value.covered = props.covered
+  if (props.emerging) void comeOut()
   emit('ready')
   // Afterwards fetch what the next journey needs, one thing after the other.
   await scene.value.loadWind()
@@ -187,7 +212,7 @@ onMounted(async () => {
 onBeforeUnmount(() => scene.value?.destroy())
 
 defineExpose({
-  map, maps, selected, moving, goTo, travel, approach, closeIn: (close: boolean) => scene.value?.closeIn(close),
+  map, maps, selected, moving, goTo, travel, goIn, comeOut, closeIn: (close: boolean) => scene.value?.closeIn(close),
 })
 </script>
 
@@ -289,6 +314,19 @@ defineExpose({
   paint-order: stroke fill;
   opacity: 0;
   pointer-events: none;
+}
+/* Its solid middle has the colour in which the conversation page begins. */
+.light {
+  position: absolute;
+  left: -200px;
+  top: -200px;
+  z-index: 420;
+  width: 400px;
+  height: 400px;
+  background: radial-gradient(closest-side, #ffefc2 46%, #ffdf96b3 60%, #ffcf6b00);
+  opacity: 0;
+  pointer-events: none;
+  will-change: transform;
 }
 .skip { position: absolute; inset: 0; z-index: 400; display: flex; align-items: flex-end; justify-content: center; width: 100%; padding-bottom: 26px }
 .skip span { padding: 4px 14px; font-size: 14px; color: #fff7e2; background: #2b1f18cc; border-radius: 12px }

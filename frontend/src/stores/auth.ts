@@ -10,6 +10,8 @@ export const useAuthStore = defineStore('auth', () => {
   const username = ref('')
   const userId = ref<number | null>(null)
   const role = ref('')
+  /** Result of the latest level test, once a page has asked for it. */
+  const level = ref('')
 
   const saved = localStorage.getItem(USER_KEY)
   if (saved) {
@@ -35,6 +37,7 @@ export const useAuthStore = defineStore('auth', () => {
     username.value = res.data.user.username
     userId.value = res.data.user.userId
     role.value = res.data.user.role
+    level.value = ''
     localStorage.setItem(TOKEN_KEY, token.value)
     localStorage.setItem(
       USER_KEY,
@@ -54,9 +57,10 @@ export const useAuthStore = defineStore('auth', () => {
     username.value = ''
     userId.value = null
     role.value = ''
+    level.value = ''
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(USER_KEY)
   }
 
-  return { token, username, userId, isAuthenticated, isAdmin, login, register, logout }
+  return { token, username, userId, level, isAuthenticated, isAdmin, login, register, logout }
 })

@@ -1,0 +1,16 @@
+<!doctype html>
+<meta charset="utf-8"><title>rooms</title>
+<style>body{margin:0;background:#8fae55}canvas{display:block;width:100%;margin-bottom:6px}</style>
+<div id="out"></div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
+<script type="module">
+import * as E from './engine.js'
+import { room, street } from './rooms.js'
+/** await go('coffee', 2400, 1350): one room with a soft bloom around each lamp, saved as r-coffee. */
+window.go = async (name, W = 2400, H = 1350, ss = 2, dome = 40, tag = '') => {
+  const t = performance.now(), s = name === 'directions' ? street(W, H) : room(name)(W, H), cv = await E.shoot({ ...s, ss, dome }), g = cv.getContext('2d'); g.globalCompositeOperation = 'screen'
+  for (const [x, y, r, c] of s.nodes.glow) { const X = (x / 100) * W, Y = (y / 100) * H, R = (r / 100) * H, l = g.createRadialGradient(X, Y, 0, X, Y, R); l.addColorStop(0, c + 'a0'); l.addColorStop(0.18, c + '48'); l.addColorStop(0.5, c + '16'); l.addColorStop(1, c + '00'); g.fillStyle = l; g.fillRect(X - R, Y - R, 2 * R, 2 * R) }
+  g.globalCompositeOperation = 'source-over'; return { size: await E.save('r-' + name + tag, cv, 0.86), ms: Math.round(performance.now() - t) }
+}
+window.ready = true
+</script>

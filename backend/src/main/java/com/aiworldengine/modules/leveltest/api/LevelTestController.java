@@ -34,14 +34,17 @@ public class LevelTestController {
         return ApiResponse.ok(service.start(user()), requestId(request));
     }
 
-    @PostMapping("/{id}/submission")
-    public ApiResponse<LevelTestService.Result> submit(
-            @PathVariable long id, @Valid @RequestBody Submission body, HttpServletRequest request) {
-        return ApiResponse.ok(service.submit(user(), id, body.answers()), requestId(request));
+    /** Hands in one stage and returns the next one, or the result after the last. */
+    @PostMapping("/{id}/stages/{stage}")
+    public ApiResponse<LevelTestService.Step> submit(@PathVariable long id, @PathVariable int stage,
+                                                     @Valid @RequestBody Submission body, HttpServletRequest request) {
+        return ApiResponse.ok(service.submit(user(), id, stage, body.answers(), body.listening()), requestId(request));
     }
 
-    public record Submission(@NotNull(message = "请提交答案") @Size(max = 100, message = "答案数量无效") List<Integer> answers) {
+    public record Submission(@NotNull(message = "请提交答案") @Size(max = 100, message = "答案数量无效") List<Integer> answers,
+                             @NotNull(message = "请说明能否听到声音") Boolean listening) {
     }
+
 
     private static long user() {
         return SecurityUtils.currentUser().getUserId();

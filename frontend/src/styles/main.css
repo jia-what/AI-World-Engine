@@ -1,6 +1,6 @@
 :root {
   color: #1f2937;
-  background: #f5f7fb;
+  background: #ece2c6;
   font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
 }
 
@@ -12,83 +12,10 @@ body {
   margin: 0;
 }
 
-.app-shell {
-  min-height: 100vh;
-}
-
-.app-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 16px;
-  padding: 14px 28px;
-  background: #17365d;
-  color: #fff;
-}
-
-.brand {
-  font-weight: 700;
-  cursor: pointer;
-  flex-shrink: 0;
-}
-
-.nav {
-  display: flex;
-  gap: 16px;
-  flex: 1;
-  margin-left: 24px;
-}
-
-.nav a {
-  white-space: nowrap;
-  color: rgba(255, 255, 255, 0.85);
-  text-decoration: none;
-  font-size: 14px;
-}
-
-.nav a.router-link-active {
-  color: #fff;
-  font-weight: 600;
-  text-decoration: underline;
-  text-underline-offset: 4px;
-}
-
-.header-actions {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  flex-shrink: 0;
-}
-
-.username {
-  opacity: 0.9;
-}
-
-@media (max-width: 980px) {
-  .app-header {
-    flex-wrap: wrap;
-    padding-inline: 16px;
-  }
-
-  .nav {
-    order: 1;
-    flex-basis: 100%;
-    flex-wrap: wrap;
-    margin-left: 0;
-  }
-
-  .username {
-    max-width: 100px;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-  }
-}
-
 .app-main {
   max-width: 960px;
   margin: 0 auto;
-  padding: 24px 16px 48px;
+  padding: 96px 16px 130px;
 }
 
 .page-card {

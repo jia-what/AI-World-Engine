@@ -43,7 +43,8 @@ class LearnerLifecycleFlowTest {
                 CREATE TABLE users(id BIGINT PRIMARY KEY, status VARCHAR(16));
                 INSERT INTO users VALUES(1,'active'),(2,'active');
                 CREATE TABLE scenarios(id BIGINT PRIMARY KEY, title VARCHAR(128), summary VARCHAR(512),
-                    difficulty VARCHAR(32), topic VARCHAR(64), publish_status VARCHAR(32), current_version_id BIGINT);
+                    difficulty VARCHAR(32), topic VARCHAR(64), place VARCHAR(32), publish_status VARCHAR(32),
+                    current_version_id BIGINT);
                 CREATE TABLE scenario_versions(id BIGINT PRIMARY KEY, scenario_id BIGINT, background VARCHAR(500),
                     learner_role VARCHAR(128), ai_role VARCHAR(128), communication_goal VARCHAR(500),
                     opening_text VARCHAR(500), rules_json VARCHAR(2000), completion_rules_json VARCHAR(500));
@@ -59,8 +60,8 @@ class LearnerLifecycleFlowTest {
                     client_turn_key VARCHAR(128), status VARCHAR(32), input_text VARCHAR(500), failure_code VARCHAR(64),
                     failure_message VARCHAR(500), committed_event_id BIGINT, created_at TIMESTAMP, finished_at TIMESTAMP,
                     attempt_token VARCHAR(36), attempt_started_at TIMESTAMP);
-                INSERT INTO scenarios VALUES(10,'Hotel','Check in','A2','hotel','published',11),
-                    (20,'Hidden','Draft','A2','draft','draft',21);
+                INSERT INTO scenarios VALUES(10,'Hotel','Check in','A2','hotel','hotel','published',11),
+                    (20,'Hidden','Draft','A2','draft','house','draft',21);
                 INSERT INTO scenario_versions VALUES
                     (11,10,'Lobby','Traveler','Clerk','Check in','Welcome',
                      '{"mustStayInRole":true,"taskLabels":{"providedName":"告知预订姓名"}}','{"requiredFlags":["providedName"]}'),
@@ -76,10 +77,13 @@ class LearnerLifecycleFlowTest {
     void visitorsBrowsePublishedScenariosButCannotPracticeOrSeeDrafts() throws Exception {
         mvc.perform(get("/api/v1/scenarios")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items.length()").value(1))
-                .andExpect(jsonPath("$.data.items[0].scenarioId").value(10));
+                .andExpect(jsonPath("$.data.items[0].scenarioId").value(10))
+                .andExpect(jsonPath("$.data.items[0].place").value("hotel"));
         mvc.perform(get("/api/v1/scenarios/10")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.title").value("Hotel"))
+                .andExpect(jsonPath("$.data.place").value("hotel"))
                 .andExpect(jsonPath("$.data.rulesJson").doesNotExist());
+
         mvc.perform(get("/api/v1/scenarios/20")).andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
 
         mvc.perform(post("/api/v1/instances").contentType("application/json").content("{\"scenarioId\":10}"))

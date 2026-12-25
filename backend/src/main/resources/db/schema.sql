@@ -267,25 +267,45 @@ CREATE TABLE IF NOT EXISTS interaction_hints (
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 -- Level test: a question bank, the tests taken, and the answers of each test.
+-- kind: cloze (a text with gaps), notice (something short to read) or dialogue (read aloud by the browser).
+CREATE TABLE IF NOT EXISTS level_passages (
+  id           BIGINT PRIMARY KEY AUTO_INCREMENT,
+  code         VARCHAR(16)   NOT NULL UNIQUE,
+  level        VARCHAR(2)    NOT NULL,
+  kind         VARCHAR(16)   NOT NULL,
+  body         VARCHAR(1000) NOT NULL,
+  created_at   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_passage_level (level, kind)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- A question without a passage tests the use of English. Inactive questions only appear in old results.
 CREATE TABLE IF NOT EXISTS level_questions (
   id           BIGINT PRIMARY KEY AUTO_INCREMENT,
   code         VARCHAR(16)  NOT NULL UNIQUE,
   level        VARCHAR(2)   NOT NULL,
+  passage_id   BIGINT       NULL,
   prompt       VARCHAR(300) NOT NULL,
   option_a     VARCHAR(100) NOT NULL,
   option_b     VARCHAR(100) NOT NULL,
   option_c     VARCHAR(100) NOT NULL,
-  option_d     VARCHAR(100) NOT NULL,
+  option_d     VARCHAR(100) NULL,
   answer_index TINYINT      NOT NULL,
   explanation  VARCHAR(300) NOT NULL,
+  active       BOOLEAN      NOT NULL DEFAULT TRUE,
   created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
-  KEY idx_question_level (level)
+  KEY idx_question_level (level),
+  CONSTRAINT fk_level_question_passage FOREIGN KEY (passage_id) REFERENCES level_passages(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
+-- stage: the one being answered, 1 to 3; 0 marks tests from before there were stages.
+-- listening is FALSE when the learner could not hear the dialogues.
 CREATE TABLE IF NOT EXISTS level_tests (
   id           BIGINT PRIMARY KEY AUTO_INCREMENT,
   user_id      BIGINT     NOT NULL,
+  stage        TINYINT    NOT NULL DEFAULT 0,
+  listening    BOOLEAN    NOT NULL DEFAULT TRUE,
   result_level VARCHAR(2) NULL,
   created_at   DATETIME   NOT NULL DEFAULT CURRENT_TIMESTAMP,
   finished_at  DATETIME   NULL,
@@ -297,8 +317,10 @@ CREATE TABLE IF NOT EXISTS level_tests (
 CREATE TABLE IF NOT EXISTS level_test_answers (
   test_id      BIGINT  NOT NULL,
   position     INT     NOT NULL,
+  stage        TINYINT NOT NULL DEFAULT 0,
   question_id  BIGINT  NOT NULL,
   chosen_index TINYINT NULL,
+
   PRIMARY KEY (test_id, position),
   UNIQUE KEY uk_level_test_question (test_id, question_id),
   CONSTRAINT fk_level_answer_test FOREIGN KEY (test_id) REFERENCES level_tests(id),

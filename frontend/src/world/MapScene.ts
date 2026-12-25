@@ -8,10 +8,15 @@ type Parts = {
   /** Three pictures: standing, walking right, walking left. */
   hero: HTMLElement
   title: HTMLElement
+  /** The light that comes out of a door. */
+  light: HTMLElement
   wind: HTMLCanvasElement
 }
 
 type Point = { x: number; y: number }
+/** A door on the map, in percent of the landscape. */
+export type Door = Point & { outdoors: boolean }
+type Passage = { door: Door; into: boolean; start: number; seconds: number; done: () => void }
 type Walk = { from: number; to: number; start: number; seconds: number }
 type Journey = {
   land: Land
@@ -26,6 +31,8 @@ type Journey = {
 
 const WALK_FRAMES = 16
 const NARROW = 760
+/** Radius of the solid middle of the light, in pixels of its own box. */
+const LIGHT_CORE = 92
 const clamp = (n: number, low: number, high: number) => Math.min(Math.max(n, low), Math.max(low, high))
 
 /**
@@ -45,13 +52,13 @@ export class MapScene {
   private facing: 1 | -1 = 1
   private walk: Walk | null = null
   private journey: Journey | null = null
+  private passage: Passage | null = null
   /** The camera glides from `eye` to `target`. */
   private eye: Point | null = null
   private target: Point
   /** 1 when the camera is close to the selected house. */
   private closeness = 0
   private closeTo = 0
-  private arrivals: (() => void)[] = []
   private panoWidth = 0
   private lastFrame = 0
   private frame = 0
@@ -110,11 +117,21 @@ export class MapScene {
     this.journey = { land, slot, direction, start: performance.now(), swapped: false, arrived: false, onSwap, onArrive }
   }
 
-  /** Resolves once he has reached the house and the camera is close to its door. */
-  approach(slot: number) {
+  /** One movement: while he walks to the house the camera already heads for the door, until its light fills the screen. */
+  goIn(slot: number, door: Door) {
     this.goTo(slot, true)
-    this.closeTo = 1
-    return new Promise<void>((resolve) => { this.arrivals.push(resolve) })
+    return this.pass(door, true, (this.walk?.seconds ?? 0) + 0.85)
+  }
+
+  /** The same movement backwards. */
+  comeOut(door: Door) {
+    return this.pass(door, false, 1.25)
+  }
+
+  private pass(door: Door, into: boolean, seconds: number) {
+    return new Promise<void>((done) => {
+      this.passage = { door, into, seconds, done, start: this.calm ? -Infinity : performance.now() }
+    })
   }
 
   closeIn(close: boolean) {
@@ -126,6 +143,7 @@ export class MapScene {
       this.journey.start = Math.min(this.journey.start, performance.now() - JOURNEY.arrive * 1000)
       return
     }
+    if (this.passage) this.passage.start = -Infinity
     if (this.walk) this.spot = this.walk.to
     this.walk = null
     this.eye = { ...this.target }
@@ -198,8 +216,12 @@ export class MapScene {
     const step = this.calm ? 1 : passed / 0.5
     this.closeness += clamp(this.closeTo - this.closeness, -step, step)
 
-    const there = !this.walk && this.closeness === 1 && this.eye?.x === this.target.x && this.eye.y === this.target.y
-    if (there) this.arrivals.splice(0).forEach((arrived) => arrived())
+    const passage = this.passage
+    if (passage && (now - passage.start) / 1000 >= passage.seconds) {
+      // Having gone in, the light stays until this page is gone.
+      if (!passage.into) this.passage = null
+      passage.done()
+    }
   }
 
   /** Place on the road: x, y, size of a step there, and how far trees hide it. */
@@ -240,13 +262,32 @@ export class MapScene {
     const zoomed = journey ? ease(0, 0.95, seconds) * (1 - ease(1.95, 3.4, seconds)) : ease(0, 1, this.closeness)
     const house = this.land.plots[this.slot]
     const strength = journey ? Math.min(narrow ? 2.4 : 3, (narrow ? 3.9 : 4.9) / size) : 1.75
-    const zoom = strength ** zoomed
+    let zoom = strength ** zoomed
     const focusX = ((journey ? x : house[0]) / 100) * panoWidth
     const focusY = ((journey ? y - size * 1.6 : house[1] - 8) / 100) * panoHeight
     const centre = (from: number, to: number, screen: number, full: number) =>
       clamp(from + (to - from) * zoomed, screen / 2 / zoom, full - screen / 2 / zoom)
-    const centreX = centre(width / 2 - left, focusX, width, panoWidth)
-    const centreY = centre(height / 2 - top, focusY, height, panoHeight)
+    let centreX = centre(width / 2 - left, focusX, width, panoWidth)
+    let centreY = centre(height / 2 - top, focusY, height, panoHeight)
+    const passage = this.passage
+    if (passage) {
+      const passed = clamp((now - passage.start) / 1000, 0, passage.seconds)
+      const part = passed / passage.seconds
+      const push = (passage.into ? part : 1 - part) ** 2.2
+      const turned = ease(0, 0.4, push)
+      const doorX = (passage.door.x / 100) * panoWidth
+      const doorY = (passage.door.y / 100) * panoHeight
+      zoom *= 5 ** push
+      centreX = clamp(centreX + (doorX - centreX) * turned, width / 2 / zoom, panoWidth - width / 2 / zoom)
+      centreY = clamp(centreY + (doorY - centreY) * turned, height / 2 / zoom, panoHeight - height / 2 / zoom)
+      const lit = passage.into ? clamp((passed - passage.seconds) / 0.62 + 1, 0, 1) : 1 - clamp(passed / 0.75, 0, 1)
+      this.drawLight(lit, passage.door.outdoors, width / 2 + (doorX - centreX) * zoom, height / 2 + (doorY - centreY) * zoom)
+      // He steps through the door just before the light covers it.
+      if (!passage.door.outdoors) {
+        const { style } = this.parts.hero
+        style.opacity = (Number(style.opacity) * (1 - ease(0.1, 0.45, lit))).toFixed(2)
+      }
+    } else this.parts.light.style.opacity = '0'
     pano.style.width = `${panoWidth}px`
     pano.style.height = `${panoHeight}px`
     pano.style.setProperty('--map-height', `${panoHeight}px`)
@@ -263,6 +304,19 @@ export class MapScene {
       // The gust passes in front of the buttons, the drifting leaves behind them.
       this.parts.wind.style.zIndex = gust && seconds < 3 ? '350' : '250'
     }
+  }
+
+  /** `part` runs from a glow in the door to a screen full of light. In the street the whole picture brightens instead. */
+  private drawLight(part: number, outdoors: boolean, doorX: number, doorY: number) {
+    const { view, light } = this.parts
+    const width = view.clientWidth
+    const height = view.clientHeight
+    const x = outdoors ? width / 2 : doorX
+    const y = outdoors ? height / 2 : doorY
+    const full = (Math.hypot(Math.max(x, width - x), Math.max(y, height - y)) * 1.08) / LIGHT_CORE
+    const size = outdoors ? full : 0.12 + full * part ** 2.4
+    light.style.opacity = (outdoors ? part : Math.min(1, part * 5)).toFixed(3)
+    light.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px) scale(${size.toFixed(3)})`
   }
 
   private drawHero(now: number, seconds: number) {

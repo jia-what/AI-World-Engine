@@ -7,6 +7,7 @@ import java.util.List;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RuleBasedLearningFeedbackTest {
@@ -31,6 +32,16 @@ class RuleBasedLearningFeedbackTest {
         }
         assertTrue(draft.improvements().stream().anyMatch(item -> item.original().contains("first time to here")));
         assertTrue(draft.improvements().stream().anyMatch(item -> item.original().toLowerCase().contains("ths")));
+    }
+
+    @Test
+    void turnsBluntRequestsIntoPoliteQuestions() {
+        assertEquals("Could I have a window seat, please?", RuleBasedLearningFeedback.suggest("I want a window seat."));
+        assertEquals("Could I order an egg pasta, please?", RuleBasedLearningFeedback.suggest("I want order an egg pasta."));
+        assertEquals("Could I pay by card, please?", RuleBasedLearningFeedback.suggest("Oh, sorry, I need to pay by card"));
+        assertEquals("Could I have that, please?", RuleBasedLearningFeedback.suggest("Give me that!"));
+        assertNull(RuleBasedLearningFeedback.suggest("Can I change a room?"));
+        assertNull(RuleBasedLearningFeedback.suggest("I want some tea, please."));
     }
 
     @Test
