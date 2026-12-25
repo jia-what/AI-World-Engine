@@ -24,6 +24,7 @@ import org.springframework.boot.test.mock.mockito.MockBean;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
@@ -36,6 +37,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -107,7 +109,7 @@ class ScenarioGenerationTest {
             return new StoredScenario(50L, "draft", 51L, 1, draft.title(), draft.summary(), draft.difficulty(),
                     draft.topic(), draft.background(), draft.learnerRole(), draft.aiRole(), draft.communicationGoal(),
                     draft.openingText(), (String) version.get("rules"), (String) version.get("initialState"),
-                    (String) version.get("completionRules"), null);
+                    (String) version.get("completionRules"), null, draft.place());
         });
     }
 
@@ -126,6 +128,7 @@ class ScenarioGenerationTest {
                 .andExpect(jsonPath("$.data.prepCount").value(2));
 
         assertTrue(code.startsWith("ai-"));
+        assertEquals("house", ((ScenarioDraft) version.get("draft")).place());
         verify(scenarios, never()).setStatus(anyLong(), anyString());
         assertEquals("{\"taskProgress\":{\"statedNeed\":false,\"task2\":false},\"facts\":{},"
                 + "\"completionStatus\":\"in_progress\"}", version.get("initialState"));
@@ -174,6 +177,36 @@ class ScenarioGenerationTest {
                 .andExpect(jsonPath("$.data.prepCount").value(7))
                 .andExpect(jsonPath("$.data.scenario.draft.title").value("Getting a Library Card"));
         verifyNoInteractions(model);
+    }
+
+    @Test
+    void aNewScenarioTakesTheLeastUsedHouseUnlessTheAdministratorPicksOne() throws Exception {
+        when(scenarios.places()).thenReturn(List.of("hotel", "thatch", "house", "house", "mill", "cabin", "row"));
+        assertEquals("market", placeAfter(post("/api/v1/admin/scenarios"), null));
+        when(scenarios.places()).thenReturn(List.of("house", "library"));
+        assertEquals("thatch", placeAfter(post("/api/v1/admin/scenarios"), null));
+        assertEquals("library", placeAfter(post("/api/v1/admin/scenarios"), "library"));
+
+        // Saving again without a place keeps the building; a chosen one replaces it.
+        when(scenarios.lock(50L)).thenReturn(new AdminScenarioMapper.LockedScenario(51L));
+        assertEquals("library", placeAfter(put("/api/v1/admin/scenarios/50"), null));
+        assertEquals("station", placeAfter(put("/api/v1/admin/scenarios/50"), "station"));
+        save(put("/api/v1/admin/scenarios/50"), "castle")
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+        assertEquals("station", ((ScenarioDraft) version.get("draft")).place());
+    }
+
+    private String placeAfter(MockHttpServletRequestBuilder request, String place) throws Exception {
+        save(request, place).andExpect(status().isOk());
+        return ((ScenarioDraft) version.get("draft")).place();
+    }
+
+    private ResultActions save(MockHttpServletRequestBuilder request, String place) throws Exception {
+        var draft = new ScenarioDraft(51L, "T", "S", "A2", "bank", "B", "L", "A", "G", "Hi", json.readTree("{}"),
+                json.readTree("{\"taskProgress\":{\"asked\":false},\"facts\":{},\"completionStatus\":\"in_progress\"}"),
+                json.readTree("{\"requiredFlags\":[\"asked\"]}"), place);
+        return mvc.perform(request.header("Authorization", "Bearer " + tokens.createToken(2L, "admin", "admin"))
+                .contentType("application/json").content(json.writeValueAsString(draft)));
     }
 
     private ResultActions generate(String role, String theme, String difficulty) throws Exception {

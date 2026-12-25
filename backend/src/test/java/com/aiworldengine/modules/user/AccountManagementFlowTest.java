@@ -141,7 +141,7 @@ class AccountManagementFlowTest {
         jdbc.execute("""
                 CREATE TABLE scenarios (
                     id BIGINT, publish_status VARCHAR(32), current_version_id BIGINT,
-                    title VARCHAR(128), summary VARCHAR(512), difficulty VARCHAR(32), topic VARCHAR(64)
+                    title VARCHAR(128), summary VARCHAR(512), difficulty VARCHAR(32), topic VARCHAR(64), place VARCHAR(16)
                 )
                 """);
         jdbc.execute("""
@@ -152,7 +152,7 @@ class AccountManagementFlowTest {
                     completion_rules_json VARCHAR(500), feedback_policy_json VARCHAR(500)
                 )
                 """);
-        jdbc.update("INSERT INTO scenarios VALUES (3,'published',9,'Title','Summary','A2','Topic')");
+        jdbc.update("INSERT INTO scenarios VALUES (3,'published',9,'Title','Summary','A2','Topic','hotel')");
         jdbc.update("""
                 INSERT INTO scenario_versions VALUES
                     (9,2,'Background','Learner','Partner','Goal','Opening','{}','{}','{}',NULL)
@@ -161,6 +161,7 @@ class AccountManagementFlowTest {
         assertEquals(3L, details.scenarioId());
         assertEquals(9L, details.versionId());
         assertEquals(2, details.versionNumber());
+        assertEquals("hotel", details.place());
     }
 
     private String bearer(long id, String username, String role) {

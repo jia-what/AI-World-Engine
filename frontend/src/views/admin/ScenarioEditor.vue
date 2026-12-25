@@ -13,6 +13,20 @@
           <el-option v-for="level in levels" :key="level" :label="level" :value="level" />
         </el-select>
       </label>
+      <div class="place wide">
+        <img :src="picture(content.place ? `p-${placeKey(content.place)}` : 'p-plot')" alt="" />
+        <label>
+          <span>地点（闯关地图上的建筑）</span>
+          <el-select v-model="content.place" :disabled="saving" :empty-values="[undefined]" aria-label="地点">
+            <el-option v-if="!details" label="自动分配一种通用小屋" :value="null" />
+            <el-option-group v-for="group in placeGroups" :key="group.label" :label="group.label">
+              <el-option v-for="[key, place] in group.places" :key="key" :label="place.name" :value="key">
+                <span class="choice"><img :src="picture(`p-${key}`)" alt="" loading="lazy" />{{ place.name }}</span>
+              </el-option>
+            </el-option-group>
+          </el-select>
+        </label>
+      </div>
     </div>
 
     <details class="configuration">
@@ -37,6 +51,8 @@
 <script setup lang="ts">
 import { reactive, ref } from 'vue'
 import { saveScenario, type ScenarioDetails, type ScenarioDraft } from '../../api/management'
+import { picture } from '../../world/pictures'
+import { placeKey, PLACES } from '../../world/places'
 
 const props = defineProps<{ details: ScenarioDetails | null }>()
 const emit = defineEmits<{ cancel: []; saved: [created: boolean] }>()
@@ -54,8 +70,13 @@ const base: ScenarioDraft = {
   },
   initialState: { taskProgress: { achievedGoal: false }, facts: {}, completionStatus: 'in_progress' },
   completionRules: { requiredFlags: ['achievedGoal'], maxExtraTurns: 2 },
+  place: null,
 }
 
+const placeGroups = [
+  { label: '专用建筑', places: Object.entries(PLACES).filter(([, place]) => !place.common) },
+  { label: '通用小屋', places: Object.entries(PLACES).filter(([, place]) => place.common) },
+]
 const levels = ['A1', 'A2', 'B1', 'B2', 'C1', 'C2']
 type TextField = 'title' | 'topic' | 'learnerRole' | 'aiRole' | 'summary'
   | 'background' | 'communicationGoal' | 'openingText'
@@ -128,6 +149,11 @@ h2 { color: #17365d; margin: 0 0 16px; font-size: 18px; }
 label { display: grid; gap: 5px; color: #334155; }
 label span { font-weight: 550; }
 .wide { grid-column: 1 / -1; }
+.place { display: flex; align-items: center; gap: 16px; }
+.place > img { width: 88px; height: 88px; border-radius: 10px; background: #e6eed6; }
+.place label { flex: 1; max-width: 360px; }
+.choice { display: flex; align-items: center; gap: 10px; }
+.choice img { width: 32px; height: 32px; }
 .configuration { margin: 18px 0; padding: 12px; border: 1px solid #dbe6f0; border-radius: 8px; }
 .configuration summary { color: #17365d; cursor: pointer; font-weight: 600; }
 .configuration p { color: #486078; font-size: 14px; }

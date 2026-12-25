@@ -23,7 +23,7 @@
         <RouterLink to="/register">注册</RouterLink>
       </nav>
     </header>
-    <main class="app-main">
+    <main :class="fullScreen ? 'app-full' : 'app-main'">
       <RouterView />
     </main>
   </div>
@@ -38,7 +38,9 @@ const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
 
-const showHeader = computed(() => route.name !== 'login' && route.name !== 'register')
+// The map and the preparation book fill the window and bring their own navigation.
+const fullScreen = computed(() => Boolean(route.meta.fullScreen))
+const showHeader = computed(() => !fullScreen.value && route.name !== 'login' && route.name !== 'register')
 
 function logout() {
   auth.logout()

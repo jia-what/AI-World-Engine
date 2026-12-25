@@ -139,7 +139,7 @@ class TaskLabelTest {
         var admin = new ScenarioAdminService(mock(AdminScenarioMapper.class), json, null);
         var draft = new ScenarioDraft(1L, "T", "S", "A2", "hotel", "B", "L", "A", "G", "Hi", json.readTree(rules),
                 json.readTree("{\"taskProgress\":{\"providedName\":false},\"facts\":{},\"completionStatus\":\"in_progress\"}"),
-                json.readTree("{\"requiredFlags\":[\"providedName\"]}"));
+                json.readTree("{\"requiredFlags\":[\"providedName\"]}"), null);
         return assertThrows(BusinessException.class, () -> admin.edit(9L, draft)).getCode();
     }
 }

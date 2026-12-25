@@ -25,6 +25,7 @@ CREATE TABLE IF NOT EXISTS scenarios (
   summary            VARCHAR(512) NOT NULL,
   difficulty         VARCHAR(32)  NOT NULL,
   topic              VARCHAR(64)  NOT NULL,
+  place              VARCHAR(16)  NOT NULL DEFAULT 'house',
   publish_status     VARCHAR(32)  NOT NULL DEFAULT 'draft',
   current_version_id BIGINT       NULL,
   created_by         BIGINT       NULL,

@@ -1,0 +1,32 @@
+<template>
+  <svg aria-hidden="true" :width="size" :height="size" viewBox="0 0 24 24" :fill="fill" stroke="currentColor"
+    :stroke-width="weight" stroke-linecap="round" stroke-linejoin="round"><path :d="SHAPES[name]" /></svg>
+</template>
+
+<script setup lang="ts">
+withDefaults(defineProps<{ name: keyof typeof SHAPES; size?: number; weight?: number; fill?: string }>(), {
+  size: 24, weight: 2.5, fill: 'none',
+})
+</script>
+
+<script lang="ts">
+const SHAPES = {
+  flag: 'M5 21V3M5 4h15v10h-7l-3 3v-3H5',
+  flame: 'M12 2c1 4 6 6 6 12a6 6 0 0 1-12 0c0-3 2-4 2-7 2 1 3 2 3 4 1-2 1-5 1-9z',
+  cards: 'M8 3h12v15H8zM8 6L4 7l2 14 10-1v-2',
+  cup: 'M7 3h10v6a5 5 0 0 1-10 0zM7 5H3c0 4 2 5 4 5M17 5h4c0 4-2 5-4 5M12 14v4M8 21h8l-1-3H9z',
+  map: 'M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2zM9 4v14M15 6v14',
+  talk: 'M4 5h16v11H11l-5 4v-4H4z',
+  book: 'M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3zM9 9h6',
+  pen: 'M4 20l1-5L16 4l4 4L9 19zM13 7l4 4',
+  chart: 'M5 20v-7M12 20V5M19 20v-10',
+  left: 'M15 5l-7 7 7 7',
+  right: 'M9 5l7 7-7 7',
+  back: 'M14 5l-7 7 7 7M8 12h12',
+  sound: 'M4 9.5v5h4l5 4v-13l-5 4zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11',
+  check: 'M5 13l5 5 9-11',
+  play: 'M7 5l11 7-11 7z',
+  lock: 'M6 11h12v9H6zM8.5 11V7.5a3.5 3.5 0 0 1 7 0V11',
+  close: 'M6 6l12 12M18 6L6 18',
+}
+</script>

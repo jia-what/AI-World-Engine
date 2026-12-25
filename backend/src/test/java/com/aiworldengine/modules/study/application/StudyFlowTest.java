@@ -10,6 +10,8 @@ import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMock
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
+import static org.hamcrest.Matchers.*;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -38,15 +40,17 @@ class StudyFlowTest {
                 CREATE TABLE daily_checkins(user_id BIGINT,check_date DATE, PRIMARY KEY(user_id,check_date));
                 CREATE TABLE study_paths(id VARCHAR PRIMARY KEY,title VARCHAR,difficulty VARCHAR,published BOOLEAN,revision INT DEFAULT 1);
                 CREATE TABLE study_steps(path_id VARCHAR, step_no INT,scenario_id BIGINT, PRIMARY KEY(path_id,step_no));
-                CREATE TABLE scenarios(id BIGINT,title VARCHAR,publish_status VARCHAR,current_version_id BIGINT);
+                CREATE TABLE scenarios(id BIGINT,title VARCHAR,publish_status VARCHAR,current_version_id BIGINT,place VARCHAR);
                 CREATE TABLE scenario_prep_items(scenario_id BIGINT);
                 INSERT INTO scenario_prep_items VALUES(10);
-                CREATE TABLE scenario_versions(id BIGINT, communication_goal VARCHAR);
+                CREATE TABLE scenario_versions(id BIGINT, communication_goal VARCHAR, rules_json VARCHAR);
+                CREATE TABLE instance_states(instance_id BIGINT PRIMARY KEY, task_progress_json VARCHAR);
                 CREATE TABLE learning_instances(id BIGINT,user_id BIGINT,scenario_id BIGINT,scenario_version_id BIGINT,lifecycle_status VARCHAR);
                 INSERT INTO study_paths VALUES('a','旅行','A2',true,1);
                 INSERT INTO study_steps VALUES('a',1,10),('a',2,20);
-                INSERT INTO scenarios VALUES(10,'Hotel','published',11),(20,'Cafe','published',22);
-                INSERT INTO scenario_versions VALUES(11,'Check in'),(22,'Order');
+                INSERT INTO scenarios VALUES(10,'Hotel','published',11,'hotel'),(20,'Cafe','published',22,'coffee');
+                INSERT INTO scenario_versions VALUES(11,'Check in',
+                  '{"mustStayInRole":true,"taskLabels":[{"key":"name","label":"报姓名"},{"key":"key","label":"拿房卡"}]}'),(22,'Order','{}');
                 INSERT INTO learning_instances VALUES(17,2,10,11,'completed');
                 """);
     }
@@ -72,6 +76,26 @@ class StudyFlowTest {
         }
         mvc.perform(get("/api/v1/checkins").header("Authorization", admin))
                 .andExpect(jsonPath("$.data.total").value(0));
+    }
+
+    @Test
+    void stepsCarryTheBuildingAndOnlyTheNamesAndProgressOfTheTasks() throws Exception {
+        String tasks = "$.data[0].steps[0].tasks";
+        paths().andExpect(jsonPath("$.data[0].steps[0].place").value("hotel"))
+                .andExpect(jsonPath(tasks + "[*].label", contains("报姓名", "拿房卡")))
+                .andExpect(jsonPath(tasks + "[*].done", contains(false, false)))
+                .andExpect(jsonPath("$.data[0].steps[1].tasks").isEmpty())
+                .andExpect(content().string(not(containsString("mustStayInRole"))));
+        db.update("INSERT INTO learning_instances VALUES(18,1,10,11,'paused')");
+        db.update("INSERT INTO instance_states VALUES(18,'{\"name\":true,\"key\":false}')");
+        paths().andExpect(jsonPath("$.data[0].steps[0].status").value("started"))
+                .andExpect(jsonPath(tasks + "[*].done", contains(true, false)));
+        db.update("UPDATE learning_instances SET lifecycle_status='completed' WHERE id=18");
+        paths().andExpect(jsonPath(tasks + "[*].done", contains(true, true)));
+    }
+
+    private ResultActions paths() throws Exception {
+        return mvc.perform(get("/api/v1/study-paths").header("Authorization", user));
     }
 
     @Test

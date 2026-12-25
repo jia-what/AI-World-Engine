@@ -4,6 +4,7 @@ import com.aiworldengine.modules.instance.application.InstanceApplicationService
 import com.aiworldengine.modules.scenario.infrastructure.ScenarioMapper;
 import com.aiworldengine.modules.study.infrastructure.StudyMapper;
 import com.aiworldengine.shared.error.BusinessException;
+import com.aiworldengine.shared.json.JsonSupport;
 import com.aiworldengine.shared.security.SecurityUtils;
 import jakarta.validation.constraints.*;
 import java.time.*;
@@ -17,11 +18,14 @@ public class StudyService {
     private final StudyMapper mapper;
     private final ScenarioMapper scenarios;
     private final InstanceApplicationService instances;
+    private final JsonSupport json;
 
-    public StudyService(StudyMapper mapper, ScenarioMapper scenarios, InstanceApplicationService instances) {
+    public StudyService(StudyMapper mapper, ScenarioMapper scenarios, InstanceApplicationService instances,
+                        JsonSupport json) {
         this.mapper = mapper;
         this.scenarios = scenarios;
         this.instances = instances;
+        this.json = json;
     }
 
     public record CalendarView(LocalDate today, boolean checked, int streak, int total, List<LocalDate> monthDays) {}
@@ -47,11 +51,23 @@ public class StudyService {
     }
 
     public record Step(int number, long scenarioId, String title, String goal, String status, Long instanceId,
-                       boolean hasPrep) {}
+                       boolean hasPrep, String place, List<Task> tasks) {}
+    public record Task(String label, boolean done) {}
     public record PathView(String id, String title, String difficulty, boolean published, int revision,
                            List<Step> steps) {}
 
-    static PathView assemble(List<StudyMapper.Row> rows) {
+    /** Task names only: the other rules are not for learners. */
+    private List<Task> tasks(StudyMapper.Row row, String status) {
+        var progress = json.readTree("started".equals(status) ? row.progress() : null);
+        var result = new ArrayList<Task>();
+        for (var item : json.readTree(row.rules()).path("taskLabels")) {
+            result.add(new Task(item.path("label").asText(),
+                    "done".equals(status) || progress.path(item.path("key").asText()).asBoolean()));
+        }
+        return result;
+    }
+
+    private PathView assemble(List<StudyMapper.Row> rows) {
         var path = rows.get(0);
         var steps = new ArrayList<Step>();
         boolean locked = false;
@@ -60,7 +76,7 @@ public class StudyService {
                     row.currentId() == null ? "ready" : "started";
             steps.add(new Step(row.stepNo(), row.scenarioId(), row.scenarioTitle(), row.goal(), status,
                     "done".equals(status) ? row.completedId() : "started".equals(status) ? row.currentId() : null,
-                    row.hasPrep()));
+                    row.hasPrep(), row.place(), tasks(row, status)));
             if (row.completedId() == null) locked = true;
         }
         return new PathView(path.id(), path.title(), path.difficulty(), path.published(), path.revision(), steps);
@@ -70,7 +86,7 @@ public class StudyService {
         return mapper.paths(SecurityUtils.currentUser().getUserId(), admin, id).stream()
                 .collect(Collectors.groupingBy(StudyMapper.Row::id, LinkedHashMap::new, Collectors.toList()))
                 .values().stream().filter(rows -> admin || rows.stream().allMatch(StudyMapper.Row::available))
-                .map(StudyService::assemble).toList();
+                .map(this::assemble).toList();
     }
 
     @Transactional

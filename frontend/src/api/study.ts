@@ -16,6 +16,9 @@ export type Step = {
   status: 'done' | 'locked' | 'ready' | 'started'
   instanceId: number | null
   hasPrep: boolean
+  /** Building on the map */
+  place: string
+  tasks: { label: string; done: boolean }[]
 }
 
 export type StudyPath = {

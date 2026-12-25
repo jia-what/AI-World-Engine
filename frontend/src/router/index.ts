@@ -5,7 +5,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/', redirect: '/study' },
-    { path: '/study', name: 'study', component: () => import('../views/learner/StudyView.vue') },
+    { path: '/study', name: 'study', component: () => import('../views/learner/StudyView.vue'), meta: { fullScreen: true } },
     {
       path: '/login',
       name: 'login',
@@ -65,6 +65,9 @@ const router = createRouter({
       path: '/scenarios/:scenarioId/prep',
       name: 'scenario-prep',
       component: () => import('../views/learner/PrepView.vue'),
+      meta: { fullScreen: true },
+      // Links from a study path open the book on the map, where the path's unlock rules apply.
+      beforeEnter: (to) => (to.query.path ? { name: 'study', query: { prep: to.params.scenarioId } } : true),
     },
     {
       path: '/instances/:instanceId',

@@ -1,12 +1,13 @@
 -- Seed data for V1 vertical slice: Hotel Check-in
 USE ai_english_learning;
 
-INSERT INTO scenarios (code, title, summary, difficulty, topic, publish_status, created_by)
+INSERT INTO scenarios (code, title, summary, difficulty, topic, place, publish_status, created_by)
 VALUES (
   'hotel-check-in',
-  'Hotel Check-in',
+  '酒店入住',
   'Practice checking into a hotel in English.',
   'A2',
+  'hotel',
   'hotel',
   'published',
   NULL
@@ -69,12 +70,13 @@ SET s.current_version_id = sv.id
 WHERE s.code = 'hotel-check-in' AND s.current_version_id IS NULL;
 
 -- Second scenario: Restaurant Ordering (proves scenario-independent Runtime)
-INSERT INTO scenarios (code, title, summary, difficulty, topic, publish_status, created_by)
+INSERT INTO scenarios (code, title, summary, difficulty, topic, place, publish_status, created_by)
 VALUES (
   'restaurant-ordering',
-  'Restaurant Ordering',
+  '餐厅点餐',
   'Practice ordering food and paying the bill in a restaurant.',
   'A2',
+  'restaurant',
   'restaurant',
   'published',
   NULL
@@ -198,14 +200,14 @@ WHERE @created_prep = 1 AND s.code = 'restaurant-ordering';
 COMMIT;
 
 -- Six more scenarios with preparation material and three study paths. Existing rows are never changed.
-INSERT INTO scenarios(code, title, summary, difficulty, topic, publish_status)
+INSERT INTO scenarios(code, title, summary, difficulty, topic, place, publish_status)
 VALUES
-  ('coffee-shop-order', 'Coffee Shop Order', 'Practice ordering a drink in a coffee shop.', 'A1', 'cafe', 'published'),
-  ('asking-directions', 'Asking for Directions', 'Practice asking a stranger for the way.', 'A1', 'travel', 'published'),
-  ('airport-check-in', 'Airport Check-in', 'Practice checking in for a flight.', 'A2', 'airport', 'published'),
-  ('clothes-shopping', 'Clothes Shopping', 'Practice buying clothes and asking about size and price.', 'A2', 'shopping', 'published'),
-  ('doctor-visit', 'Doctor Visit', 'Practice describing symptoms and understanding advice.', 'B1', 'health', 'published'),
-  ('job-interview', 'Job Interview', 'Practice introducing yourself and answering interview questions.', 'B2', 'work', 'published')
+  ('coffee-shop-order', '咖啡店点单', 'Practice ordering a drink in a coffee shop.', 'A1', 'cafe', 'coffee', 'published'),
+  ('asking-directions', '问路', 'Practice asking a stranger for the way.', 'A1', 'travel', 'directions', 'published'),
+  ('airport-check-in', '机场值机', 'Practice checking in for a flight.', 'A2', 'airport', 'airport', 'published'),
+  ('clothes-shopping', '买衣服', 'Practice buying clothes and asking about size and price.', 'A2', 'shopping', 'clothes', 'published'),
+  ('doctor-visit', '看医生', 'Practice describing symptoms and understanding advice.', 'B1', 'health', 'doctor', 'published'),
+  ('job-interview', '求职面试', 'Practice introducing yourself and answering interview questions.', 'B2', 'work', 'interview', 'published')
 ON DUPLICATE KEY UPDATE id = scenarios.id;
 
 INSERT INTO scenario_versions(scenario_id, version_no, background, learner_role, ai_role, communication_goal,

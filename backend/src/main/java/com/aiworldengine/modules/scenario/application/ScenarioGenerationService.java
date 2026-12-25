@@ -142,7 +142,7 @@ public class ScenarioGenerationService {
                 difficulty, ModelOutput.text(content, "topic", 64), ModelOutput.text(content, "background", 4000),
                 ModelOutput.text(content, "learnerRole", 128), ModelOutput.text(content, "aiRole", 128),
                 ModelOutput.text(content, "communicationGoal", 512), ModelOutput.text(content, "openingText", 1500),
-                rules, initial, completion);
+                rules, initial, completion, null);
     }
 
     private static List<PrepService.Item> material(JsonNode items) {

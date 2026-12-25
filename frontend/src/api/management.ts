@@ -24,6 +24,8 @@ export type ScenarioDraft = {
   rules: Record<string, unknown>
   initialState: Record<string, unknown>
   completionRules: Record<string, unknown>
+  /** Building on the map. Without one the server assigns or keeps it. */
+  place: string | null
 }
 
 export type ScenarioSummary = {

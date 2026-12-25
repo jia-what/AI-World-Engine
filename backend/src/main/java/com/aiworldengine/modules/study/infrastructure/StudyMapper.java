@@ -17,7 +17,8 @@ public interface StudyMapper {
 
     record Row(String id, String title, String difficulty, boolean published, int revision,
                int stepNo, long scenarioId, String scenarioTitle, String goal, boolean available,
-               Long completedId, Long currentId, boolean hasPrep) {}
+               Long completedId, Long currentId, boolean hasPrep, String place, String rules,
+               String progress) {}
 
     // A completed scenario counts across paths. Only resume an attempt of the current version.
     @Select("""
@@ -25,7 +26,8 @@ public interface StudyMapper {
                    s.title AS scenario_title, v.communication_goal AS goal,
                    (s.publish_status='published' AND v.id IS NOT NULL) AS available,
                    a.completed_id, a.current_id,
-                   EXISTS(SELECT 1 FROM scenario_prep_items i WHERE i.scenario_id=s.id) AS has_prep
+                   EXISTS(SELECT 1 FROM scenario_prep_items m WHERE m.scenario_id=s.id) AS has_prep,
+                   s.place, v.rules_json AS rules, i.task_progress_json AS progress
             FROM study_paths p JOIN study_steps t ON t.path_id=p.id
             JOIN scenarios s ON s.id=t.scenario_id
             LEFT JOIN scenario_versions v ON v.id=s.current_version_id
@@ -37,6 +39,7 @@ public interface StudyMapper {
               FROM learning_instances l JOIN scenarios sc ON sc.id=l.scenario_id
               WHERE l.user_id=#{user} GROUP BY l.scenario_id
             ) a ON a.scenario_id=s.id
+            LEFT JOIN instance_states i ON i.instance_id=a.current_id
             WHERE (p.published=TRUE OR #{admin}=TRUE) AND (#{id,jdbcType=VARCHAR} IS NULL OR p.id=#{id,jdbcType=VARCHAR})
             ORDER BY p.difficulty,p.id,t.step_no
             """)

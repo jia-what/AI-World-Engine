@@ -7,6 +7,8 @@ import com.aiworldengine.shared.json.JsonSupport;
 import com.aiworldengine.shared.security.SecurityUtils;
 import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.Validator;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -55,14 +57,22 @@ public class ScenarioAdminService {
         return create(draft, "ai-");
     }
 
-    private ScenarioDetails create(ScenarioDraft draft, String codePrefix) {
-        validateSettings(draft);
+    private ScenarioDetails create(ScenarioDraft input, String codePrefix) {
+        validateSettings(input);
+        ScenarioDraft draft = input.place() == null ? input.at(leastUsedPlace()) : input;
         Map<String, Object> row = new HashMap<>(Map.of("code", codePrefix + UUID.randomUUID(),
                 "draft", draft, "createdBy", SecurityUtils.currentUser().getUserId()));
         mapper.insertScenario(row);
         Long id = ((Number) row.get("id")).longValue();
         saveVersion(id, 1, draft, null);
         return detail(id);
+    }
+
+    /** Neighbouring new scenarios get different houses. The choice is stored, so a house never changes by itself. */
+    private String leastUsedPlace() {
+        List<String> used = mapper.places();
+        return ScenarioDraft.COMMON_PLACES.stream()
+                .min(Comparator.comparingInt(place -> Collections.frequency(used, place))).orElseThrow();
     }
 
     @Transactional
@@ -76,7 +86,8 @@ public class ScenarioAdminService {
             throw new BusinessException("SCENARIO_VERSION_CHANGED", "情景已更新，请重新打开再编辑");
         }
         StoredScenario stored = requireDetails(id);
-        saveVersion(id, stored.versionNumber() + 1, draft, stored.feedbackPolicy());
+        saveVersion(id, stored.versionNumber() + 1, draft.place() == null ? draft.at(stored.place()) : draft,
+                stored.feedbackPolicy());
         return detail(id);
     }
 
@@ -119,7 +130,8 @@ public class ScenarioAdminService {
         return new ScenarioDraft(scenario.versionId(), scenario.title(), scenario.summary(), scenario.difficulty(),
                 scenario.topic(), scenario.background(), scenario.learnerRole(), scenario.aiRole(),
                 scenario.communicationGoal(), scenario.openingText(), json.readTree(scenario.rules()),
-                json.readTree(scenario.initialState()), json.readTree(scenario.completionRules()));
+                json.readTree(scenario.initialState()), json.readTree(scenario.completionRules()),
+                scenario.place());
     }
 
     private void validateSettings(ScenarioDraft draft) {
