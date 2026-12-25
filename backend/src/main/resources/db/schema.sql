@@ -264,3 +264,42 @@ CREATE TABLE IF NOT EXISTS interaction_hints (
   UNIQUE KEY uk_hint_state (instance_id, state_version),
   CONSTRAINT fk_hint_instance FOREIGN KEY (instance_id) REFERENCES learning_instances(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Level test: a question bank, the tests taken, and the answers of each test.
+CREATE TABLE IF NOT EXISTS level_questions (
+  id           BIGINT PRIMARY KEY AUTO_INCREMENT,
+  code         VARCHAR(16)  NOT NULL UNIQUE,
+  level        VARCHAR(2)   NOT NULL,
+  prompt       VARCHAR(300) NOT NULL,
+  option_a     VARCHAR(100) NOT NULL,
+  option_b     VARCHAR(100) NOT NULL,
+  option_c     VARCHAR(100) NOT NULL,
+  option_d     VARCHAR(100) NOT NULL,
+  answer_index TINYINT      NOT NULL,
+  explanation  VARCHAR(300) NOT NULL,
+  created_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at   DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  KEY idx_question_level (level)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS level_tests (
+  id           BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id      BIGINT     NOT NULL,
+  result_level VARCHAR(2) NULL,
+  created_at   DATETIME   NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  finished_at  DATETIME   NULL,
+  KEY idx_level_test_user (user_id, id),
+  CONSTRAINT fk_level_test_user FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- chosen_index stays NULL when the question was left blank.
+CREATE TABLE IF NOT EXISTS level_test_answers (
+  test_id      BIGINT  NOT NULL,
+  position     INT     NOT NULL,
+  question_id  BIGINT  NOT NULL,
+  chosen_index TINYINT NULL,
+  PRIMARY KEY (test_id, position),
+  UNIQUE KEY uk_level_test_question (test_id, question_id),
+  CONSTRAINT fk_level_answer_test FOREIGN KEY (test_id) REFERENCES level_tests(id),
+  CONSTRAINT fk_level_answer_question FOREIGN KEY (question_id) REFERENCES level_questions(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

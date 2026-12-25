@@ -29,6 +29,7 @@ const router = createRouter({
       name: 'corrections',
       component: () => import('../views/learner/CorrectionView.vue'),
     },
+    { path: '/level-test', name: 'level-test', component: () => import('../views/learner/LevelTestView.vue') },
     { path: '/review', name: 'review', component: () => import('../views/learner/ReviewView.vue') },
     { path: '/vocabulary', name: 'vocabulary', component: () => import('../views/learner/VocabularyView.vue') },
     {

@@ -13,6 +13,7 @@
 - 情景对话：任务进度、暂停与继续、放弃、完成后的学习反馈
 - 对话辅助：卡住时获取提示（记录次数，不影响完成），逐句点评，有修改的句子自动进入复习
 - 语音：朗读英文、语音输入（由浏览器提供，识别服务因浏览器而异，建议使用 Edge 或 Chrome）
+- 水平测试：A1–B2 选择题，按结果推荐学习路线和情景，不锁定内容
 - 学习路线闯关与每日签到
 - 句子纠错与纠错历史，有修改的句子自动进入复习
 - 生词本：添加、搜索、编辑单词和短语
@@ -37,7 +38,7 @@
 ## 目录
 
 ```text
-backend/    后端，按业务模块划分（scenario、prep、instance、runtime、coach、correction、vocabulary、review、study、user、ai）
+backend/    后端，按业务模块划分（scenario、prep、instance、runtime、coach、correction、vocabulary、review、leveltest、study、user、ai）
 frontend/   前端
 docs/       设计文档
 ```

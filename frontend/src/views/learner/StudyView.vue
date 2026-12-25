@@ -15,6 +15,7 @@
           <div class="row">
             <span class="level">{{ path.difficulty }}</span>
             <h2>{{ path.title }}</h2>
+            <el-tag v-if="recommended.includes(path.id)" type="success" size="small">推荐</el-tag>
             <span class="count">{{ done(path) }} / {{ path.steps.length }} 关</span>
           </div>
           <progress :value="done(path)" :max="path.steps.length" aria-label="通关进度" />
@@ -38,6 +39,10 @@
       <RouterLink to="/scenarios">去情景列表自由练习 →</RouterLink>
     </section>
     <aside>
+      <RouterLink v-if="level !== null" to="/level-test" class="review-link">
+        <strong>{{ level ? `我的水平：${level}` : '水平测试' }}</strong>
+        <span>{{ level ? '查看结果或重新测试 →' : '不确定从哪开始？测一测 →' }}</span>
+      </RouterLink>
       <RouterLink v-if="dueCount !== null" to="/review" class="review-link">
         <strong>今日复习</strong>
         <span>{{ dueCount ? `还有 ${dueCount} 项，去复习 →` : '今天没有待复习内容' }}</span>
@@ -53,6 +58,7 @@ import { useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { studyPaths, enterStep, type Step, type StudyPath } from '../../api/study'
 import { reviewToday } from '../../api/review'
+import { getLevelOverview } from '../../api/levelTest'
 import CheckinCalendar from './CheckinCalendar.vue'
 
 const router = useRouter()
@@ -62,6 +68,8 @@ const loading = ref(true)
 const entering = ref('')
 const error = ref('')
 const dueCount = ref<number | null>(null)
+const level = ref<string | null>(null)
+const recommended = ref<string[]>([])
 const done = (path: StudyPath) => path.steps.filter(s => s.status === 'done').length
 
 async function load() {
@@ -90,7 +98,11 @@ async function enter(path: StudyPath, step: Step) {
 }
 onMounted(() => {
   void load()
-  // The shortcut is optional; the route page still works without it.
+  // The shortcuts are optional; the route page still works without them.
+  getLevelOverview().then(({ latest }) => {
+    level.value = latest?.level ?? ''
+    recommended.value = latest?.paths.map((path) => path.id) ?? []
+  }, () => {})
   reviewToday().then((today) => { dueCount.value = today.dueCount }, () => {})
 })
 </script>
