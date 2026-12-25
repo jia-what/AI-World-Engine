@@ -1,4 +1,4 @@
-# V1 core schema — 9 tables
+# V1 core schema
 # Run manually against MySQL before starting the app.
 
 CREATE DATABASE IF NOT EXISTS ai_english_learning
@@ -140,3 +140,43 @@ CREATE TABLE IF NOT EXISTS ai_call_logs (
   CONSTRAINT fk_acl_turn FOREIGN KEY (turn_id) REFERENCES interaction_turns(id),
   CONSTRAINT fk_acl_instance FOREIGN KEY (instance_id) REFERENCES learning_instances(id)
 );
+
+CREATE TABLE IF NOT EXISTS sentence_corrections (
+  id                BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id           BIGINT        NOT NULL,
+  client_request_id CHAR(36)      NOT NULL,
+  original_text     VARCHAR(500)  NOT NULL,
+  corrected_text    VARCHAR(1000) NOT NULL,
+  explanation       VARCHAR(1000) NOT NULL,
+  source            VARCHAR(8)    NOT NULL,
+  created_at        DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_correction_request (user_id, client_request_id),
+  KEY idx_correction_history (user_id, id),
+  CONSTRAINT fk_correction_user FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS daily_checkins (
+  user_id BIGINT NOT NULL,
+  check_date DATE NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (user_id, check_date),
+  CONSTRAINT fk_checkin_user FOREIGN KEY (user_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS study_paths (
+  id VARCHAR(36) PRIMARY KEY,
+  title VARCHAR(60) NOT NULL,
+  difficulty VARCHAR(2) NOT NULL,
+  published BOOLEAN NOT NULL DEFAULT FALSE,
+  revision INT NOT NULL DEFAULT 1
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS study_steps (
+  path_id VARCHAR(36) NOT NULL,
+  step_no INT NOT NULL,
+  scenario_id BIGINT NOT NULL,
+  PRIMARY KEY (path_id, step_no),
+  UNIQUE KEY uk_path_scenario (path_id, scenario_id),
+  CONSTRAINT fk_step_path FOREIGN KEY (path_id) REFERENCES study_paths(id),
+  CONSTRAINT fk_step_scenario FOREIGN KEY (scenario_id) REFERENCES scenarios(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

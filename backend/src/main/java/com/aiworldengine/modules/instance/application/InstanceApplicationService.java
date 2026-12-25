@@ -1,5 +1,6 @@
 package com.aiworldengine.modules.instance.application;
 
+import com.aiworldengine.modules.instance.domain.LearningStatistics;
 import com.aiworldengine.modules.instance.infrastructure.CommittedEventEntity;
 import com.aiworldengine.modules.instance.infrastructure.CommittedEventMapper;
 import com.aiworldengine.modules.instance.infrastructure.InstanceStateEntity;
@@ -26,6 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class InstanceApplicationService {
+    private static final int HISTORY_PAGE_SIZE = 20;
     private static final Logger log = LoggerFactory.getLogger(InstanceApplicationService.class);
     private final LearningInstanceMapper learningInstanceMapper;
     private final InstanceStateMapper instanceStateMapper;
@@ -112,12 +114,23 @@ public class InstanceApplicationService {
         return data;
     }
 
-    public Map<String, Object> list(String status) {
+    public Map<String, Object> list(String status, int page) {
+        if (page < 1) {
+            throw new BusinessException("VALIDATION_ERROR", "页码必须为正整数");
+        }
         Long userId = SecurityUtils.currentUser().getUserId();
-        List<Map<String, Object>> items = this.learningInstanceMapper.listByUser(userId, status);
-        LinkedHashMap<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("items", items);
-        return data;
+        long offset = (page - 1L) * HISTORY_PAGE_SIZE;
+        List<Map<String, Object>> items = this.learningInstanceMapper.listByUser(
+                userId, status, HISTORY_PAGE_SIZE + 1, offset);
+        boolean hasMore = items.size() > HISTORY_PAGE_SIZE;
+        return Map.of(
+                "items", hasMore ? List.copyOf(items.subList(0, HISTORY_PAGE_SIZE)) : items,
+                "hasMore", hasMore
+        );
+    }
+
+    public LearningStatistics statistics() {
+        return this.learningInstanceMapper.statistics(SecurityUtils.currentUser().getUserId());
     }
 
     public Map<String, Object> getDetail(Long instanceId) {
@@ -128,7 +141,7 @@ public class InstanceApplicationService {
             throw new BusinessException("NOT_FOUND", "\u5b9e\u4f8b\u72b6\u6001\u4e0d\u5b58\u5728");
         }
         Map<String, Object> version = this.scenarioMapper.findVersionBundle(instance.getScenarioVersionId());
-        CommittedEventMapper.EventPage history = this.committedEventMapper.historyPage(instanceId, null, 50);
+        CommittedEventMapper.EventPage history = this.committedEventMapper.historyPage(instanceId, null, HISTORY_PAGE_SIZE);
         LinkedHashMap<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("instanceId", instance.getId());
         data.put("scenarioId", instance.getScenarioId());
@@ -163,7 +176,7 @@ public class InstanceApplicationService {
     public Map<String, Object> listEvents(Long instanceId, Integer limit, Integer beforeSequenceNo) {
         Long userId = SecurityUtils.currentUser().getUserId();
         this.requireOwned(instanceId, userId);
-        int safeLimit = limit == null || limit <= 0 ? 20 : Math.min(limit, 100);
+        int safeLimit = limit == null || limit <= 0 ? HISTORY_PAGE_SIZE : Math.min(limit, HISTORY_PAGE_SIZE);
         if (beforeSequenceNo != null && beforeSequenceNo < 0) {
             throw new BusinessException("VALIDATION_ERROR", "历史游标不能为负数");
         }
@@ -185,6 +198,14 @@ public class InstanceApplicationService {
         instance.setLifecycleStatus("paused");
         this.learningInstanceMapper.updateLifecycleStatus(instance.getId(), "paused");
         return Map.of("instanceId", instanceId, "lifecycleStatus", "paused");
+    }
+
+    @Transactional
+    public void resumeIfPaused(Long id) {
+        var instance = requireOwnedLocked(id, SecurityUtils.currentUser().getUserId());
+        if ("paused".equals(instance.getLifecycleStatus())) {
+            learningInstanceMapper.updateLifecycleStatus(id, "active");
+        }
     }
 
     @Transactional

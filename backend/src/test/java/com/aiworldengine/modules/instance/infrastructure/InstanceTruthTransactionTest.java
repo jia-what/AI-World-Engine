@@ -1,5 +1,6 @@
 package com.aiworldengine.modules.instance.infrastructure;
 
+import com.aiworldengine.modules.instance.domain.LearningStatistics;
 import com.aiworldengine.modules.runtime.domain.port.InstanceTruthRepository;
 import com.aiworldengine.shared.error.BusinessException;
 import org.junit.jupiter.api.BeforeEach;
@@ -110,6 +111,36 @@ class InstanceTruthTransactionTest {
         assertEquals(status, jdbc.queryForObject("SELECT completion_status FROM instance_states", String.class));
         assertEquals(version, jdbc.queryForObject("SELECT state_version FROM instance_states", Integer.class));
         assertEquals(events, jdbc.queryForObject("SELECT COUNT(*) FROM committed_events", Integer.class));
+    }
+
+    @Test
+    void summarizesOnlyTheLearnerRowsAndKeepsTiedHistoryPagesStable() {
+        jdbc.execute("CREATE TABLE sentence_corrections(id BIGINT PRIMARY KEY, user_id BIGINT NOT NULL)");
+        jdbc.execute("CREATE TABLE scenarios(id BIGINT PRIMARY KEY, title VARCHAR(128) NOT NULL)");
+        jdbc.execute("ALTER TABLE learning_instances ADD COLUMN scenario_id BIGINT DEFAULT 1 NOT NULL");
+        jdbc.execute("ALTER TABLE learning_instances ADD COLUMN started_at TIMESTAMP");
+        jdbc.update("INSERT INTO scenarios VALUES(1,'Hotel Check-in')");
+        jdbc.update("INSERT INTO sentence_corrections VALUES(1,7),(2,7),(3,8),(4,9)");
+        for (int i = 2; i <= 22; i++) {
+            jdbc.update("INSERT INTO learning_instances(id,user_id,scenario_version_id,lifecycle_status) VALUES(?,7,1,?)",
+                    i, i == 22 ? "completed" : "active");
+        }
+        jdbc.update("INSERT INTO learning_instances(id,user_id,scenario_version_id,lifecycle_status) VALUES(23,8,1,'active')");
+        jdbc.update("UPDATE learning_instances SET started_at = '2026-11-27 12:00:00'");
+
+        assertEquals(new LearningStatistics(22, 1, 2), instances.statistics(7L));
+        assertEquals(new LearningStatistics(1, 0, 1), instances.statistics(8L));
+        assertEquals(new LearningStatistics(0, 0, 1), instances.statistics(9L));
+        assertEquals(new LearningStatistics(0, 0, 0), instances.statistics(10L));
+
+        var first = instances.listByUser(7L, null, 20, 0);
+        var second = instances.listByUser(7L, null, 20, 20);
+        assertEquals(20, first.size());
+        assertEquals(2, second.size());
+        assertEquals(22L, ((Number) first.get(0).getOrDefault("instanceId", first.get(0).get("INSTANCEID"))).longValue());
+        assertTrue(java.util.Collections.disjoint(first, second));
+        assertEquals(1, instances.listByUser(7L, "completed", 20, 0).size());
+        assertTrue(instances.listByUser(8L, "completed", 20, 0).isEmpty());
     }
 
     @Test

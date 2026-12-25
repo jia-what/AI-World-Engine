@@ -1,5 +1,7 @@
 # 数据库物理表草案
 
+> 2026 年 12 月新增的路线、关卡与签到设计见[答辩后设计修订](09-study-paths-and-checkins.md)。
+
 > 文档状态：Draft  
 > 产品阶段：毕业设计 V1  
 > 依赖：[02-database-design.md](./02-database-design.md)（已审阅通过）  
@@ -38,7 +40,7 @@
 
 ## 2. 表数量控制
 
-V1 采用 **9 张核心表**：
+V1 采用 **10 张业务与支撑表**：
 
 | # | 表名 | 对应概念实体 |
 |---|------|--------------|
@@ -51,6 +53,7 @@ V1 采用 **9 张核心表**：
 | 7 | `interaction_turns` | InteractionTurn |
 | 8 | `learning_feedbacks` | LearningFeedback（含质量标记字段） |
 | 9 | `ai_call_logs` | AiCallLog |
+| 10 | `sentence_corrections` | SentenceCorrection |
 
 不单独建表：
 
@@ -73,6 +76,7 @@ V1 采用 **9 张核心表**：
 | InteractionTurn | `interaction_turns` | 回合容器与幂等键 |
 | LearningFeedback | `learning_feedbacks` | 完成后的反馈 |
 | AiCallLog | `ai_call_logs` | 辅助调用日志 |
+| SentenceCorrection | `sentence_corrections` | 按用户保存的独立纠错结果 |
 
 ---
 
@@ -80,6 +84,7 @@ V1 采用 **9 张核心表**：
 
 ```text
 users
+  ├── 1:n ── sentence_corrections
   │ 1
   │
   │ n
@@ -257,6 +262,18 @@ learning_instances ──────── n:1 ── scenario_versions ── 
 
 ---
 
+### 5.10 `sentence_corrections`
+
+| 字段 | 用途 |
+|---|---|
+| `id`、`created_at` | 纠错记录编号与创建时间 |
+| `user_id` | 外键指向 `users.id`，由 JWT 认证身份确定 |
+| `client_request_id` | 客户端 UUID，与 `user_id` 组成唯一键，支持重试 |
+| `original_text`、`corrected_text` | 原句（最多 500 字符）和建议表达（最多 1000 字符） |
+| `explanation`、`source` | 修改说明（最多 1000 字符）与模型来源（`llm` 或 `mock`） |
+
+模型返回有效结果后一次写入该表。按 `(user_id, id)` 索引倒序读取历史，分页使用上一页末行编号。学习统计可直接按 `user_id` 聚合。新库执行 [schema.sql](../../backend/src/main/resources/db/schema.sql)，现有库执行 [独立纠错迁移](../../backend/src/main/resources/db/migrations/20261126-sentence-corrections.sql)。
+
 ## 6. InstanceState / Event 存储策略
 
 ### 6.1 为什么快照与事件都要落库
@@ -412,7 +429,7 @@ learning_instances ──────── n:1 ── scenario_versions ── 
 
 ## 11. 待确认问题
 
-1. 是否同意 V1 固定为上述 **9 张核心表**，不继续加实体表？
+1. 后续任务书功能如需新增表，应先验证现有表是否能满足查询及完整性要求。
 2. 是否同意 `instance_states` 与实例 1:1，并用 `facts_json` + `task_progress_json` 承载情景差异？
 3. 是否同意成功互动的 Commit 事务至少同时更新：`instance_states` + `committed_events` + `interaction_turns`？
 4. 是否同意 `ai_call_logs` / 反馈表失败不影响权威快照？

@@ -4,7 +4,8 @@ import { useAuthStore } from '../stores/auth'
 const router = createRouter({
   history: createWebHistory(),
   routes: [
-    { path: '/', redirect: '/scenarios' },
+    { path: '/', redirect: '/study' },
+    { path: '/study', name: 'study', component: () => import('../views/learner/StudyView.vue') },
     {
       path: '/login',
       name: 'login',
@@ -23,9 +24,30 @@ const router = createRouter({
       component: () => import('../views/learner/ScenarioListView.vue'),
     },
     {
+      path: '/corrections',
+      name: 'corrections',
+      component: () => import('../views/learner/CorrectionView.vue'),
+    },
+    {
       path: '/my-learning',
       name: 'my-learning',
       component: () => import('../views/learner/MyInstancesView.vue'),
+    },
+    {
+      path: '/profile',
+      name: 'profile',
+      component: () => import('../views/learner/ProfileView.vue'),
+    },
+    {
+      path: '/admin',
+      meta: { admin: true },
+      component: () => import('../views/admin/AdminView.vue'),
+      children: [
+        { path: '', redirect: '/admin/scenarios' },
+        { path: 'scenarios', component: () => import('../views/admin/AdminScenariosView.vue') },
+        { path: 'paths', component: () => import('../views/admin/AdminPathsView.vue') },
+        { path: 'users', component: () => import('../views/admin/AdminUsersView.vue') },
+      ],
     },
     {
       path: '/scenarios/:scenarioId',
@@ -44,6 +66,9 @@ router.beforeEach((to) => {
   const auth = useAuthStore()
   if (!to.meta.public && !auth.isAuthenticated) {
     return { name: 'login', query: { redirect: to.fullPath } }
+  }
+  if (to.meta.admin && !auth.isAdmin) {
+    return { name: 'scenarios' }
   }
   return true
 })

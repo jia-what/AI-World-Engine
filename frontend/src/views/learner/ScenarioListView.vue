@@ -1,10 +1,10 @@
 <template>
   <div class="page-card">
     <h1 class="page-title">学习情景</h1>
-    <p class="page-desc">选择一个英语情景开始角色扮演练习。V1 预置 Hotel Check-in 与 Restaurant Ordering。</p>
+    <p class="page-desc">选择一个已发布的英语情景开始角色扮演练习。</p>
 
     <el-skeleton v-if="loading" :rows="4" animated />
-    <el-empty v-else-if="!items.length" description="暂无已发布情景（请先导入种子数据）" />
+    <el-empty v-else-if="!items.length" description="暂无已发布情景" />
     <div v-else class="scenario-list">
       <div v-for="item in items" :key="item.scenarioId" class="scenario-item">
         <div>

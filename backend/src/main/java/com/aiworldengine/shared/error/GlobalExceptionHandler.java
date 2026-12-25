@@ -12,11 +12,13 @@ import org.springframework.context.support.DefaultMessageSourceResolvable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.authentication.BadCredentialsException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 @RestControllerAdvice
 public class GlobalExceptionHandler {
@@ -25,7 +27,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(value={BusinessException.class})
     public ResponseEntity<ApiResponse<Void>> handleBusiness(BusinessException ex, HttpServletRequest request) {
         String requestId = this.requestId(request);
-        return ResponseEntity.badRequest().body(ApiResponse.fail(ex.getCode(), ex.getMessage(), requestId));
+        HttpStatus status = switch (ex.getCode()) {
+            case "EMAIL_ALREADY_IN_USE", "SCENARIO_VERSION_CHANGED" -> HttpStatus.CONFLICT;
+            default -> HttpStatus.BAD_REQUEST;
+        };
+        return ResponseEntity.status(status).body(ApiResponse.fail(ex.getCode(), ex.getMessage(), requestId));
     }
 
     @ExceptionHandler(value={MethodArgumentNotValidException.class})
@@ -37,6 +43,11 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(value={ConstraintViolationException.class})
     public ResponseEntity<ApiResponse<Void>> handleConstraint(ConstraintViolationException ex, HttpServletRequest request) {
         return ResponseEntity.badRequest().body(ApiResponse.fail("VALIDATION_ERROR", ex.getMessage(), this.requestId(request)));
+    }
+
+    @ExceptionHandler({HttpMessageNotReadableException.class, MethodArgumentTypeMismatchException.class})
+    public ResponseEntity<ApiResponse<Void>> handleMalformedRequest(Exception ex, HttpServletRequest request) {
+        return ResponseEntity.badRequest().body(ApiResponse.fail("VALIDATION_ERROR", "请求格式不正确", requestId(request)));
     }
 
     @ExceptionHandler(value={BadCredentialsException.class})

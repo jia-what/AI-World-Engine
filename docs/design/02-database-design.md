@@ -1,5 +1,7 @@
 # 数据库设计（概念层）
 
+> 2026 年 12 月新增的路线、关卡与签到设计见[答辩后设计修订](09-study-paths-and-checkins.md)。
+
 > 文档状态：Draft  
 > 产品阶段：毕业设计 V1  
 > 依赖：[01-system-design.md](./01-system-design.md)（已审阅通过）  
@@ -111,6 +113,7 @@ V1 按“业务可运行最小集合”确定实体。名称是概念实体，�
 | 实体 | 为什么必须存在 |
 |------|----------------|
 | LearningFeedback | 情景完成后的学习总结与文本建议 |
+| SentenceCorrection | 学习者独立提交的原句、建议表达和修改说明，用于本人历史与次数统计 |
 | FeedbackMark（可选） | 用户标记反馈是否有帮助 |
 
 ### 3.6 可观测与管理辅助
@@ -138,6 +141,8 @@ User
  │                      ├── 包含 ──► InteractionTurn
  │                      │
  │                      └── 完成后生成 ──► LearningFeedback
+ │
+ ├── 拥有 ──► SentenceCorrection
  │
  └── 管理（admin）──► Scenario / ScenarioVersion
 ```

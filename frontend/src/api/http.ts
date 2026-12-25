@@ -36,7 +36,10 @@ http.interceptors.response.use(
   (error) => {
     const code = error.response?.data?.error?.code as string | undefined
     const serverMessage = error.response?.data?.error?.message as string | undefined
-    const message = (code && FRIENDLY[code]) || serverMessage || error.message || '请求失败'
+    const status = error.response?.status
+    const accessError = status === 403 ? FRIENDLY.FORBIDDEN : status === 401 ? FRIENDLY.UNAUTHORIZED : undefined
+    const validationMessage = code === 'VALIDATION_ERROR' ? serverMessage : undefined
+    const message = validationMessage || (code && FRIENDLY[code]) || serverMessage || accessError || error.message || '请求失败'
     const err = new Error(message) as Error & { code?: string }
     err.code = code
     return Promise.reject(err)

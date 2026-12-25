@@ -1,9 +1,8 @@
 -- Seed data for V1 vertical slice: Hotel Check-in
 USE ai_english_learning;
 
-INSERT INTO scenarios (id, code, title, summary, difficulty, topic, publish_status, created_by)
+INSERT INTO scenarios (code, title, summary, difficulty, topic, publish_status, created_by)
 VALUES (
-  1,
   'hotel-check-in',
   'Hotel Check-in',
   'Practice checking into a hotel in English.',
@@ -12,15 +11,13 @@ VALUES (
   'published',
   NULL
 )
-ON DUPLICATE KEY UPDATE title = VALUES(title);
+ON DUPLICATE KEY UPDATE id = scenarios.id;
 
 INSERT INTO scenario_versions (
-  id, scenario_id, version_no, background, learner_role, ai_role,
+  scenario_id, version_no, background, learner_role, ai_role,
   communication_goal, opening_text, rules_json, initial_state_json,
   completion_rules_json, feedback_policy_json
-) VALUES (
-  1,
-  1,
+) SELECT s.id,
   1,
   'You arrive at the Grand Hotel front desk after a long flight.',
   'Traveler',
@@ -52,17 +49,16 @@ INSERT INTO scenario_versions (
   JSON_OBJECT(
     'focus', JSON_ARRAY('politeness', 'clarity', 'task_completion')
   )
-)
-ON DUPLICATE KEY UPDATE
-  opening_text = VALUES(opening_text),
-  completion_rules_json = VALUES(completion_rules_json);
+FROM scenarios s WHERE s.code = 'hotel-check-in'
+ON DUPLICATE KEY UPDATE id = scenario_versions.id;
 
-UPDATE scenarios SET current_version_id = 1 WHERE id = 1;
+UPDATE scenarios s JOIN scenario_versions sv ON sv.scenario_id = s.id AND sv.version_no = 1
+SET s.current_version_id = sv.id
+WHERE s.code = 'hotel-check-in' AND s.current_version_id IS NULL;
 
 -- Second scenario: Restaurant Ordering (proves scenario-independent Runtime)
-INSERT INTO scenarios (id, code, title, summary, difficulty, topic, publish_status, created_by)
+INSERT INTO scenarios (code, title, summary, difficulty, topic, publish_status, created_by)
 VALUES (
-  2,
   'restaurant-ordering',
   'Restaurant Ordering',
   'Practice ordering food and paying the bill in a restaurant.',
@@ -71,15 +67,13 @@ VALUES (
   'published',
   NULL
 )
-ON DUPLICATE KEY UPDATE title = VALUES(title);
+ON DUPLICATE KEY UPDATE id = scenarios.id;
 
 INSERT INTO scenario_versions (
-  id, scenario_id, version_no, background, learner_role, ai_role,
+  scenario_id, version_no, background, learner_role, ai_role,
   communication_goal, opening_text, rules_json, initial_state_json,
   completion_rules_json, feedback_policy_json
-) VALUES (
-  2,
-  2,
+) SELECT s.id,
   1,
   'You walk into Bella Pasta for a casual lunch.',
   'Customer',
@@ -110,9 +104,22 @@ INSERT INTO scenario_versions (
   JSON_OBJECT(
     'focus', JSON_ARRAY('politeness', 'clarity', 'task_completion')
   )
-)
-ON DUPLICATE KEY UPDATE
-  opening_text = VALUES(opening_text),
-  completion_rules_json = VALUES(completion_rules_json);
+FROM scenarios s WHERE s.code = 'restaurant-ordering'
+ON DUPLICATE KEY UPDATE id = scenario_versions.id;
 
-UPDATE scenarios SET current_version_id = 2 WHERE id = 2;
+UPDATE scenarios s JOIN scenario_versions sv ON sv.scenario_id = s.id AND sv.version_no = 1
+SET s.current_version_id = sv.id
+WHERE s.code = 'restaurant-ordering' AND s.current_version_id IS NULL;
+
+-- Seed only once. Re-running this script must preserve administrator edits.
+START TRANSACTION;
+INSERT INTO study_paths(id, title, difficulty, published)
+SELECT 'travel-a2', '旅行英语入门', 'A2', TRUE
+WHERE (SELECT COUNT(*) FROM scenarios WHERE code IN ('hotel-check-in', 'restaurant-ordering')
+       AND publish_status = 'published' AND current_version_id IS NOT NULL) = 2
+AND NOT EXISTS (SELECT 1 FROM study_paths WHERE id = 'travel-a2');
+SET @created_path = ROW_COUNT();
+INSERT INTO study_steps(path_id, step_no, scenario_id)
+SELECT 'travel-a2', CASE WHEN code = 'hotel-check-in' THEN 1 ELSE 2 END, id
+FROM scenarios WHERE @created_path = 1 AND code IN ('hotel-check-in', 'restaurant-ordering');
+COMMIT;

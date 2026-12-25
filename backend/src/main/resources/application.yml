@@ -7,7 +7,7 @@ spring:
   datasource:
     url: jdbc:mysql://localhost:3306/ai_english_learning?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false
     username: root
-    password: 12345678
+    password: ${SPRING_DATASOURCE_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
   sql:
     init:
@@ -20,7 +20,7 @@ mybatis:
 
 app:
   jwt:
-    secret: "change-me-to-a-long-random-secret-key-at-least-32-chars"
+    secret: ${APP_JWT_SECRET:${random.uuid}${random.uuid}}
     expire-seconds: 86400
   cors:
     allowed-origins: "http://localhost:5173"

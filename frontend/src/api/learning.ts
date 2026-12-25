@@ -42,18 +42,31 @@ export async function createInstance(scenarioId: number) {
   return data
 }
 
-export async function listInstances(status?: string) {
-  const { data } = await http.get<
-    ApiEnvelope<{
-      items: {
-        instanceId: number
-        scenarioTitle?: string
-        lifecycleStatus?: string
-        lastInteractedAt?: string
-        startedAt?: string
-      }[]
-    }>
-  >('/instances', { params: status ? { status } : undefined })
+export type LearningInstance = {
+  instanceId: number
+  scenarioTitle?: string
+  lifecycleStatus: string
+  lastInteractedAt?: string
+  startedAt?: string
+  completedAt?: string
+}
+
+export type LearningStatistics = {
+  totalInstances: number
+  completedInstances: number
+  correctionCount: number
+}
+
+export async function getLearningStatistics() {
+  const { data } = await http.get<ApiEnvelope<LearningStatistics>>('/instances/stats')
+  return data
+}
+
+export async function listInstances(status?: string, page = 1) {
+  const { data } = await http.get<ApiEnvelope<{ items: LearningInstance[]; hasMore: boolean }>>(
+    '/instances',
+    { params: { status, page } },
+  )
   return data
 }
 
@@ -97,7 +110,7 @@ export async function getEarlierEvents(instanceId: number | string, beforeSequen
     items: CommittedEvent[]
     hasMore: boolean
     nextBeforeSequenceNo: number | null
-  }>>(`/instances/${instanceId}/events`, { params: { limit: 50, beforeSequenceNo } })
+  }>>(`/instances/${instanceId}/events`, { params: { beforeSequenceNo } })
   return data
 }
 

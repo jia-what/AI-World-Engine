@@ -37,7 +37,7 @@ async function onSubmit() {
   loading.value = true
   try {
     await auth.login({ username: username.value.trim(), password: password.value })
-    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/scenarios'
+    const redirect = typeof route.query.redirect === 'string' ? route.query.redirect : '/study'
     router.replace(redirect)
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : '登录失败')

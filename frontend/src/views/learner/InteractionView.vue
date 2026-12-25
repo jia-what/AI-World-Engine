@@ -8,6 +8,9 @@
       <el-tag v-if="completionStatus" type="info">{{ completionStatus }}</el-tag>
     </div>
 
+    <el-button v-if="lifecycleStatus === 'completed'" type="primary" plain @click="$router.push('/study')">
+      查看路线进度与打卡
+    </el-button>
     <div class="goal-box">
       <strong>沟通目标</strong>
       <p>{{ communicationGoal || '加载中…' }}</p>

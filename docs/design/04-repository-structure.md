@@ -364,7 +364,7 @@ modules/runtime.domain
 
 ---
 
-## 10. 与 9 张表的包归属
+## 10. 业务表的包归属
 
 | 表 | 主属包 |
 |----|--------|
@@ -375,6 +375,7 @@ modules/runtime.domain
 | `interaction_turns` | `interaction` / `runtime` |
 | `learning_feedbacks` | `feedback` |
 | `ai_call_logs` | `ai` |
+| `sentence_corrections` | `correction` |
 
 若实现时把 Mapper XML 集中放在 `resources/mapper/`，仍按上表分包管理，避免单文件大杂烩。
 

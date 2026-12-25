@@ -107,6 +107,20 @@ public class WorldRuntime {
         }
     }
 
+    private String buildScenarioContext(Map<String, Object> version, String completionRules) {
+        var context = jsonSupport.objectNode();
+        var savedRules = jsonSupport.readTree((String) version.get("rulesJson"));
+        if (savedRules != null && savedRules.isObject()) {
+            savedRules.fields().forEachRemaining(rule -> context.set(rule.getKey(), rule.getValue()));
+        }
+        context.put("background", (String) version.get("background"));
+        context.put("learnerRole", (String) version.get("learnerRole"));
+        context.put("aiRole", (String) version.get("aiRole"));
+        context.put("communicationGoal", (String) version.get("communicationGoal"));
+        context.set("completionConditions", jsonSupport.readTree(completionRules));
+        return jsonSupport.write(context);
+    }
+
     private TurnResult processClaimedTurn(TurnCommand command, LearningInstanceEntity instance, InteractionTurnEntity turn) {
         InstanceStateEntity state = this.instanceStateMapper.findByInstanceId(command.instanceId());
         if (state == null) throw new BusinessException("NOT_FOUND", "实例状态不存在");
@@ -121,7 +135,7 @@ public class WorldRuntime {
         long started = System.currentTimeMillis();
         try {
             proposal = this.proposalProvider.propose(new ProposalProvider.ProposalContext(command.instanceId(),
-                    String.valueOf(version.get("rulesJson")), buildCurrentStateJson(state),
+                    buildScenarioContext(version, rules), buildCurrentStateJson(state),
                     buildRecentEventsJson(command.instanceId()), command.inputText()));
             logAiAttempt(turn, started, "success", null);
         } catch (RuntimeException ex) {

@@ -9,6 +9,7 @@ export const useAuthStore = defineStore('auth', () => {
   const token = ref(localStorage.getItem(TOKEN_KEY) || '')
   const username = ref('')
   const userId = ref<number | null>(null)
+  const role = ref('')
 
   const saved = localStorage.getItem(USER_KEY)
   if (saved) {
@@ -16,12 +17,14 @@ export const useAuthStore = defineStore('auth', () => {
       const parsed = JSON.parse(saved)
       username.value = parsed.username || ''
       userId.value = parsed.userId ?? null
+      role.value = parsed.role || ''
     } catch {
       // ignore
     }
   }
 
   const isAuthenticated = computed(() => Boolean(token.value))
+  const isAdmin = computed(() => isAuthenticated.value && role.value === 'admin')
 
   async function login(payload: { username: string; password: string }) {
     const res = await loginApi(payload)
@@ -31,10 +34,11 @@ export const useAuthStore = defineStore('auth', () => {
     token.value = res.data.accessToken
     username.value = res.data.user.username
     userId.value = res.data.user.userId
+    role.value = res.data.user.role
     localStorage.setItem(TOKEN_KEY, token.value)
     localStorage.setItem(
       USER_KEY,
-      JSON.stringify({ username: username.value, userId: userId.value }),
+      JSON.stringify({ username: username.value, userId: userId.value, role: role.value }),
     )
   }
 
@@ -49,9 +53,10 @@ export const useAuthStore = defineStore('auth', () => {
     token.value = ''
     username.value = ''
     userId.value = null
+    role.value = ''
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(USER_KEY)
   }
 
-  return { token, username, userId, isAuthenticated, login, register, logout }
+  return { token, username, userId, isAuthenticated, isAdmin, login, register, logout }
 })

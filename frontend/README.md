@@ -9,4 +9,4 @@ npm run dev
 
 Dev: `http://localhost:5173` — proxy `/api` → `http://localhost:8080`
 
-Pages: `/login` `/register` `/scenarios` `/my-learning` `/instances/:id`
+Pages: `/login` `/register` `/scenarios` `/corrections` `/my-learning` `/instances/:id` `/profile` `/admin`

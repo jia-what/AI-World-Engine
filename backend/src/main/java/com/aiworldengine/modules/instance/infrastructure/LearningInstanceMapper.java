@@ -1,6 +1,6 @@
 package com.aiworldengine.modules.instance.infrastructure;
 
-import com.aiworldengine.modules.instance.infrastructure.LearningInstanceEntity;
+import com.aiworldengine.modules.instance.domain.LearningStatistics;
 import java.util.List;
 import java.util.Map;
 import org.apache.ibatis.annotations.Insert;
@@ -24,8 +24,34 @@ public interface LearningInstanceMapper {
             + "lifecycle_status AS lifecycleStatus FROM learning_instances WHERE id = #{id} FOR UPDATE")
     LearningInstanceEntity lockById(Long id);
 
-    @Select(value={"SELECT li.id AS instanceId, s.title AS scenarioTitle, li.lifecycle_status AS lifecycleStatus,\n       li.last_interacted_at AS lastInteractedAt, li.started_at AS startedAt\nFROM learning_instances li\nJOIN scenarios s ON s.id = li.scenario_id\nWHERE li.user_id = #{userId}\n  AND (#{status} IS NULL OR #{status} = '' OR li.lifecycle_status = #{status})\nORDER BY COALESCE(li.last_interacted_at, li.started_at) DESC\n"})
-    public List<Map<String, Object>> listByUser(@Param(value="userId") Long var1, @Param(value="status") String var2);
+    @Select("""
+            <script>
+            SELECT li.id AS instanceId, s.title AS scenarioTitle, li.lifecycle_status AS lifecycleStatus,
+                   li.last_interacted_at AS lastInteractedAt, li.started_at AS startedAt,
+                   li.completed_at AS completedAt
+            FROM learning_instances li
+            JOIN scenarios s ON s.id = li.scenario_id
+            WHERE li.user_id = #{userId}
+            <if test="status != null and status != ''">AND li.lifecycle_status = #{status}</if>
+            ORDER BY COALESCE(li.last_interacted_at, li.started_at) DESC, li.id DESC
+            LIMIT #{limit} OFFSET #{offset}
+            </script>
+            """)
+    List<Map<String, Object>> listByUser(
+            @Param("userId") Long userId,
+            @Param("status") String status,
+            @Param("limit") int limit,
+            @Param("offset") long offset
+    );
+
+    @Select("""
+            SELECT COUNT(*) AS totalInstances,
+                   COUNT(CASE WHEN lifecycle_status = 'completed' THEN 1 END) AS completedInstances,
+                   (SELECT COUNT(*) FROM sentence_corrections WHERE user_id = #{userId}) AS correctionCount
+            FROM learning_instances
+            WHERE user_id = #{userId}
+            """)
+    LearningStatistics statistics(@Param("userId") Long userId);
 
     @Update(value={"UPDATE learning_instances\nSET lifecycle_status = #{lifecycleStatus}\nWHERE id = #{id}\n"})
     public int updateLifecycleStatus(@Param(value="id") Long var1, @Param(value="lifecycleStatus") String var2);

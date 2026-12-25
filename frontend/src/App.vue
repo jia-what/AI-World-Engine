@@ -3,8 +3,12 @@
     <header class="app-header" v-if="showHeader">
       <div class="brand" @click="$router.push('/scenarios')">AI 英语互动学习</div>
       <nav v-if="auth.isAuthenticated" class="nav">
+        <RouterLink to="/study">学习路线与打卡</RouterLink>
         <RouterLink to="/scenarios">情景</RouterLink>
+        <RouterLink to="/corrections">句子纠错</RouterLink>
         <RouterLink to="/my-learning">我的学习</RouterLink>
+        <RouterLink to="/profile">个人资料</RouterLink>
+        <RouterLink v-if="auth.isAdmin" to="/admin">后台管理</RouterLink>
       </nav>
       <div class="header-actions" v-if="auth.isAuthenticated">
         <span class="username">{{ auth.username }}</span>

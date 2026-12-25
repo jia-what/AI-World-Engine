@@ -1,6 +1,8 @@
 package com.aiworldengine.modules.instance.api;
 
 import com.aiworldengine.modules.instance.application.InstanceApplicationService;
+import com.aiworldengine.modules.instance.domain.LearningStatistics;
+import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.web.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
@@ -29,8 +31,20 @@ public class InstanceController {
     }
 
     @GetMapping
-    public ApiResponse<Map<String, Object>> list(@RequestParam(required=false) String status, HttpServletRequest request) {
-        return ApiResponse.ok(this.instanceApplicationService.list(status), this.requestId(request));
+    public ApiResponse<Map<String, Object>> list(@RequestParam(required = false) String status,
+            @RequestParam(defaultValue = "1") String page, HttpServletRequest request) {
+        int pageNumber;
+        try {
+            pageNumber = Integer.parseInt(page);
+        } catch (NumberFormatException ex) {
+            throw new BusinessException("VALIDATION_ERROR", "页码必须为正整数");
+        }
+        return ApiResponse.ok(this.instanceApplicationService.list(status, pageNumber), this.requestId(request));
+    }
+
+    @GetMapping("/stats")
+    public ApiResponse<LearningStatistics> statistics(HttpServletRequest request) {
+        return ApiResponse.ok(this.instanceApplicationService.statistics(), this.requestId(request));
     }
 
     @GetMapping(value={"/{instanceId}"})

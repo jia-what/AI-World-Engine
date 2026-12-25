@@ -1,10 +1,12 @@
 # API 设计（V1 核心流程）
 
+> 2026 年 12 月新增的路线、关卡与签到设计见[答辩后设计修订](09-study-paths-and-checkins.md)。
+
 > 文档状态：Draft  
 > 产品阶段：毕业设计 V1  
 > 依据：[00-design-consistency-review.md](./00-design-consistency-review.md)  
 > 依赖：System Design / Database Schema / Repository Structure  
-> 范围：**仅学习者主流程**；不含后台管理、复杂配置、多场景扩展  
+> 范围：学习者主流程、个人资料和后台基础管理
 > 最后更新：2026-07-21
 
 ---
@@ -257,9 +259,9 @@
 
 ### 6.2 `GET /instances`
 
-查询参数（可选）：`status=active|paused|completed|abandoned`
+可选参数为 `status=active|paused|completed|abandoned` 和从 1 开始的 `page`。按最近互动时间倒序，同一时间按实例编号倒序。返回 `items` 和 `hasMore`，每页最多 20 条。记录包含 `instanceId`、`scenarioTitle`、`lifecycleStatus`、`startedAt`、`lastInteractedAt`、`completedAt`。
 
-响应列表项至少包含：`instanceId`, `scenarioTitle`, `lifecycleStatus`, `lastInteractedAt`
+同一页面单独请求 `GET /instances/stats`，取得本人累计情景会话数 `totalInstances`、已完成数 `completedInstances`、已保存独立纠错数 `correctionCount`。统计直接汇总已存储的记录。列表状态筛选只作用于 `GET /instances`。
 
 ### 6.3 `GET /instances/{instanceId}`
 
@@ -420,11 +422,11 @@ Controller → InteractionApplicationService → WorldRuntime
 
 ### 8.1 `GET /instances/{instanceId}/events`
 
-查询参数：`limit`（默认 20，最大 100），可选 `beforeSequenceNo`（非负序号，排他游标）。
+查询参数：`limit`（默认 20，最大 20），可选 `beforeSequenceNo`（非负序号，排他游标）。
 
 无游标时返回最近一页；有游标时返回该序号之前最近的一页。页内始终按提交序号正序排列。响应 data 为 `items`、`hasMore`、`nextBeforeSequenceNo`（无更多时为 null），不含失败回合的 AI 原文。
 
-实例详情 `recentEvents` 同样为最近 50 条，另返回 `hasEarlierEvents` 和 `nextBeforeSequenceNo`，供页面加载更早记录。翻页不会改变或重新推断权威快照。
+实例详情 `recentEvents` 同样为最近 20 条，另返回 `hasEarlierEvents` 和 `nextBeforeSequenceNo`，供页面加载更早记录。翻页不会改变或重新推断权威快照。
 
 ### 8.2 `POST /instances/{instanceId}/complete`
 
@@ -481,7 +483,6 @@ Controller → InteractionApplicationService → WorldRuntime
 ## 10. 本阶段明确不做的 API
 
 - 管理端用户启停、情景编辑发布
-- 情景版本管理后台接口
 - 自定义开放世界 / 插件
 - 语音上传与发音评分
 - 社交、多人、排行榜
@@ -511,6 +512,30 @@ Controller → InteractionApplicationService → WorldRuntime
 3. 是否同意管理端 API 继续后置，情景先用种子数据？
 
 ---
+
+## 13. 独立句子纠错
+
+| 接口 | 请求 | 成功结果 |
+|---|---|---|
+| `POST /corrections` | `{ "clientRequestId": "UUID", "text": "I has a reservation." }` | `id`、`originalText`、`correctedText`、`explanation`、`source`、`createdAt` |
+| `GET /corrections` | 可选 `beforeId`，省略时读取最新一页 | 本人记录 `items`、下一页游标 `nextBeforeId`，每页最多 20 条 |
+
+接口使用 JWT。后端校验原句和结构化模型结果后保存，失败时前端保留原句供重试。同一用户以相同请求编号和原句重试时，已保存的结果直接返回。编号与原句不匹配时返回 `IDEMPOTENCY_CONFLICT`。模型暂不可用或返回结果无效时返回 `AI_UNAVAILABLE`。模拟模式支持页面中的示例句，其他句子使用真实模型处理。
+
+## 14. 个人资料和后台管理
+
+| 接口 | 用途 |
+|---|---|
+| `GET /users/me` | 查看本人用户名、角色、邮箱和注册时间 |
+| `PUT /users/me` | 修改本人邮箱。空值清除邮箱，已占用的邮箱返回冲突 |
+| `GET /admin/users?page=1` | 分页查看用户编号、用户名、角色、状态和注册时间 |
+| `GET /admin/scenarios?page=1` | 分页查看草稿、已发布和已下架情景 |
+| `GET /admin/scenarios/{id}` | 查看当前版本及可编辑的情景配置 |
+| `POST /admin/scenarios` | 新建草稿并保存首个版本 |
+| `PUT /admin/scenarios/{id}` | 依据 `versionId` 检查编辑冲突，保存新版本 |
+| `PUT /admin/scenarios/{id}/status` | 发布或下架情景 |
+
+个人资料接口从 JWT 取用户编号。后台接口同时校验签发的身份和数据库中的当前管理员角色。账号列表每页最多 20 条。情景下架后，已创建的会话继续读取绑定版本。
 
 ## Document History
 

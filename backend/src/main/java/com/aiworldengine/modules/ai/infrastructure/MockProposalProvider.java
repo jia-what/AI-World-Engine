@@ -27,10 +27,47 @@ implements ProposalProvider {
     public Proposal propose(ProposalProvider.ProposalContext context) {
         JsonNode state = this.jsonSupport.readTree(context.currentStateJson());
         JsonNode taskProgress = state.path("taskProgress");
+        JsonNode rules = jsonSupport.readTree(context.scenarioRulesJson());
+        JsonNode demoKeywords = rules.path("demoKeywords");
+        if (demoKeywords.isObject() && !demoKeywords.isEmpty()) {
+            return proposeConfiguredScenario(taskProgress, demoKeywords, context.inputText());
+        }
         if (taskProgress.has("ordered") || taskProgress.has("paid")) {
             return this.proposeRestaurant(taskProgress, context.inputText());
         }
-        return this.proposeHotel(taskProgress, context.inputText());
+        if (taskProgress.has("receivedKey")) {
+            return this.proposeHotel(taskProgress, context.inputText());
+        }
+        return buildProposal(context.inputText(), jsonSupport.objectNode(), jsonSupport.objectNode(),
+                jsonSupport.objectNode(), "Please continue the conversation to reach your goal.", "in_progress");
+    }
+
+    private Proposal proposeConfiguredScenario(JsonNode taskProgress, JsonNode keywords, String input) {
+        ObjectNode progress = jsonSupport.objectNode();
+        String lower = input.toLowerCase(Locale.ROOT);
+        boolean complete = true;
+        var tasks = keywords.fields();
+        while (tasks.hasNext()) {
+            var task = tasks.next();
+            String key = task.getKey();
+            if (taskProgress.path(key).asBoolean(false)) {
+                continue;
+            }
+            boolean matched = false;
+            for (JsonNode word : task.getValue()) {
+                String phrase = word.asText("").strip().toLowerCase(Locale.ROOT);
+                if (!phrase.isEmpty() && lower.contains(phrase)) {
+                    matched = true;
+                    progress.put(key, true);
+                    break;
+                }
+            }
+            complete &= matched;
+        }
+        String reply = complete ? "Great. You have completed the task."
+                : "Thanks. What else can you say to complete the task?";
+        return buildProposal(input, jsonSupport.objectNode(), progress, jsonSupport.objectNode(), reply,
+                complete ? "ready_to_complete" : "in_progress");
     }
 
     private Proposal proposeHotel(JsonNode taskProgress, String rawInput) {

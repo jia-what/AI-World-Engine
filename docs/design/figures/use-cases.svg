@@ -1,0 +1,79 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1100" height="868" viewBox="0 0 1100 868"><title>AI 情景英语学习系统用例图</title><rect width="100%" height="100%" fill="white"/>
+<g stroke="#161616" fill="white" stroke-width="1.5" font-family="SimSun, Songti SC, serif" font-size="20" text-anchor="middle">
+<rect x="142.0" y="14.0" width="816" height="840"/>
+<text x="550" y="53" stroke="none" fill="black">AI 情景英语学习系统</text>
+<circle cx="66" cy="67" r="13"/>
+<line x1="66" y1="80" x2="66" y2="116"/>
+<line x1="45" y1="95" x2="87" y2="95"/>
+<line x1="66" y1="116" x2="48" y2="141"/>
+<line x1="66" y1="116" x2="84" y2="141"/>
+<text x="66" y="170" stroke="none" fill="black">游客</text>
+<circle cx="66" cy="443" r="13"/>
+<line x1="66" y1="456" x2="66" y2="492"/>
+<line x1="45" y1="471" x2="87" y2="471"/>
+<line x1="66" y1="492" x2="48" y2="517"/>
+<line x1="66" y1="492" x2="84" y2="517"/>
+<text x="66" y="546" stroke="none" fill="black">学习者</text>
+<circle cx="1034" cy="219" r="13"/>
+<line x1="1034" y1="232" x2="1034" y2="268"/>
+<line x1="1013" y1="247" x2="1055" y2="247"/>
+<line x1="1034" y1="268" x2="1016" y2="293"/>
+<line x1="1034" y1="268" x2="1052" y2="293"/>
+<text x="1034" y="322" stroke="none" fill="black">管理员</text>
+<circle cx="1034" cy="628" r="13"/>
+<line x1="1034" y1="641" x2="1034" y2="677"/>
+<line x1="1013" y1="656" x2="1055" y2="656"/>
+<line x1="1034" y1="677" x2="1016" y2="702"/>
+<line x1="1034" y1="677" x2="1052" y2="702"/>
+<text x="1034" y="731" stroke="none" fill="black">语言模型服务</text>
+<line x1="87" y1="95" x2="252" y2="95"/>
+<ellipse cx="367" cy="95" rx="115" ry="26"/>
+<text x="367" y="102" stroke="none" fill="black">注册或登录</text>
+<line x1="87" y1="471" x2="252" y2="161"/>
+<ellipse cx="367" cy="161" rx="115" ry="26"/>
+<text x="367" y="168" stroke="none" fill="black">维护个人资料</text>
+<line x1="87" y1="471" x2="252" y2="227"/>
+<ellipse cx="367" cy="227" rx="115" ry="26"/>
+<text x="367" y="234" stroke="none" fill="black">浏览情景</text>
+<line x1="87" y1="471" x2="252" y2="293"/>
+<ellipse cx="367" cy="293" rx="115" ry="26"/>
+<text x="367" y="300" stroke="none" fill="black">选择分级路线</text>
+<line x1="87" y1="471" x2="252" y2="359"/>
+<ellipse cx="367" cy="359" rx="115" ry="26"/>
+<text x="367" y="366" stroke="none" fill="black">预习词汇和句型</text>
+<line x1="87" y1="471" x2="252" y2="425"/>
+<ellipse cx="367" cy="425" rx="115" ry="26"/>
+<text x="367" y="432" stroke="none" fill="black">进入或继续关卡</text>
+<line x1="87" y1="471" x2="252" y2="491"/>
+<ellipse cx="367" cy="491" rx="115" ry="26"/>
+<text x="367" y="498" stroke="none" fill="black">查看学习记录</text>
+<line x1="87" y1="471" x2="252" y2="557"/>
+<ellipse cx="367" cy="557" rx="115" ry="26"/>
+<text x="367" y="564" stroke="none" fill="black">每日签到</text>
+<line x1="87" y1="471" x2="252" y2="623"/>
+<ellipse cx="367" cy="623" rx="115" ry="26"/>
+<text x="367" y="630" stroke="none" fill="black">查看打卡日历</text>
+<line x1="87" y1="471" x2="252" y2="689"/>
+<ellipse cx="367" cy="689" rx="115" ry="26"/>
+<text x="367" y="696" stroke="none" fill="black">进行情景对话</text>
+<line x1="87" y1="471" x2="252" y2="755"/>
+<ellipse cx="367" cy="755" rx="115" ry="26"/>
+<text x="367" y="762" stroke="none" fill="black">提交句子纠错</text>
+<line x1="87" y1="471" x2="252" y2="821"/>
+<ellipse cx="367" cy="821" rx="115" ry="26"/>
+<text x="367" y="828" stroke="none" fill="black">复习易错句</text>
+<line x1="1013" y1="247" x2="845" y2="126"/>
+<ellipse cx="730" cy="126" rx="115" ry="26"/>
+<text x="730" y="133" stroke="none" fill="black">管理情景</text>
+<line x1="1013" y1="247" x2="845" y2="211"/>
+<ellipse cx="730" cy="211" rx="115" ry="26"/>
+<text x="730" y="218" stroke="none" fill="black">查询用户</text>
+<line x1="1013" y1="247" x2="845" y2="296"/>
+<ellipse cx="730" cy="296" rx="115" ry="26"/>
+<text x="730" y="303" stroke="none" fill="black">编排和发布路线</text>
+<line x1="1013" y1="247" x2="845" y2="381"/>
+<ellipse cx="730" cy="381" rx="115" ry="26"/>
+<text x="730" y="388" stroke="none" fill="black">维护预习素材</text>
+<line x1="482" y1="689" x2="1013" y2="656"/>
+<line x1="482" y1="755" x2="1013" y2="656"/>
+</g></svg>
