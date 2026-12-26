@@ -1,6 +1,9 @@
 package com.aiworldengine.modules.coach;
 
 import com.aiworldengine.modules.ai.infrastructure.OpenAiCompatibleChatClient;
+import com.aiworldengine.modules.instance.application.feedback.LearningFeedbackDraft.Tasks;
+import com.aiworldengine.modules.instance.application.feedback.LearningFeedbackService;
+import com.aiworldengine.modules.instance.infrastructure.CommittedEventMapper;
 import com.aiworldengine.modules.instance.infrastructure.InstanceStateEntity;
 import com.aiworldengine.modules.instance.infrastructure.InstanceStateMapper;
 import com.aiworldengine.modules.scenario.infrastructure.ScenarioMapper;
@@ -47,6 +50,8 @@ class CoachFlowTest {
     @Autowired private MockMvc mvc;
     @Autowired private JdbcTemplate db;
     @Autowired private JwtTokenService tokens;
+    @Autowired private LearningFeedbackService feedbacks;
+    @Autowired private CommittedEventMapper events;
     @MockBean private OpenAiCompatibleChatClient model;
     @MockBean private InstanceStateMapper states;
     @MockBean private ScenarioMapper scenarios;
@@ -75,8 +80,12 @@ class CoachFlowTest {
                     example_text VARCHAR(300), example_shown BOOLEAN NOT NULL DEFAULT FALSE, source VARCHAR(8) NOT NULL, UNIQUE(instance_id, state_version));
                 CREATE TABLE sentence_corrections(id BIGINT PRIMARY KEY AUTO_INCREMENT, user_id BIGINT NOT NULL,
                     client_request_id CHAR(36) NOT NULL, original_text VARCHAR(500) NOT NULL,
-                    corrected_text VARCHAR(1000) NOT NULL, explanation VARCHAR(1000) NOT NULL, source VARCHAR(8) NOT NULL,
+                    corrected_text VARCHAR(1000) NOT NULL, explanation VARCHAR(1000) NOT NULL, error_type VARCHAR(16), source VARCHAR(8) NOT NULL,
                     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(user_id, client_request_id));
+                CREATE TABLE learning_feedbacks(instance_id BIGINT PRIMARY KEY, status VARCHAR(32), goal_completion_summary TEXT,
+                    strengths_json JSON, improvements_json JSON, detail_json JSON, generation_token VARCHAR(36), generation_started_at TIMESTAMP);
+                CREATE TABLE learning_scores(instance_id BIGINT, skill VARCHAR(8), stars TINYINT, reason VARCHAR(200),
+                    PRIMARY KEY(instance_id, skill));
                 CREATE TABLE review_cards(id BIGINT PRIMARY KEY AUTO_INCREMENT, user_id BIGINT NOT NULL,
                     item_type VARCHAR(16) NOT NULL, item_id BIGINT NOT NULL, due_date DATE NOT NULL,
                     UNIQUE(user_id, item_type, item_id));
@@ -196,6 +205,43 @@ class CoachFlowTest {
         call(OWNER, HttpMethod.POST, "/events/0/comment").andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
         call(STRANGER, HttpMethod.POST, "/events/1/comment").andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
         call(STRANGER, HttpMethod.GET, "/coaching").andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void aFinishedConversationIsScoredAndItsMistakesEnterTheReviewOnce() throws Exception {
+        db.update("INSERT INTO committed_events(instance_id, sequence_no, event_type, input_text, presentation_text, accepted_effects_json,"
+                + " state_version_after) VALUES(1, 3, 'TURN_COMMITTED', 'I want room.', 'Sure.', '{}', 3)");
+        when(model.completeJson(anyString(), anyString())).thenReturn(
+                "{\"correctedText\":\"I have a reservation.\",\"explanation\":\"用 have。\",\"errorType\":\"agreement\"}", """
+                {"summary":"顺利入住。","strengths":["报了姓名"],
+                 "scores":{"grammar":{"stars":3,"reason":"has 用错了。"},"words":{"stars":5,"reason":"够用。"},"tone":{"stars":5,"reason":"还行。"}},
+                 "mistakes":[{"line":1,"corrected":"I've got a booking.","type":"word","explanation":"另一种说法"},
+                  {"line":3,"corrected":"I'd like a room, please.","type":"tone","explanation":"更客气"},
+                  {"line":2,"corrected":"li ming","type":"spelling","explanation":"没有改动"},{"line":9,"corrected":"Hi.","type":"word","explanation":"没有这句"}]}""");
+        call(OWNER, HttpMethod.POST, "/events/1/comment").andExpect(jsonPath("$.data.errorType").value("agreement"));
+        var practice = new LearningFeedbackService.Practice(OWNER, 1, "酒店入住", "Check in", "A2", events.allDialogue(1L), new Tasks(4, 4, 1));
+        feedbacks.generateAfterComplete(practice);
+        feedbacks.generateAfterComplete(practice);
+
+        verify(model, times(2)).completeJson(anyString(), anyString());
+        // The answer given during the conversation stays, and full marks do not stand beside a mistake.
+        assertEquals("I have a reservation.|I'd like a room, please.", db.queryForObject(
+                "SELECT GROUP_CONCAT(corrected_text ORDER BY id SEPARATOR '|') FROM sentence_corrections", String.class));
+        assertEquals(2, db.queryForObject("SELECT COUNT(*) FROM review_cards WHERE user_id=7", Integer.class));
+        assertEquals(java.util.List.of(3, 5, 4, 4), feedbacks.scores(1).stream().map(LearningFeedbackService.SkillScore::stars).toList());
+        String shown = new String(db.queryForObject("SELECT improvements_json FROM learning_feedbacks", byte[].class), java.nio.charset.StandardCharsets.UTF_8);
+        assertTrue(shown.contains("I have a reservation.") && shown.contains("tone") && !shown.contains("booking"), shown);
+        call(OWNER, HttpMethod.GET, "/coaching").andExpect(jsonPath("$.data.comments", hasSize(2)));
+    }
+
+    @Test
+    void withoutAUsableAnswerFixedRulesJudgeCarefully() {
+        when(model.completeJson(anyString(), anyString())).thenReturn("{\"summary\":\"好\",\"scores\":{\"grammar\":{\"stars\":9}}}");
+        feedbacks.generateAfterComplete(new LearningFeedbackService.Practice(OWNER, 1, "酒店入住", "Check in", "A2", events.allDialogue(1L),
+                new Tasks(4, 4, 4)));
+        // One of two lines is wrong; nothing was found in the others, which is no proof that they are perfect.
+        assertEquals(java.util.List.of(2, 4, 4, 2), feedbacks.scores(1).stream().map(LearningFeedbackService.SkillScore::stars).toList());
+        assertEquals("agreement/mock", db.queryForObject("SELECT CONCAT(error_type, '/', source) FROM sentence_corrections", String.class));
     }
 
     private ResultActions call(long user, HttpMethod method, String path) throws Exception {

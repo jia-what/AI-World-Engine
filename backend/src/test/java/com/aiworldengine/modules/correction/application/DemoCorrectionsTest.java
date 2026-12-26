@@ -13,7 +13,11 @@ class DemoCorrectionsTest {
             "She have a book.               | She has a book.",
             "I want order a egg.            | I want to order an egg.",
             "A apple, please. They is here. | An apple, please. They are here.",
-            "I very like it.                | I really like it."
+            "I very like it.                | I really like it.",
+            "Here it is. Ths u very much!   | Here it is. Thank you very much!",
+            "No, it's my first time to here. | No, it's my first time here.",
+            "I lose my black bag yesterday. | I lost my black bag yesterday.",
+            "Yesterday I go there.          | Yesterday I went there."
     })
     void commonMistakesAreCorrected(String original, String corrected) {
         assertEquals(corrected, DemoCorrections.correct(original).correctedText());

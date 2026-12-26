@@ -1,85 +1,54 @@
 package com.aiworldengine.modules.instance.application.feedback;
 
-import org.junit.jupiter.api.Test;
-
+import com.aiworldengine.modules.correction.domain.ErrorType;
+import com.aiworldengine.modules.correction.domain.Skill;
+import com.aiworldengine.modules.instance.application.feedback.LearningFeedbackDraft.Line;
+import com.aiworldengine.modules.instance.application.feedback.LearningFeedbackDraft.Tasks;
 import java.util.List;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.junit.jupiter.api.Assertions.assertFalse;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class RuleBasedLearningFeedbackTest {
     @Test
-    void quotesRealLearnerLinesFromHotelTranscript() {
-        List<String> lines = List.of(
-                "Hello, I want to check in.",
-                "It's Kang, and here is my ID card.",
-                "No, it's my first time to here.",
-                "Ths u very much!"
-        );
-        LearningFeedbackDraft draft = RuleBasedLearningFeedback.fromTranscript(
-                "Hotel Check-in",
-                "Successfully check in and receive your room key.",
-                lines
-        );
-        assertTrue(draft.goalCompletionSummary().contains("Hotel Check-in"));
-        assertFalse(draft.improvements().isEmpty());
-        for (LearningFeedbackDraft.Improvement item : draft.improvements()) {
-            assertTrue(lines.contains(item.original()), "must quote a real line: " + item.original());
-            assertFalse(item.original().equalsIgnoreCase("Give me that"));
+    void mistakesAreSortedByKindAndCostStars() {
+        var draft = RuleBasedLearningFeedback.fromTranscript("酒店入住", List.of(new Line(1, "Hello, I has a reservation."),
+                new Line(2, "It's Kang, and here is my ID card."), new Line(3, "I want a room on the second floor."), new Line(4, "Ths u very much!")));
+        assertEquals(List.of(ErrorType.AGREEMENT, ErrorType.TONE, ErrorType.WORD),
+                draft.mistakes().stream().map(LearningFeedbackDraft.Mistake::type).toList());
+        assertEquals(List.of(1, 3, 4), draft.mistakes().stream().map(item -> item.line().number()).toList());
+        assertEquals("Could I have a room on the second floor, please?", draft.mistakes().get(1).corrected());
+        for (Skill skill : List.of(Skill.GRAMMAR, Skill.WORDS, Skill.TONE)) {
+            assertEquals(3, draft.scores().get(skill).stars());
         }
-        assertTrue(draft.improvements().stream().anyMatch(item -> item.original().contains("first time to here")));
-        assertTrue(draft.improvements().stream().anyMatch(item -> item.original().toLowerCase().contains("ths")));
+        assertTrue(draft.goalCompletionSummary().contains("酒店入住"));
     }
 
-    @Test
-    void turnsBluntRequestsIntoPoliteQuestions() {
-        assertEquals("Could I have a window seat, please?", RuleBasedLearningFeedback.suggest("I want a window seat."));
-        assertEquals("Could I order an egg pasta, please?", RuleBasedLearningFeedback.suggest("I want order an egg pasta."));
-        assertEquals("Could I pay by card, please?", RuleBasedLearningFeedback.suggest("Oh, sorry, I need to pay by card"));
-        assertEquals("Could I have that, please?", RuleBasedLearningFeedback.suggest("Give me that!"));
-        assertNull(RuleBasedLearningFeedback.suggest("Can I change a room?"));
-        assertNull(RuleBasedLearningFeedback.suggest("I want some tea, please."));
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', value = {
+            "I want a window seat.            | Could I have a window seat, please?",
+            "I want to order an egg pasta.    | Could I order an egg pasta, please?",
+            "Oh, sorry, I need to pay by card | Could I pay by card, please?",
+            "Give me that!                    | Could I have that, please?"
+    })
+    void bluntRequestsBecomeQuestions(String line, String polite) {
+        assertEquals(polite, RuleBasedLearningFeedback.politer(line));
     }
 
-    @Test
-    void sanitizerDropsInventedQuotes() {
-        LearningFeedbackDraft invented = new LearningFeedbackDraft(
-                "Done.",
-                List.of("Clear communication"),
-                List.of(new LearningFeedbackDraft.Improvement("Give me that", "Could I have that, please?")),
-                "llm"
-        );
-        LearningFeedbackDraft sanitized = LearningFeedbackSanitizer.retainQuotedLearnerLines(
-                invented,
-                List.of("Hello, I want to check in.")
-        );
-        assertNotNull(sanitized);
-        assertEquals(0, sanitized.improvements().size());
+    @ParameterizedTest
+    @ValueSource(strings = {"Can I change a room?", "I want some tea, please.", "I want to be an engineer.", "I need help.", "Hello, I want to check in."})
+    void whatIsNoBluntRequestStaysAsItIs(String line) {
+        assertNull(RuleBasedLearningFeedback.politer(line));
     }
 
-    @Test
-    void sanitizerDropsPunctuationOnlyNits() {
-        LearningFeedbackDraft nits = new LearningFeedbackDraft(
-                "Done.",
-                List.of("Clear communication"),
-                List.of(
-                        new LearningFeedbackDraft.Improvement("Sure, here is my ID", "Sure, here is my ID."),
-                        new LearningFeedbackDraft.Improvement(
-                                "No, it's my first time to here.",
-                                "No, it's my first time here."
-                        )
-                ),
-                "llm"
-        );
-        LearningFeedbackDraft sanitized = LearningFeedbackSanitizer.retainQuotedLearnerLines(
-                nits,
-                List.of("Sure, here is my ID", "No, it's my first time to here.")
-        );
-        assertNotNull(sanitized);
-        assertEquals(1, sanitized.improvements().size());
-        assertTrue(sanitized.improvements().get(0).original().contains("first time to here"));
+    @ParameterizedTest
+    @CsvSource({"4,4,0,5", "4,4,1,4", "4,4,2,3", "4,4,4,2", "4,3,0,3", "1,1,1,2", "0,0,0,5"})
+    void aTaskSolvedWithTheModelAnswerCountsHalf(int total, int done, int withExample, int stars) {
+        assertEquals(stars, RuleBasedLearningFeedback.taskScore(new Tasks(total, done, withExample)).stars());
     }
 }

@@ -29,6 +29,10 @@ export type LearnerReport = {
   reviews: { reviews: number; remembered: number }
   days: Day<'turns' | 'reviews' | 'corrections'>[]
   scenarios: ScenarioStats[]
+  /** Average stars of the last ten conversations */
+  skills: { skill: string; average: number; total: number }[]
+  /** Corrected sentences by kind of mistake, the most frequent first, with the latest one as an example */
+  mistakes: { type: string; total: number; original: string; corrected: string }[]
   weakItems: { type: 'word' | 'correction'; text: string; detail: string; forgotten: number; reviews: number }[]
 }
 

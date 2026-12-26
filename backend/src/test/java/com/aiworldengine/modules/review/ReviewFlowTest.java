@@ -52,7 +52,7 @@ class ReviewFlowTest {
                 INSERT INTO users(id, status) VALUES(7,'active'),(8,'active'),(1,'active'),(2,'active');
                 CREATE TABLE sentence_corrections(id BIGINT PRIMARY KEY AUTO_INCREMENT, user_id BIGINT NOT NULL,
                     client_request_id CHAR(36) NOT NULL, original_text VARCHAR(500) NOT NULL,
-                    corrected_text VARCHAR(1000) NOT NULL, explanation VARCHAR(1000) NOT NULL, source VARCHAR(8) NOT NULL,
+                    corrected_text VARCHAR(1000) NOT NULL, explanation VARCHAR(1000) NOT NULL, error_type VARCHAR(16), source VARCHAR(8) NOT NULL,
                     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP, UNIQUE(user_id, client_request_id));
                 CREATE TABLE vocabulary_words(id BIGINT PRIMARY KEY AUTO_INCREMENT, user_id BIGINT NOT NULL,
                     word VARCHAR(64) NOT NULL, meaning VARCHAR(200) NOT NULL, example VARCHAR(500),

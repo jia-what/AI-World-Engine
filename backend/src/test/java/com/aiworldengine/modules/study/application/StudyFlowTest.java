@@ -57,6 +57,7 @@ class StudyFlowTest {
                 INSERT INTO scenario_versions VALUES(11,'Check in',
                   '{"mustStayInRole":true,"taskLabels":[{"key":"name","label":"报姓名"},{"key":"key","label":"拿房卡"}]}'),(22,'Order','{}'),(33,'Argue','{}'),(44,'Plan','{}');
                 INSERT INTO learning_instances VALUES(17,2,10,11,'completed',TRUE,'A2');
+                ALTER TABLE scenarios ADD COLUMN focus VARCHAR(8);
                 """);
     }
 

@@ -37,7 +37,7 @@ class SentenceCorrectionFlowTest {
     private static final String URL = "/api/v1/corrections";
     private static final String ORIGINAL = "I has a reservation.";
     private static final String CORRECTION = """
-            {"correctedText":"I have a reservation.","explanation":"第一人称 I 使用 have。"}
+            {"correctedText":"I have a reservation.","explanation":"第一人称 I 使用 have。","errorType":"agreement"}
             """;
 
     @Autowired private MockMvc mvc;
@@ -60,6 +60,7 @@ class SentenceCorrectionFlowTest {
                     original_text VARCHAR(500) NOT NULL,
                     corrected_text VARCHAR(1000) NOT NULL,
                     explanation VARCHAR(1000) NOT NULL,
+                    error_type VARCHAR(16),
                     source VARCHAR(8) NOT NULL,
                     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
                     UNIQUE (user_id, client_request_id)
@@ -80,6 +81,7 @@ class SentenceCorrectionFlowTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.originalText").value(ORIGINAL))
                 .andExpect(jsonPath("$.data.correctedText").value("I have a reservation."))
+                .andExpect(jsonPath("$.data.errorType").value("agreement"))
                 .andExpect(jsonPath("$.data.source").value("llm"));
 
         submit(7, requestId, " " + ORIGINAL + " ").andExpect(status().isOk());
@@ -108,6 +110,11 @@ class SentenceCorrectionFlowTest {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items", hasSize(1)))
                 .andExpect(jsonPath("$.data.items[0].originalText").value(ORIGINAL));
+        mvc.perform(get(URL).param("type", "agreement").header("Authorization", bearer(7)))
+                .andExpect(jsonPath("$.data.items", hasSize(1))).andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.types", hasSize(1))).andExpect(jsonPath("$.data.types[0].type").value("agreement"));
+        mvc.perform(get(URL).param("type", "tense").header("Authorization", bearer(7)))
+                .andExpect(jsonPath("$.data.total").value(0)).andExpect(jsonPath("$.data.types[0].total").value(1));
     }
 
     @Test

@@ -21,12 +21,10 @@ import com.aiworldengine.modules.scenario.infrastructure.ScenarioMapper;
 import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.json.JsonSupport;
 import com.fasterxml.jackson.databind.JsonNode;
-import java.nio.charset.StandardCharsets;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.UUID;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -91,8 +89,8 @@ public class CoachService {
     public record Help(List<String> usedTasks, int limit, boolean free) {
     }
 
-    public record Comment(int sequenceNo, long correctionId, String correctedText, String explanation, String source,
-                          boolean changed, boolean inReview) {
+    public record Comment(int sequenceNo, long correctionId, String correctedText, String explanation, String errorType,
+                          String source, boolean changed, boolean inReview) {
     }
 
     public record Overview(int hintCount, Help help, List<Comment> comments) {
@@ -236,9 +234,9 @@ public class CoachService {
                 if (event.getInputText().strip().length() > MAX_COMMENT_INPUT) {
                     throw new BusinessException("COMMENT_TOO_LONG", "这句话超过 500 个字符，暂不支持点评");
                 }
-                var correction = corrections.submit(user, requestId(instanceId, sequenceNo), event.getInputText(), previousLine);
+                var correction = corrections.submit(user, SentenceCorrectionService.lineRequest(instanceId, sequenceNo), event.getInputText(), previousLine);
                 return view(sequenceNo, new StoredComment(null, correction.id(), correction.originalText(),
-                        correction.correctedText(), correction.explanation(), correction.source(), correction.inReview()));
+                        correction.correctedText(), correction.explanation(), correction.errorType(), correction.source(), correction.inReview()));
             }
             previousLine = event.getPresentationText();
         }
@@ -250,7 +248,7 @@ public class CoachService {
         Map<String, Integer> requests = new LinkedHashMap<>();
         for (CommittedEventEntity event : events.allDialogue(instanceId)) {
             if (event.getInputText() != null) {
-                requests.put(requestId(instanceId, event.getSequenceNo()), event.getSequenceNo());
+                requests.put(SentenceCorrectionService.lineRequest(instanceId, event.getSequenceNo()), event.getSequenceNo());
             }
         }
         List<Comment> comments = requests.isEmpty() ? List.of()
@@ -264,14 +262,8 @@ public class CoachService {
     }
 
     private static Comment view(int sequenceNo, StoredComment row) {
-        return new Comment(sequenceNo, row.id(), row.correctedText(), row.explanation(), row.source(),
+        return new Comment(sequenceNo, row.id(), row.correctedText(), row.explanation(), row.errorType(), row.source(),
                 SentenceCorrectionService.hasChange(row.originalText(), row.correctedText()), row.inReview());
-    }
-
-    /** The same line always has the same id, so commenting twice returns the stored result. */
-    private static String requestId(long instanceId, int sequenceNo) {
-        String name = "instance:" + instanceId + ":event:" + sequenceNo;
-        return UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)).toString();
     }
 
     private LearningInstanceEntity requireOwned(long user, long instanceId) {

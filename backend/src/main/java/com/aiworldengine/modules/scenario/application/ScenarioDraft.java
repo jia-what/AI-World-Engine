@@ -16,6 +16,7 @@ import java.util.Map;
  * @param boundary  what the AI may talk about and what it must not do
  * @param surprises small incidents; one of them happens in a practice from B1 on
  * @param place     building on the learner's map; without one the server keeps or assigns it
+ * @param focus     what the scenario trains most, for the recommendation; may stay open
  */
 public record ScenarioDraft(
         Long versionId,
@@ -35,7 +36,8 @@ public record ScenarioDraft(
         List<@NotBlank(message = "小插曲不能为空") @Size(max = 200, message = "小插曲不能超过 200 个字符") String> surprises,
         @NotNull(message = "请填写任务") @Size(min = 1, max = 6, message = "任务须为 1 到 6 个")
         List<@NotNull(message = "任务不能为空") @Valid Task> tasks,
-        @Pattern(regexp = PLACES, message = "地点无效") String place
+        @Pattern(regexp = PLACES, message = "地点无效") String place,
+        @Pattern(regexp = FOCUSES, message = "重点无效") String focus
 ) {
     /** At least two characters, one of them a letter or a Chinese character. The form in the browser checks the same. */
     public static final String TITLE = "(?=\\P{L}*\\p{L})\\s*\\S.*\\S\\s*";
@@ -48,9 +50,12 @@ public record ScenarioDraft(
     static final List<String> COMMON_PLACES = List.of("house", "thatch", "cabin", "mill", "row", "market");
     public static final String PLACES = OWN_PLACES + "|house|thatch|cabin|mill|row|market";
 
+    /** The skills a scenario can train; how the tasks were done is judged everywhere. */
+    public static final String FOCUSES = "grammar|words|tone";
+
     ScenarioDraft at(String place) {
         return new ScenarioDraft(versionId, title, summary, difficulty, topic, background, learnerRole, aiRole,
-                communicationGoal, openings, boundary, surprises, tasks, place);
+                communicationGoal, openings, boundary, surprises, tasks, place, focus);
     }
 
     /** The line for the suggested difficulty, which also stands in for bands without one. */

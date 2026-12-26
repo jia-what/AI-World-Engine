@@ -122,6 +122,18 @@ public interface AnalyticsMapper {
             """)
     List<WeakItem> weakItems(long user);
 
+    /** original, corrected: the latest sentence of this kind, so that the name of the mistake says something. */
+    record MistakeKind(String type, long total, String original, String corrected) {
+    }
+
+    @Select("""
+            SELECT c.error_type, m.total, c.original_text, c.corrected_text FROM sentence_corrections c
+            JOIN (SELECT MAX(id) AS id, COUNT(*) AS total FROM sentence_corrections
+                  WHERE user_id = #{user} AND error_type IS NOT NULL GROUP BY error_type) m ON m.id = c.id
+            ORDER BY m.total DESC, c.id DESC
+            """)
+    List<MistakeKind> mistakes(long user);
+
     String ACTIVE = """
             (SELECT user_id, CAST(created_at AS DATE) AS activity_day FROM interaction_turns
                WHERE status = 'committed' AND created_at >= #{since}

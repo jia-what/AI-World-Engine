@@ -28,14 +28,14 @@ public interface StudyMapper {
 
     record HouseRow(long islandId, int plot, long scenarioId, String title, String goal,
                     Long completedId, Long currentId, boolean hasPrep, String place, String rules,
-                    String progress, String level, String passedLevels) {}
+                    String progress, String level, String passedLevels, String focus) {}
 
     /** Houses the learner can see. Only an attempt of the current version is gone on with. */
     @Select("""
             SELECT h.island_id, h.plot, s.id AS scenario_id, s.title, v.communication_goal AS goal,
                    a.completed_id, a.current_id,
                    EXISTS(SELECT 1 FROM scenario_prep_items m WHERE m.scenario_id=s.id) AS has_prep,
-                   s.place, v.rules_json AS rules, i.task_progress_json AS progress, c.level, a.passed_levels
+                   s.place, v.rules_json AS rules, i.task_progress_json AS progress, c.level, a.passed_levels, s.focus
             FROM study_places h JOIN scenarios s ON s.id=h.scenario_id AND s.publish_status='published'
             JOIN scenario_versions v ON v.id=s.current_version_id
             LEFT JOIN (
@@ -52,6 +52,26 @@ public interface StudyMapper {
             ORDER BY h.island_id, h.plot
             """)
     List<HouseRow> houses(long user);
+
+    record SkillAverage(String skill, double average, long total) {}
+
+    /** Average stars of every skill over the last conversations that have been judged. */
+    @Select("""
+            SELECT s.skill, AVG(1.0 * s.stars) AS average, COUNT(*) AS total FROM learning_scores s
+            JOIN (SELECT DISTINCT i.id FROM learning_instances i JOIN learning_scores r ON r.instance_id = i.id
+                  WHERE i.user_id = #{user} ORDER BY i.id DESC LIMIT #{recent}) last ON last.id = s.instance_id
+            GROUP BY s.skill
+            """)
+    List<SkillAverage> skills(@Param("user") long user, @Param("recent") int recent);
+
+    record ScenarioStars(long scenarioId, int stars) {}
+
+    /** The latest conversation first. */
+    @Select("""
+            SELECT i.scenario_id, s.stars FROM learning_scores s JOIN learning_instances i ON i.id = s.instance_id
+            WHERE i.user_id = #{user} AND s.skill = #{skill} ORDER BY i.id DESC LIMIT 200
+            """)
+    List<ScenarioStars> starsByScenario(@Param("user") long user, @Param("skill") String skill);
 
     record PlacedRow(long islandId, int plot, long scenarioId, String title, String place, boolean open) {}
 

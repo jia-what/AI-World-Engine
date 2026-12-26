@@ -314,22 +314,30 @@ class InstanceTruthTransactionTest {
         jdbc.execute("CREATE TABLE learning_feedbacks(instance_id BIGINT PRIMARY KEY, status VARCHAR(32), "
                 + "goal_completion_summary TEXT, strengths_json JSON, improvements_json JSON, detail_json JSON, "
                 + "generation_token VARCHAR(36), generation_started_at TIMESTAMP)");
+        jdbc.execute("CREATE TABLE learning_scores(instance_id BIGINT, skill VARCHAR(8), stars TINYINT, reason VARCHAR(200), "
+                + "PRIMARY KEY(instance_id, skill))");
         jdbc.execute("ALTER TABLE learning_feedbacks ADD CONSTRAINT fail_feedback CHECK(status <> 'generated')");
         var properties = new com.aiworldengine.modules.ai.infrastructure.AiProperties();
         properties.setProvider("mock");
         var service = new com.aiworldengine.modules.instance.application.feedback.LearningFeedbackService(properties,
                 org.mockito.Mockito.mock(com.aiworldengine.modules.ai.infrastructure.OpenAiCompatibleChatClient.class),
-                session.getMapper(LearningFeedbackMapper.class), aiCalls(),
-                new com.aiworldengine.shared.json.JsonSupport(new com.fasterxml.jackson.databind.ObjectMapper()));
+                session.getMapper(LearningFeedbackMapper.class),
+                org.mockito.Mockito.mock(com.aiworldengine.modules.correction.application.SentenceCorrectionService.class), aiCalls(),
+                new com.aiworldengine.shared.json.JsonSupport(new com.fasterxml.jackson.databind.ObjectMapper()),
+                org.springframework.transaction.support.TransactionOperations.withoutTransaction());
+        var practice = new com.aiworldengine.modules.instance.application.feedback.LearningFeedbackService.Practice(7L, 1L, "Hotel",
+                "Check in", "A2", java.util.List.of(), new com.aiworldengine.modules.instance.application.feedback.LearningFeedbackDraft.Tasks(3, 3, 1));
         repository.complete(completion(0));
-        assertThrows(RuntimeException.class, () -> service.generateAfterComplete(7L, 1L, "Hotel", "Check in", "A2", java.util.List.of()));
+        assertThrows(RuntimeException.class, () -> service.generateAfterComplete(practice));
         assertEquals("failed", jdbc.queryForObject("SELECT status FROM learning_feedbacks", String.class));
         assertTruth("completed", "completed", 1, 1);
         jdbc.execute("ALTER TABLE learning_feedbacks DROP " + (mysqlAdmin == null ? "CONSTRAINT" : "CHECK") + " fail_feedback");
-        service.generateAfterComplete(7L, 1L, "Hotel", "Check in", "A2", java.util.List.of());
+        service.generateAfterComplete(practice);
         assertEquals("generated", jdbc.queryForObject("SELECT status FROM learning_feedbacks", String.class));
+        assertEquals(4, jdbc.queryForObject("SELECT COUNT(*) FROM learning_scores", Integer.class));
+        assertEquals(4, jdbc.queryForObject("SELECT stars FROM learning_scores WHERE skill='tasks'", Integer.class));
         String token = jdbc.queryForObject("SELECT generation_token FROM learning_feedbacks", String.class);
-        service.generateAfterComplete(7L, 1L, "Hotel", "Check in", "A2", java.util.List.of());
+        service.generateAfterComplete(practice);
         assertEquals(token, jdbc.queryForObject("SELECT generation_token FROM learning_feedbacks", String.class));
         assertTruth("completed", "completed", 1, 1);
     }

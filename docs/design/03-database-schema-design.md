@@ -40,7 +40,7 @@
 
 ## 2. 表数量控制
 
-V1 采用 **10 张业务与支撑表**：
+V1 采用 **11 张业务与支撑表**：
 
 | # | 表名 | 对应概念实体 |
 |---|------|--------------|
@@ -54,6 +54,7 @@ V1 采用 **10 张业务与支撑表**：
 | 8 | `learning_feedbacks` | LearningFeedback（含质量标记字段） |
 | 9 | `ai_call_logs` | AiCallLog |
 | 10 | `sentence_corrections` | SentenceCorrection |
+| 11 | `learning_scores` | 每次对话的四项评分 |
 
 不单独建表：
 
@@ -133,6 +134,7 @@ learning_instances ──────── n:1 ── scenario_versions ── 
 | `summary` | 简介 |
 | `difficulty` | 难度 |
 | `topic` | 主题（如 hotel / interview） |
+| `focus` | 重点练哪一项：`grammar` / `words` / `tone`，可空。用于推荐下一关 |
 | `publish_status` | `draft` / `published` / `disabled` |
 | `current_version_id` | 当前发布版本（可空；FK → scenario_versions，注意创建顺序） |
 | `created_by` | 管理员用户 ID |
@@ -241,8 +243,8 @@ learning_instances ──────── n:1 ── scenario_versions ── 
 | `instance_id` FK | 所属实例（建议唯一：一实例一份正式总结） |
 | `goal_completion_summary` | 目标完成情况 |
 | `strengths_json` | 较好表达 |
-| `improvements_json` | 改进建议 |
-| `detail_json` | 语法/词汇/自然度/语境等分项 |
+| `improvements_json` | 改进建议：原句、改法、错误类型、说明 |
+| `detail_json` | 来源（`llm` / `rules`）等附加信息，四项评分在 `learning_scores` |
 | `helpful_mark` | `null` / `helpful` / `unhelpful` |
 | `status` | `generated` / `failed` |
 | `created_at` / `updated_at` | 时间 |
@@ -277,9 +279,21 @@ learning_instances ──────── n:1 ── scenario_versions ── 
 | `user_id` | 外键指向 `users.id`，由 JWT 认证身份确定 |
 | `client_request_id` | 客户端 UUID，与 `user_id` 组成唯一键，支持重试 |
 | `original_text`、`corrected_text` | 原句（最多 500 字符）和建议表达（最多 1000 字符） |
+| `error_type` | 错误类型，如 `tense`、`article`；没有改动或旧记录为空 |
 | `explanation`、`source` | 修改说明（最多 1000 字符）与模型来源（`llm` 或 `mock`） |
 
-模型返回有效结果后一次写入该表。按 `(user_id, id)` 索引倒序分页读取历史。学习统计可直接按 `user_id` 聚合。新库执行 [schema.sql](../../backend/src/main/resources/db/schema.sql)，现有库执行 [独立纠错迁移](../../backend/src/main/resources/db/migrations/20261126-sentence-corrections.sql)。
+模型返回有效结果后一次写入该表。按 `(user_id, id)` 索引倒序分页读取历史。学习统计可直接按 `user_id` 聚合。新库执行 [schema.sql](../../backend/src/main/resources/db/schema.sql)，现有库执行 [独立纠错迁移](../../backend/src/main/resources/db/migrations/20261126-sentence-corrections.sql)。对话小结里要改的句子也写入该表。
+
+### 5.11 `learning_scores`
+
+| 字段 | 说明 |
+|---|---|
+| `instance_id` FK | 哪一次对话 |
+| `skill` | `grammar` 语法、`words` 用词、`tone` 得体、`tasks` 任务完成 |
+| `stars` | 1 到 5 |
+| `reason` | 打分理由（最多 200 字符） |
+
+主键是 `(instance_id, skill)`，一次对话最多四行。单独成表是为了按项目求平均，学习分析和推荐下一关都要用。现有库执行 [评分迁移](../../backend/src/main/resources/db/migrations/20270104-scores.sql)。
 
 ## 6. InstanceState / Event 存储策略
 
@@ -357,7 +371,7 @@ learning_instances ──────── n:1 ── scenario_versions ── 
 
 | 动作 | 表 |
 |------|-----|
-| 生成学习总结 | `learning_feedbacks` |
+| 生成学习总结 | `learning_feedbacks`、`learning_scores`、`sentence_corrections` |
 | 补充调用日志细节 | `ai_call_logs` |
 
 反馈失败不影响已提交 Instance Truth。
@@ -412,6 +426,7 @@ learning_instances ──────── n:1 ── scenario_versions ── 
 | `interaction_turns.instance_id` | → | `learning_instances.id` |
 | `interaction_turns.user_id` | → | `users.id` |
 | `learning_feedbacks.instance_id` | → | `learning_instances.id` |
+| `learning_scores.instance_id` | → | `learning_instances.id` |
 | `ai_call_logs.turn_id` | → | `interaction_turns.id` |
 | `ai_call_logs.instance_id` | → | `learning_instances.id` |
 

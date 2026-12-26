@@ -9,7 +9,7 @@
     </p>
     <h3>建议表达 <small v-if="item.source === 'mock'">模拟结果</small></h3>
     <p class="good" lang="en">{{ item.correctedText }}<SpeakButton :text="item.correctedText" /></p>
-    <h3>修改说明</h3>
+    <h3>修改说明 <MistakeTag :type="item.errorType" /></h3>
     <p class="why">{{ item.explanation }}</p>
   </div>
 </template>
@@ -18,6 +18,7 @@
 import { computed } from 'vue'
 import type { SentenceCorrection } from '../../api/corrections'
 import SpeakButton from '../../components/SpeakButton.vue'
+import MistakeTag from '../../world/MistakeTag.vue'
 import { markChanges } from '../../utils/compareWords'
 
 /** A typed sentence with the red pen on it. */
@@ -33,6 +34,7 @@ del { text-decoration: line-through 3px #c9341f }
 .insert del { color: #c9341f; text-decoration: none }
 rt { overflow-wrap: normal; font-family: Fraunces, serif; font-size: 20px; font-style: italic; font-weight: 900; color: #b52d1a }
 h3 { margin: 12px 0 0; font-size: 16px; font-weight: 900; color: var(--soft) }
+h3 :deep(.tag) { margin-left: 6px }
 h3 small { margin-left: 6px; padding: 1px 8px; font-size: 14px; border: 2px solid currentColor; border-radius: 8px }
 .good { margin: 0; font-size: 20px; color: #356021 }
 .why { margin: 0; font-size: 18px; white-space: pre-wrap }

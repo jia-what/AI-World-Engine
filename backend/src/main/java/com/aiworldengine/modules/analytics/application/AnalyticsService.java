@@ -5,12 +5,16 @@ import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper.AiCall
 import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper.AiKind;
 import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper.DayCount;
 import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper.LearnerTotals;
+import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper.MistakeKind;
 import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper.ReviewTotals;
 import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper.ScenarioStats;
 import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper.SiteTotals;
 import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper.Today;
 import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper.WeakItem;
 import com.aiworldengine.modules.review.domain.Growth;
+import com.aiworldengine.modules.study.application.RecommendationService;
+import com.aiworldengine.modules.study.infrastructure.StudyMapper;
+import com.aiworldengine.modules.study.infrastructure.StudyMapper.SkillAverage;
 import com.aiworldengine.shared.error.BusinessException;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -24,17 +28,21 @@ import org.springframework.stereotype.Service;
 public class AnalyticsService {
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
     private final AnalyticsMapper mapper;
+    private final StudyMapper study;
 
-    public AnalyticsService(AnalyticsMapper mapper) {
+    public AnalyticsService(AnalyticsMapper mapper, StudyMapper study) {
         this.mapper = mapper;
+        this.study = study;
     }
 
     /** One entry per day, oldest first. Days without activity are present with zeros. */
     public record Day(LocalDate date, Map<String, Long> counts) {
     }
 
+    /** skills: average stars of the last conversations, the same figures the recommendation goes by. */
     public record LearnerReport(LearnerTotals totals, ReviewTotals reviews, List<Day> days,
-                                List<ScenarioStats> scenarios, List<WeakItem> weakItems) {
+                                List<ScenarioStats> scenarios, List<WeakItem> weakItems,
+                                List<SkillAverage> skills, List<MistakeKind> mistakes) {
     }
 
     public record SiteReport(SiteTotals totals, AiCalls aiCalls, List<AiKind> aiKinds, List<Day> days, List<ScenarioStats> scenarios) {
@@ -45,7 +53,8 @@ public class AnalyticsService {
         LocalDate since = since(days);
         return new LearnerReport(mapper.learnerTotals(user, Growth.BLOOM_DAYS), mapper.reviews(user, since),
                 fill(since, days, List.of("turns", "reviews", "corrections"), mapper.learnerDays(user, since)),
-                mapper.scenarios(user), mapper.weakItems(user));
+                mapper.scenarios(user), mapper.weakItems(user),
+                study.skills(user, RecommendationService.RECENT), mapper.mistakes(user));
     }
 
     /** How far the learner is with the goals of the day. */

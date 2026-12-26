@@ -32,12 +32,13 @@
       </div>
     </div>
 
-    <CorrectionBook v-if="reading" :due="due" @close="reading = false" @review="reviewChanged" />
+    <CorrectionBook v-if="reading" :due="due" :type="kind" @close="reading = false" @review="reviewChanged" />
   </ScenePage>
 </template>
 
 <script setup lang="ts">
 import { nextTick, onMounted, ref } from 'vue'
+import { useRoute } from 'vue-router'
 import { listCorrections, submitCorrection, type SentenceCorrection } from '../../api/corrections'
 import { getReviewSummary } from '../../api/review'
 import { loadPictures, picture } from '../../world/pictures'
@@ -61,7 +62,9 @@ const book = ref<HTMLElement>()
 const total = ref<number | null>(null)
 /** Sentences to review today */
 const due = ref(0)
-const reading = ref(false)
+/** The learning analysis links to one kind of mistake. */
+const kind = String(useRoute().query.type ?? '')
+const reading = ref(Boolean(kind))
 const storing = ref(false)
 const flying = ref(false)
 

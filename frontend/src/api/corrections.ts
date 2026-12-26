@@ -5,6 +5,8 @@ export type SentenceCorrection = {
   originalText: string
   correctedText: string
   explanation: string
+  /** See MISTAKES; empty when nothing was changed */
+  errorType: string | null
   source: 'llm' | 'mock'
   createdAt: string
   inReview: boolean
@@ -19,8 +21,9 @@ export async function setCorrectionReview(id: number, inReview: boolean) {
   await http.request({ method: inReview ? 'POST' : 'DELETE', url: `/corrections/${id}/review` })
 }
 
-export async function listCorrections(page: number, size: number) {
-  return (await http.get<ApiEnvelope<{ items: SentenceCorrection[]; total: number }>>('/corrections', {
-    params: { page, size },
+/** `types` counts all sentences of each kind, `type` chooses which of them are listed. */
+export async function listCorrections(page: number, size: number, type?: string) {
+  return (await http.get<ApiEnvelope<{ items: SentenceCorrection[]; total: number; types: { type: string; total: number }[] }>>('/corrections', {
+    params: { page, size, type },
   })).data.data
 }

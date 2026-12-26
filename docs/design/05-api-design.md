@@ -438,20 +438,28 @@ Controller → InteractionApplicationService → WorldRuntime
 ```json
 {
   "status": "generated",
-  "goalCompletionSummary": "You checked in and received the room key.",
-  "strengths": ["Clear greeting", "Provided name politely"],
+  "goalCompletionSummary": "你顺利办好了入住，拿到了房卡。",
+  "strengths": ["一开口先打招呼，再说事情。"],
   "improvements": [
     {
-      "original": "Give me key",
-      "suggestion": "Could I have my room key, please?",
-      "reason": "More polite request"
+      "type": "tone",
+      "original": "Give me the key.",
+      "suggestion": "Could I have the key, please?",
+      "explanation": "直接说 give me 像在下命令，用 Could I …, please? 更客气。"
     }
   ],
-  "disclaimer": "本反馈由 AI 辅助生成，仅供练习参考，不作为正式考试成绩。"
+  "scores": [
+    { "skill": "grammar", "stars": 5, "reason": "时态和冠词都用对了。" },
+    { "skill": "words", "stars": 4, "reason": "用词准确，可以再丰富一些。" },
+    { "skill": "tone", "stars": 3, "reason": "有 1 句话说得太直接。" },
+    { "skill": "tasks", "stars": 5, "reason": "4 个任务都完成了，没有看例句。" }
+  ],
+  "source": "llm",
+  "disclaimer": "评分由系统自动给出，只供练习参考，不是正式的考试成绩，也不影响过关。"
 }
 ```
 
-若反馈尚未生成、处理中或失败：返回 `status=pending|processing|failed`，**不影响**已完成实例的世界状态。GET 不触发生成。
+若反馈尚未生成、处理中或失败：返回 `status=pending|processing|failed`，**不影响**已完成实例的世界状态。GET 不触发生成。评分和错误归类的处理过程见第 20 节。
 
 ### 8.4 `POST /instances/{instanceId}/feedback/retry`
 
@@ -508,8 +516,8 @@ Controller → InteractionApplicationService → WorldRuntime
 
 | 接口 | 请求 | 成功结果 |
 |---|---|---|
-| `POST /corrections` | `{ "clientRequestId": "UUID", "text": "I has a reservation." }` | `id`、`originalText`、`correctedText`、`explanation`、`source`、`createdAt` |
-| `GET /corrections` | 可选从 1 开始的 `page` 和每页条数 `size`（1–20，默认 20） | 本人记录 `items`（新的在前）和总数 `total` |
+| `POST /corrections` | `{ "clientRequestId": "UUID", "text": "I has a reservation." }` | `id`、`originalText`、`correctedText`、`explanation`、`errorType`（句子没有改动时为 null）、`source`、`createdAt`、`inReview` |
+| `GET /corrections` | 可选从 1 开始的 `page` 、每页条数 `size`（1–20，默认 20）和错误类型 `type` | 本人记录 `items`（新的在前）、总数 `total` 和每种类型的句数 `types` |
 
 接口使用 JWT。后端校验原句和结构化模型结果后保存，失败时前端保留原句供重试。同一用户以相同请求编号和原句重试时，已保存的结果直接返回。编号与原句不匹配时返回 `IDEMPOTENCY_CONFLICT`。模型暂不可用或返回结果无效时返回 `AI_UNAVAILABLE`。模拟模式支持页面中的示例句，其他句子使用真实模型处理。
 
@@ -631,6 +639,37 @@ Controller → InteractionApplicationService → WorldRuntime
 对话和纠错在请求模型前检查用词，命中词库返回 `SENSITIVE_WORD`，句子留在输入框里供修改，不产生回合；模型回复里的不当用词用星号遮住。英文按整个单词比较，中文忽略中间的空格和符号，词库在 `sensitive-words.txt`。
 
 创建练习（`POST /instances`）和从地图进入（`POST /study-map/{scenarioId}`）使用同一个解锁检查，没有解锁时返回 `STEP_LOCKED`。
+
+## 20. 评分、错误归类和推荐下一关
+
+一次对话结束后的流程：
+
+1. 前端提交 `POST /instances/{id}/complete`，没有请求体。后端先在事务里完成这次练习并判断是否过关，再生成小结，所以小结失败不影响过关。
+2. `LearningFeedbackService` 把学习者说过的话编上号，连同情景、难度和任务完成情况交给模型。模型返回语法、用词、得体三项的星数和理由，以及要改的句子（句子编号、改法、错误类型、说明）。编号对不上、类型不认识或没有实际改动的条目会被丢掉，原句一律取自数据库，不采用模型复述的内容。
+3. “任务完成”不交给模型，由后端计算：完成的任务数除以总数，看过例句的任务按一半算。
+4. 某一项有错句时，这一项最多 4 星，避免星数和错句互相矛盾。
+5. 要改的句子写入 `sentence_corrections`，同时生成复习卡片。对话中已经点评过的句子沿用原来的记录，不会重复。四项评分写入 `learning_scores`。
+6. 前端用 `GET /instances/{id}/feedback` 显示四项评分、错句和说明。`source` 为 `rules` 表示没有用上模型，只按几条固定规则打分，最多 4 星（任务完成除外），页面会写明。
+
+错误类型和所属的评分项：
+
+| 评分项 | 错误类型 |
+|---|---|
+| `grammar` 语法 | `tense` 时态、`agreement` 主谓一致、`number` 单复数、`article` 冠词、`preposition` 介词、`structure` 句子结构 |
+| `words` 用词 | `word` 用词、`spelling` 拼写 |
+| `tone` 得体 | `tone` 语气 |
+| `tasks` 任务完成 | 没有错误类型 |
+
+`GET /study-map/next?except={scenarioId}` 推荐下一关，`except` 是刚练完的情景，可省略。返回 `scenarioId`、`title`、`place`、`island`、`skill`（针对的弱项，可空）和 `reason`，没有可推荐的返回 null。选择顺序：
+
+1. 取最近 10 次对话四项评分的平均值，最低的一项低于 4.5 星时算作弱项。
+2. 在已解锁、还没过的关里，找重点（`focus`）正好是弱项的第一关。
+3. 没有的话，找已经通过、但这一项上次只有 3 星以下的情景，建议再练一次。
+4. 都没有时，推荐聊到一半的或地图上下一个可以练的关。
+
+推荐只是建议，不改变解锁顺序。情景的重点由管理员在编辑页选择（`focus`：`grammar`、`words`、`tone` 或 null），AI 起草情景时也会给出。
+
+`GET /analytics` 增加 `skills`（四项最近 10 次的平均星数和次数）和 `mistakes`（每种错误的句数和最近一个例子）。
 
 ## Document History
 

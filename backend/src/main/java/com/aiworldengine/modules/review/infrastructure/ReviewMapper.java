@@ -14,7 +14,7 @@ import org.apache.ibatis.annotations.Update;
 public interface ReviewMapper {
     record StoredCard(Long id, String itemType, Long itemId, int reviewCount, Double stability, Double difficulty,
                       LocalDate dueDate, LocalDate lastReviewDate, String originalText, String correctedText,
-                      String explanation, String word, String meaning, String example) {
+                      String explanation, String errorType, String word, String meaning, String example) {
     }
 
     /** @param nextDate the first day after today with something to review, or null */
@@ -23,7 +23,7 @@ public interface ReviewMapper {
 
     String CARD = """
             SELECT c.id, c.item_type, c.item_id, c.review_count, c.stability, c.difficulty, c.due_date, c.last_review_date,
-                   s.original_text, s.corrected_text, s.explanation, w.word, w.meaning, w.example
+                   s.original_text, s.corrected_text, s.explanation, s.error_type, w.word, w.meaning, w.example
             FROM review_cards c
             LEFT JOIN sentence_corrections s ON c.item_type = 'correction' AND s.id = c.item_id
             LEFT JOIN vocabulary_words w ON c.item_type = 'word' AND w.id = c.item_id

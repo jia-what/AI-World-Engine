@@ -163,8 +163,12 @@ export async function retryFeedback(instanceId: number | string) {
 export type LearningFeedback = {
   status?: string
   goalCompletionSummary?: string
-  strengths?: unknown
-  improvements?: unknown
+  strengths?: string[]
+  /** Summaries from before there were scores have neither type nor explanation. */
+  improvements?: { original?: string; suggestion?: string; type?: string | null; explanation?: string }[]
+  scores?: { skill: string; stars: number; reason: string }[]
+  /** "rules" when no model was used */
+  source?: string | null
   helpfulMark?: string | null
   disclaimer?: string
 }

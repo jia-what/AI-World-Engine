@@ -1,6 +1,6 @@
 <template>
   <div class="toon study" :class="{ away: map?.moving }">
-    <WorldMap v-if="chapters" :key="mapKey" ref="map" :chapters="chapters" :levels="levels" :start="start" :covered="atlasOpen || bookOpen" :emerging="emerging" @ready="onReady" />
+    <WorldMap v-if="chapters" :key="mapKey" ref="map" :chapters="chapters" :levels="levels" :start="start" :covered="atlasOpen || bookOpen" :emerging="emerging" :recommended="advice?.scenarioId" @ready="onReady" />
     <div v-if="!ready" class="cover" :class="{ lit: emerging }">
       <section v-if="error" class="toon-card message">
         <h1>地图没有打开</h1>
@@ -48,7 +48,7 @@
         <main class="toon-card level">
           <template v-if="current">
             <div class="info">
-              <p class="path">{{ island?.title }}，第 {{ current.step.number }} 关</p>
+              <p class="path">{{ island?.title }}，第 {{ current.step.number }} 关<template v-if="current.step.focus">，多练{{ SKILLS[current.step.focus] }}</template></p>
               <h1>{{ current.step.title }}</h1>
               <p role="status">
                 <template v-if="notice">{{ notice }}</template>
@@ -56,6 +56,7 @@
                 <template v-else-if="restarts">换难度会重新开始。现在的 {{ current.step.level }} 对话会结束，记录还能查看。</template>
                 <span v-else lang="en">{{ current.step.goal }}</span>
               </p>
+              <p v-if="advice?.skill && advice.scenarioId === current.step.scenarioId && !notice" class="advice"><b>推荐</b>最近{{ SKILLS[advice.skill] }}偏弱，正好多练</p>
               <ul v-if="current.step.tasks.length" class="toon-bar" aria-label="对话任务">
                 <li v-for="task in current.step.tasks" :key="task.label">
                   <i :class="{ done: task.done }" />
@@ -105,7 +106,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { getLevelOverview } from '../../api/levelTest'
 import { getToday, missing, type Today } from '../../api/analytics'
-import { attendance, enterStep, studyMap, type CalendarView, type Chapter } from '../../api/study'
+import { attendance, enterStep, recommendedLevel, studyMap, type CalendarView, type Chapter, type Recommendation } from '../../api/study'
 import { useAuthStore } from '../../stores/auth'
 import { usualDifficulty } from '../../world/difficulty'
 import { chapterNumber, chapterOf, islandAt } from '../../world/lands'
@@ -117,6 +118,7 @@ import { passage } from '../../world/passage'
 import { loadPicture } from '../../world/pictures'
 import { roomOf } from '../../world/places'
 import { useToonStyle } from '../../world/toon'
+import { SKILLS } from '../../world/skills'
 import ToonIcon from '../../world/ToonIcon.vue'
 import WorldMap from '../../world/WorldMap.vue'
 import CheckinCalendar from './CheckinCalendar.vue'
@@ -185,6 +187,7 @@ function takeSpot(): Spot | null {
   }
 }
 let walkOn: Level | undefined
+const advice = ref<Recommendation | null>(null)
 
 async function load() {
   error.value = ''
@@ -205,12 +208,19 @@ async function load() {
   const spot = takeSpot()
   const before = levels.value.find((item) => item.key === spot?.key)
   const opened = levels.value.find((item) => item.step.scenarioId === Number(route.query.prep))
-  start.value = (opened ?? before ?? next.value ?? levels.value[0])?.index ?? 0
+  // Chosen on another page. Coming out of a house he walks there, otherwise he is there already.
+  const wanted = levels.value.find((item) => item.step.scenarioId === Number(route.query.go) && item.state !== 'locked')
+  if (route.query.go) void router.replace({ query: {} })
+  start.value = (opened ?? before ?? wanted ?? next.value ?? levels.value[0])?.index ?? 0
   walkOn = undefined
   if (before?.state === 'done' && !spot?.passed) {
     const following = levels.value[before.index + 1]
     walkOn = following?.map === before.map ? following : next.value
     notice.value = `“${before.step.title}”通过了，${walkOn ? `下一站：${walkOn.step.title}。` : '全部关卡都已完成！'}`
+  }
+  if (before && wanted && wanted !== before) {
+    walkOn = wanted
+    notice.value = `去推荐的下一关：${wanted.step.title}。`
   }
   mapKey.value++
 }
@@ -341,6 +351,7 @@ const loadToday = () => getToday().then((data) => { today.value = data }, () => 
 let clock: number | undefined
 onMounted(() => {
   void load()
+  void recommendedLevel().then((item) => { advice.value = item })
   void loadToday()
   void attend()
   clock = window.setInterval(onNewDay, 30000)
@@ -382,6 +393,8 @@ onUnmounted(() => {
 .info { flex: 1 1 290px; min-width: 0 }
 .info p { margin: 0; font-weight: 600 }
 .info .path { font-size: 15px; font-weight: 700; color: var(--soft) }
+.info .advice { margin-top: 6px; font-size: 16px }
+.advice b { margin-right: 8px; padding: 1px 9px 2px; font-size: 15px; color: #fff8e6; background: var(--red); border: 2px solid var(--ink); border-radius: 10px 8px 11px 7px }
 .level h1 { margin: 0; font-size: 30px; line-height: 1.25; font-weight: 900; letter-spacing: 0.05em; overflow-wrap: anywhere }
 .info ul { margin: 8px 0 0; padding: 0; list-style: none }
 .info li { font-size: 13px; line-height: 1.35; color: var(--soft) }

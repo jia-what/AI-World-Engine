@@ -116,7 +116,7 @@ class ScenarioGenerationTest {
             return new StoredScenario(50L, "draft", 51L, 1, draft.title(), draft.summary(), draft.difficulty(),
                     draft.topic(), draft.background(), draft.learnerRole(), draft.aiRole(), draft.communicationGoal(),
                     draft.openingText(), (String) version.get("rules"), (String) version.get("initialState"),
-                    (String) version.get("completionRules"), null, draft.place());
+                    (String) version.get("completionRules"), null, draft.place(), draft.focus());
         });
     }
 
@@ -299,16 +299,16 @@ class ScenarioGenerationTest {
     }
 
     private static ScenarioDraft with(ScenarioDraft draft, Map<String, String> openings, List<String> surprises) {
-        return new ScenarioDraft(51L, "Bank", "S", "A2", "bank", "B", "L", "A", "G", openings, "", surprises, draft.tasks(), null);
+        return new ScenarioDraft(51L, "Bank", "S", "A2", "bank", "B", "L", "A", "G", openings, "", surprises, draft.tasks(), null, null);
     }
 
     private static ScenarioDraft draft(String place, List<Task> tasks) {
-        return new ScenarioDraft(51L, "Bank", "S", "A2", "bank", "B", "L", "A", "G", Map.of("basic", "Hi"), null, null, tasks, place);
+        return new ScenarioDraft(51L, "Bank", "S", "A2", "bank", "B", "L", "A", "G", Map.of("basic", "Hi"), null, null, tasks, place, null);
     }
 
     private static ScenarioDraft titled(String title) {
         return new ScenarioDraft(51L, title, "S", "A2", "bank", "B", "L", "A", "G", Map.of("basic", "Hi"), null, null,
-                List.of(new Task("asked", "询问", "问到", "Is it free?", false)), null);
+                List.of(new Task("asked", "询问", "问到", "Is it free?", false)), null, null);
     }
 
     private String bearerOfAdmin() {

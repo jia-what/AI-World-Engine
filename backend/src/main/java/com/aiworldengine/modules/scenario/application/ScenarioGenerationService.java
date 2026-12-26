@@ -43,6 +43,10 @@ public class ScenarioGenerationService {
             Otherwise return one JSON object only, with these fields:
             level: the CEFR level the scenario suits best, one of A1, A2, B1, B2, C1
             topic: one or two lowercase English words
+            focus: what the learner practises most here, one of
+              grammar (telling what happened, explaining step by step, describing in full sentences),
+              words (special vocabulary: goods, food, equipment, symptoms),
+              tone (being polite or tactful: asking a favour, complaining, small talk, an interview)
             summary: one English sentence for the scenario list, at most 200 characters
             background: 1-2 plain English sentences describing the situation, addressing the learner as "you"
             learnerRole, aiRole: short English role names
@@ -158,7 +162,8 @@ public class ScenarioGenerationService {
                 ModelOutput.text(content, "topic", 64), ModelOutput.text(content, "background", 4000),
                 ModelOutput.text(content, "learnerRole", 128), ModelOutput.text(content, "aiRole", 128),
                 ModelOutput.text(content, "communicationGoal", 512), openings,
-                ModelOutput.text(content, "boundary", 500), surprises, tasks, place);
+                ModelOutput.text(content, "boundary", 500), surprises, tasks, place,
+                content.path("focus").asText("").matches(ScenarioDraft.FOCUSES) ? content.path("focus").asText() : null);
     }
 
     private static List<PrepService.Item> material(JsonNode items) {

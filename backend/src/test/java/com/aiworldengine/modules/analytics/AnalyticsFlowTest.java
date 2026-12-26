@@ -47,7 +47,10 @@ class AnalyticsFlowTest {
                 CREATE TABLE ai_call_logs(kind VARCHAR(16), status VARCHAR(32), latency_ms INT, prompt_tokens INT,
                     completion_tokens INT, created_at DATETIME);
                 CREATE TABLE sentence_corrections(id BIGINT, user_id BIGINT, original_text VARCHAR(500),
-                    corrected_text VARCHAR(1000), created_at DATETIME);
+                    corrected_text VARCHAR(1000), created_at DATETIME, error_type VARCHAR(16));
+                CREATE TABLE learning_scores(instance_id BIGINT, skill VARCHAR(8), stars TINYINT, reason VARCHAR(200),
+                    PRIMARY KEY(instance_id, skill));
+                INSERT INTO learning_scores VALUES(10,'grammar',3,'a'),(10,'tone',5,'b'),(12,'grammar',4,'c'),(99,'grammar',1,'d');
                 CREATE TABLE vocabulary_words(id BIGINT, user_id BIGINT, word VARCHAR(64), meaning VARCHAR(200));
                 CREATE TABLE review_cards(id BIGINT, user_id BIGINT, item_type VARCHAR(16), item_id BIGINT,
                     stability DOUBLE, review_count INT, lapse_count INT, due_date DATE);
@@ -65,7 +68,9 @@ class AnalyticsFlowTest {
                 TODAY.minusDays(1), TODAY.minusDays(1).atTime(23, 59), TODAY, TODAY.minusDays(60));
         db.update("INSERT INTO ai_call_logs VALUES('turn','success',100,30,5,?),('hint','failed',300,NULL,NULL,?),('turn','success',900,9,9,?)",
                 TODAY, TODAY, TODAY.minusDays(60));
-        db.update("INSERT INTO sentence_corrections VALUES(5,1,'I has it.','I have it.',?)", TODAY);
+        db.update("INSERT INTO sentence_corrections VALUES(5,1,'I has it.','I have it.',?,'agreement'),(6,1,'He have it.','He has it.',?,'agreement'),"
+                + "(7,1,'a egg','an egg',?,'article'),(8,1,'Fine.','Fine.',?,NULL),(9,2,'We is.','We are.',?,'agreement')", TODAY, TODAY.minusDays(40),
+                TODAY.minusDays(40), TODAY.minusDays(40), TODAY.minusDays(40));
         db.update("INSERT INTO review_logs VALUES(1,'good',?),(1,'again',?),(1,'hard',?),(1,'again',?),(2,'good',?)",
                 TODAY, TODAY, TODAY.minusDays(6), TODAY.minusDays(7), TODAY);
     }
@@ -87,6 +92,12 @@ class AnalyticsFlowTest {
         assertEquals("I have it.", report.at("/weakItems/0/text").asText());
         assertEquals("menu", report.at("/weakItems/1/text").asText());
         assertEquals(2, report.path("weakItems").size());
+        assertEquals("[{\"type\":\"agreement\",\"total\":2,\"original\":\"He have it.\",\"corrected\":\"He has it.\"},"
+                + "{\"type\":\"article\",\"total\":1,\"original\":\"a egg\",\"corrected\":\"an egg\"}]", report.path("mistakes").toString());
+        assertEquals(2, report.path("skills").size());
+        for (JsonNode skill : report.path("skills")) {
+            assertEquals("grammar".equals(skill.path("skill").asText()) ? 3.5 : 5, skill.path("average").asDouble());
+        }
     }
 
     @Test
@@ -94,13 +105,13 @@ class AnalyticsFlowTest {
         db.update("UPDATE users SET daily_turns=5, daily_reviews=20 WHERE id=1");
         db.update("UPDATE review_cards SET due_date=? WHERE id=1", TODAY);
         db.update("UPDATE review_cards SET due_date=? WHERE id=2", TODAY.plusDays(1));
-        // Turns 60 days and one day ago; reviews 7 and 6 days ago and today; a correction today.
-        assertEquals("{\"turns\":0,\"turnGoal\":5,\"reviews\":2,\"reviewGoal\":20,\"dueReviews\":1,\"studyDays\":5}",
+        // Turns 60 days and one day ago; reviews 7 and 6 days ago and today; corrections 40 days ago and today.
+        assertEquals("{\"turns\":0,\"turnGoal\":5,\"reviews\":2,\"reviewGoal\":20,\"dueReviews\":1,\"studyDays\":6}",
                 call(1, "learner", "/api/v1/analytics/today").path("data").toString());
         db.update("INSERT INTO interaction_turns VALUES(12,1,'committed',?)", TODAY.atTime(9, 0));
         JsonNode later = call(1, "learner", "/api/v1/analytics/today").path("data");
         assertEquals(1, later.path("turns").asInt());
-        assertEquals(5, later.path("studyDays").asInt());
+        assertEquals(6, later.path("studyDays").asInt());
         assertEquals(15, call(3, "admin", "/api/v1/analytics/today").at("/data/reviewGoal").asInt());
     }
 

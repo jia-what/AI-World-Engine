@@ -44,7 +44,7 @@ public interface AdminScenarioMapper {
                    sv.learner_role, sv.ai_role, sv.communication_goal, sv.opening_text,
                    CAST(sv.rules_json AS CHAR), CAST(sv.initial_state_json AS CHAR),
                    CAST(sv.completion_rules_json AS CHAR), CAST(sv.feedback_policy_json AS CHAR),
-                   s.place
+                   s.place, s.focus
             FROM scenarios s JOIN scenario_versions sv ON sv.id = s.current_version_id
             WHERE s.id = #{id}
             """)
@@ -57,9 +57,9 @@ public interface AdminScenarioMapper {
     LockedScenario lock(Long id);
 
     @Insert("""
-            INSERT INTO scenarios(code, title, summary, difficulty, topic, place, created_by)
+            INSERT INTO scenarios(code, title, summary, difficulty, topic, place, focus, created_by)
             VALUES(#{code}, #{draft.title}, #{draft.summary}, #{draft.difficulty}, #{draft.topic},
-                #{draft.place}, #{createdBy})
+                #{draft.place}, #{draft.focus,jdbcType=VARCHAR}, #{createdBy})
             """)
     @Options(useGeneratedKeys = true, keyProperty = "id")
     void insertScenario(Map<String, Object> params);
@@ -81,7 +81,8 @@ public interface AdminScenarioMapper {
     @Update("""
             UPDATE scenarios
             SET current_version_id = #{versionId}, title = #{draft.title}, summary = #{draft.summary},
-                difficulty = #{draft.difficulty}, topic = #{draft.topic}, place = #{draft.place}
+                difficulty = #{draft.difficulty}, topic = #{draft.topic}, place = #{draft.place},
+                focus = #{draft.focus,jdbcType=VARCHAR}
             WHERE id = #{id}
             """)
     void useVersion(@Param("id") Long id, @Param("versionId") Long versionId, @Param("draft") ScenarioDraft draft);
@@ -104,6 +105,6 @@ public interface AdminScenarioMapper {
                           String title, String summary, String difficulty, String topic, String background,
                           String learnerRole, String aiRole, String communicationGoal, String openingText,
                           String rules, String initialState, String completionRules, String feedbackPolicy,
-                          String place) {
+                          String place, String focus) {
     }
 }

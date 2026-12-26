@@ -30,6 +30,8 @@ CREATE TABLE IF NOT EXISTS scenarios (
   difficulty         VARCHAR(32)  NOT NULL,
   topic              VARCHAR(64)  NOT NULL,
   place              VARCHAR(16)  NOT NULL DEFAULT 'house',
+  -- grammar, words or tone: what the scenario trains most; NULL when nobody has decided
+  focus              VARCHAR(8)   NULL,
   publish_status     VARCHAR(32)  NOT NULL DEFAULT 'draft',
   current_version_id BIGINT       NULL,
   created_by         BIGINT       NULL,
@@ -137,6 +139,17 @@ CREATE TABLE IF NOT EXISTS learning_feedbacks (
   CONSTRAINT fk_lf_instance FOREIGN KEY (instance_id) REFERENCES learning_instances(id)
 );
 
+CREATE TABLE IF NOT EXISTS learning_scores (
+  instance_id BIGINT       NOT NULL,
+  -- grammar, words, tone or tasks
+  skill       VARCHAR(8)   NOT NULL,
+  -- 1 to 5
+  stars       TINYINT      NOT NULL,
+  reason      VARCHAR(200) NOT NULL,
+  PRIMARY KEY (instance_id, skill),
+  CONSTRAINT fk_ls_instance FOREIGN KEY (instance_id) REFERENCES learning_instances(id)
+);
+
 CREATE TABLE IF NOT EXISTS ai_call_logs (
   id                BIGINT PRIMARY KEY AUTO_INCREMENT,
   user_id           BIGINT       NOT NULL,
@@ -166,10 +179,13 @@ CREATE TABLE IF NOT EXISTS sentence_corrections (
   original_text     VARCHAR(500)  NOT NULL,
   corrected_text    VARCHAR(1000) NOT NULL,
   explanation       VARCHAR(1000) NOT NULL,
+  -- See ErrorType; NULL when nothing was changed or the kind is unknown
+  error_type        VARCHAR(16)   NULL,
   source            VARCHAR(8)    NOT NULL,
   created_at        DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uk_correction_request (user_id, client_request_id),
   KEY idx_correction_history (user_id, id),
+  KEY idx_correction_type (user_id, error_type, id),
   CONSTRAINT fk_correction_user FOREIGN KEY (user_id) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 

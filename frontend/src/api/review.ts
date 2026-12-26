@@ -10,6 +10,8 @@ export type ReviewItem = {
   /** 0 to 3: how far the plant of a word has grown */
   stage: number
   originalText: string | null
+  /** Kind of mistake in a sentence */
+  errorType: string | null
   meaning: string | null
   example: string | null
 }

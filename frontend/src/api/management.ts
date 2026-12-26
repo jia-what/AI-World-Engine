@@ -47,6 +47,8 @@ export type ScenarioDraft = {
   tasks: ScenarioTask[]
   /** Building on the map. Without one the server assigns or keeps it. */
   place: string | null
+  /** What it trains most: grammar, words or tone */
+  focus?: string | null
 }
 
 export type ScenarioSummary = {

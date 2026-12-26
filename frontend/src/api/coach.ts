@@ -10,6 +10,7 @@ export type LineComment = {
   correctionId: number
   correctedText: string
   explanation: string
+  errorType: string | null
   source: 'llm' | 'mock'
   changed: boolean
   inReview: boolean

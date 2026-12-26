@@ -37,10 +37,11 @@ public class SentenceCorrectionController {
 
     @GetMapping
     public ApiResponse<SentenceCorrectionService.HistoryPage> history(
+            @RequestParam(required = false) String type,
             @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int size,
             HttpServletRequest request
     ) {
-        return ApiResponse.ok(service.list(SecurityUtils.currentUser().getUserId(), new Paging(page, size)),
+        return ApiResponse.ok(service.list(SecurityUtils.currentUser().getUserId(), type, new Paging(page, size)),
                 (String) request.getAttribute("requestId"));
     }
 

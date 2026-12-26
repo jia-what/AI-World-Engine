@@ -27,6 +27,14 @@
           <LevelPicker v-model="content.difficulty" label="建议难度" :disabled="saving" />
           <p>只是推荐，学习者开始前可以自己选。</p>
         </div>
+        <label>
+          <span>这个情景多练什么</span>
+          <el-select v-model="content.focus" size="large" :disabled="saving" :empty-values="[undefined]" aria-label="这个情景多练什么">
+            <el-option label="不指定" :value="null" />
+            <el-option v-for="[key, hint] in FOCUSES" :key="key" :label="`${SKILLS[key]}：${hint}`" :value="key" />
+          </el-select>
+          <small>学习者这一项偏弱时，会优先推荐这个情景。</small>
+        </label>
       </aside>
 
       <div>
@@ -97,6 +105,7 @@ import { computed, reactive, ref } from 'vue'
 import { saveScenario, type ScenarioDetails, type ScenarioDraft, type ScenarioTask } from '../../api/management'
 import { picture } from '../../world/pictures'
 import { placeKey, PLACES } from '../../world/places'
+import { SKILLS } from '../../world/skills'
 import ToonIcon from '../../world/ToonIcon.vue'
 import { BANDS } from './bands'
 import LevelPicker from './LevelPicker.vue'
@@ -109,9 +118,10 @@ const MAX_TASKS = 6
 const MAX_SURPRISES = 3
 const base: ScenarioDraft = {
   versionId: null, title: '', summary: '', difficulty: 'A2', topic: '', background: '', learnerRole: '', aiRole: '',
-  communicationGoal: '', openings: {}, boundary: '', surprises: [], tasks: [], place: null,
+  communicationGoal: '', openings: {}, boundary: '', surprises: [], tasks: [], place: null, focus: null,
 }
 
+const FOCUSES = [['grammar', '讲经过、说清楚'], ['words', '专门的词汇'], ['tone', '客气、有分寸']]
 const placeGroups = [
   { label: '专用建筑', places: Object.entries(PLACES).filter(([, place]) => !place.common) },
   { label: '通用小屋', places: Object.entries(PLACES).filter(([, place]) => place.common) },

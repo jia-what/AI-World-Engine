@@ -1,7 +1,7 @@
 <template>
   <article ref="card" class="toon-card recall">
     <template v-if="!result">
-      <p class="kind">{{ item.type === 'correction' ? '改正这句话' : '写出对应的单词或短语' }}</p>
+      <p class="kind">{{ item.type === 'correction' ? '改正这句话' : '写出对应的单词或短语' }} <MistakeTag :type="item.errorType" /></p>
       <p class="prompt" :lang="item.type === 'correction' ? 'en' : undefined">{{ item.type === 'correction' ? item.originalText : item.meaning }}</p>
       <p v-if="item.type === 'word' && item.example" lang="en" class="example">{{ item.example }}</p>
       <form @submit.prevent="check(answer.trim())">
@@ -39,6 +39,7 @@ import { computed, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { checkAnswer, rateCard, type Rating, type ReviewItem, type ReviewResult } from '../../api/review'
 import SpeakButton from '../../components/SpeakButton.vue'
+import MistakeTag from '../../world/MistakeTag.vue'
 import { compareWords } from '../../utils/compareWords'
 
 /** One item to recall: the question, then the answer and how well it was remembered. Use the card id as its key. */

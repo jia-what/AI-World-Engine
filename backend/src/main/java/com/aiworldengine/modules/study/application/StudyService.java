@@ -57,10 +57,11 @@ public class StudyService {
      * @param runningId    the practice in progress; a passed step may have one at another difficulty
      * @param level        the difficulty of the practice in progress
      * @param passedLevels the difficulties this scenario was passed at
+     * @param focus        what it trains most: grammar, words or tone; null when nobody has decided
      */
     public record Step(int number, int plot, long scenarioId, String title, String goal, String status, Long instanceId,
                        boolean hasPrep, String place, List<Task> tasks, Long runningId, String level,
-                       List<String> passedLevels) {}
+                       List<String> passedLevels, String focus) {}
     public record Task(String label, boolean done) {}
     public record Island(String season, String title, List<Step> steps) {}
     public record Chapter(long id, String title, List<Island> islands) {}
@@ -89,7 +90,8 @@ public class StudyService {
                     "done".equals(status) ? row.completedId() : "started".equals(status) ? row.currentId() : null,
                     row.hasPrep(), row.place(), tasks(row, status),
                     running ? row.currentId() : null, running ? row.level() : null,
-                    row.passedLevels() == null ? List.of() : Arrays.stream(row.passedLevels().split(",")).sorted().toList()));
+                    row.passedLevels() == null ? List.of() : Arrays.stream(row.passedLevels().split(",")).sorted().toList(),
+                    row.focus()));
             if (row.completedId() == null) locked = true;
         }
         return steps;

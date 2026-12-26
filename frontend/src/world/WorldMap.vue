@@ -12,10 +12,10 @@
             <i @click="pick(level)" />
           </div>
           <button type="button" class="spot" :class="[level.state, { on: level.index === selected }]" :style="signStyle(level)"
-            :aria-pressed="level.index === selected" :aria-label="`${level.step.title}，${STATES[level.state]}`"
+            :aria-pressed="level.index === selected" :aria-label="`${level.step.title}，${STATES[level.state]}${level.step.scenarioId === recommended ? '，推荐' : ''}`"
             @click="pick(level)">
             <span class="sign" :class="{ bob: level.index === selected }">
-              <ToonIcon :name="ICONS[level.state]" :size="17" :weight="3.6" />{{ level.step.title }}
+              <ToonIcon :name="ICONS[level.state]" :size="17" :weight="3.6" />{{ level.step.title }}<b v-if="level.step.scenarioId === recommended">推荐</b>
             </span>
           </button>
         </template>
@@ -62,6 +62,8 @@ const props = defineProps<{
   covered: boolean
   /** He comes out of the house he starts at. */
   emerging: boolean
+  /** Scenario that fits the learner best at the moment */
+  recommended?: number
 }>()
 const emit = defineEmits<{ ready: [] }>()
 
@@ -274,6 +276,8 @@ defineExpose({
   box-shadow: 0 3px 0 var(--ink);
 }
 .sign svg { flex: none }
+.sign b { margin: 0 -6px 0 2px; padding: 0 7px 1px; font-size: 14px; color: #fff8e6; background: var(--red); border: 2px solid var(--ink); border-radius: 9px 7px 10px 6px }
+.on .sign b { color: var(--ink); background: #f6d06a }
 .sign::after { content: ''; position: absolute; left: 50%; top: 100%; width: 3px; height: 11px; margin-left: -1px; background: var(--ink) }
 .done .sign { background-color: #cfe3a4 }
 .next .sign { background-color: #f6d06a }

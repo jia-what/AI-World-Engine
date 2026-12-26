@@ -78,36 +78,8 @@
             </div>
           </section>
 
-          <section v-else class="toon-card done" aria-label="学习小结">
-            <div class="top">
-              <span class="seal" :class="{ part: !passed }"><ToonIcon :name="passed ? 'check' : 'flag'" :size="38" :weight="3.4" /></span>
-              <div role="status">
-                <h2>{{ title }}，{{ passed ? `${level} 难度通过` : '聊完了，还没过关' }}</h2>
-                <p v-if="!passed">{{ help.usedTasks.length ? `这次有 ${help.usedTasks.length} 个任务看了例句，${level} 难度过关${help.limit ? `最多看 ${help.limit} 个` : '不能看例句'}。` : '' }}试着用自己的话再来一次，就能过关。</p>
-                <p v-if="reported">{{ feedback?.goalCompletionSummary || '情景已完成，进度已保存。' }}</p>
-                <p v-else>情景已完成，进度已保存。{{ feedback?.status === 'processing' ? '小结正在生成，可以稍后再看。' : '小结暂时没有生成成功，可以重试。' }}</p>
-              </div>
-            </div>
-            <div v-if="reported && (strengths.length || improvements.length)" class="two">
-              <div v-if="strengths.length"><h3>做得好的地方</h3><ul><li v-for="(item, index) in strengths" :key="index">{{ item }}</li></ul></div>
-              <div v-if="improvements.length">
-                <h3>可以改进</h3>
-                <ul>
-                  <li v-for="(item, index) in improvements" :key="index">
-                    <template v-if="typeof item === 'string'">{{ item }}</template>
-                    <template v-else><s v-if="item.original">{{ item.original }}</s> {{ item.suggestion }}</template>
-                  </li>
-                </ul>
-              </div>
-            </div>
-            <p v-if="reported && feedback?.disclaimer" class="small">{{ feedback.disclaimer }}</p>
-            <div class="ends">
-              <button v-if="!reported" type="button" class="toon-key" :disabled="feedbackRetrying" @click="recoverFeedback">{{ feedbackRetrying ? '正在检查…' : '检查小结' }}</button>
-              <button type="button" class="toon-key" :class="{ 'is-go': !passed }" :disabled="restarting" @click="again(level)">再练一次</button>
-              <button v-if="passed && harder" type="button" class="toon-key" :disabled="restarting" @click="again(harder)">挑战 {{ harder }}</button>
-              <button type="button" class="toon-key" :class="{ 'is-go': passed }" @click="backToMap">回地图</button>
-            </div>
-          </section>
+          <ResultCard v-else :title="title" :level="level" :passed="passed" :help="help" :feedback="feedback" :scenario-id="scenarioId"
+            :retrying="feedbackRetrying" :restarting="restarting" @retry="recoverFeedback" @again="again" @leave="backToMap" />
         </div>
 
         <form v-if="unfinished" class="type" @submit.prevent="send">
@@ -195,15 +167,15 @@ import {
 } from '../../api/learning'
 import { useAuthStore } from '../../stores/auth'
 import { canSpeak, speak, stopSpeaking, useDictation } from '../../utils/speech'
-import { harderThan, SPEED } from '../../world/difficulty'
+import { SPEED } from '../../world/difficulty'
 import { passage } from '../../world/passage'
 import { loadPicture, picture } from '../../world/pictures'
 import { roomOf } from '../../world/places'
 import { useToonStyle } from '../../world/toon'
 import ToonIcon from '../../world/ToonIcon.vue'
 import LineNote from './LineNote.vue'
+import ResultCard from './ResultCard.vue'
 
-type Improvement = string | { original?: string; suggestion?: string }
 type Message = { role: 'user' | 'ai'; text: string; sequenceNo: number }
 type PendingTurn = { clientTurnKey: string; inputText: string }
 
@@ -228,7 +200,6 @@ const aiRole = ref('Clerk')
 const scenarioId = ref<number | null>(null)
 const lifecycleStatus = ref('')
 const level = ref('')
-const harder = computed(() => harderThan(level.value))
 const passed = ref(true)
 const completionStatus = ref('')
 const taskLabels = ref<{ key: string; label: string }[]>([])
@@ -557,10 +528,6 @@ function abandon() {
 }
 
 const feedbackRetrying = ref(false)
-const reported = computed(() => feedback.value?.status === 'generated')
-const strengths = computed(() => (Array.isArray(feedback.value?.strengths) ? feedback.value.strengths.map(String) : []))
-const improvements = computed(() => (Array.isArray(feedback.value?.improvements) ? feedback.value.improvements as Improvement[] : []))
-
 async function completeLearning() {
   completing.value = true
   stopSpeaking()
@@ -674,13 +641,6 @@ h1, h2, h3, p { margin: 0 }
 .done { padding: 24px 30px 26px }
 .done h2, .over h2, .light h2 { font-size: 28px; line-height: 1.3; font-weight: 900; letter-spacing: 0.05em }
 .done p { font-weight: 600 }
-.top { display: flex; align-items: center; gap: 18px }
-.seal { flex: none; display: grid; place-items: center; width: 68px; height: 68px; color: #fff; background: var(--on); border: 4px solid var(--ink); border-radius: 50%; transform: rotate(-8deg); animation: stamp 0.5s 0.2s cubic-bezier(0.2, 2.4, 0.4, 1) backwards }
-.seal.part { background: #d99a2b }
-.two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px 30px; margin-top: 14px }
-.two h3 { font-size: 17px; font-weight: 900 }
-.two ul { margin: 0; padding-left: 20px; font-weight: 600; overflow-wrap: anywhere }
-.two s { color: var(--soft) }
 .toon .small { margin-top: 8px; font-size: 14px; font-weight: 600; color: var(--soft) }
 .ends { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 14px 16px; margin-top: 18px }
 .ends .toon-key { flex: 0 1 190px; height: 54px; font-size: 18px }
@@ -739,6 +699,6 @@ h1, h2, h3, p { margin: 0 }
 }
 @media (prefers-reduced-motion: reduce) {
   .room, .light, .open .light { transition: none }
-  .talk > header, .low, .fire, .seal, .goals li.ok b, .dots i, .over.side section { animation: none }
+  .talk > header, .low, .fire, .goals li.ok b, .dots i, .over.side section { animation: none }
 }
 </style>

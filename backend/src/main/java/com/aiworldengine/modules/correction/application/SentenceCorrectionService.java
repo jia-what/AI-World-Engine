@@ -4,6 +4,7 @@ import com.aiworldengine.modules.ai.application.AiCalls;
 import com.aiworldengine.modules.ai.application.ModelOutput;
 import com.aiworldengine.modules.ai.infrastructure.AiProperties;
 import com.aiworldengine.modules.ai.infrastructure.OpenAiCompatibleChatClient;
+import com.aiworldengine.modules.correction.domain.ErrorType;
 import com.aiworldengine.modules.correction.domain.SentenceCorrection;
 import com.aiworldengine.modules.correction.infrastructure.SentenceCorrectionMapper;
 import com.aiworldengine.modules.review.application.ReviewService;
@@ -13,7 +14,9 @@ import com.aiworldengine.shared.json.JsonSupport;
 import com.aiworldengine.shared.text.SensitiveWords;
 import com.aiworldengine.shared.web.Paging;
 import com.fasterxml.jackson.databind.JsonNode;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
+import java.util.UUID;
 import java.util.regex.Pattern;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.stereotype.Service;
@@ -28,8 +31,12 @@ public class SentenceCorrectionService {
             Correct the English while preserving its meaning. Keep the wording if it is already correct.
             If precedingLine is present, it is what the other speaker just said. Use it only as context.
             Explain the change briefly in Simplified Chinese. If unchanged, explain why.
-            Return one JSON object with two string fields: correctedText and explanation.
-            Each field must be nonblank and at most 1000 characters. Return only the JSON object.
+            Return one JSON object with string fields correctedText, explanation and errorType.
+            correctedText and explanation must be nonblank and at most 1000 characters.
+            errorType names the most important change: "" if unchanged, otherwise one of
+            """ + ErrorType.GUIDE + """
+            .
+            Return only the JSON object.
             """;
 
     private final SentenceCorrectionMapper mapper;
@@ -84,10 +91,29 @@ public class SentenceCorrectionService {
         Draft draft = "llm".equalsIgnoreCase(aiProperties.getProvider())
                 ? calls.run(AiCalls.Kind.CORRECTION, AiCalls.Caller.of(userId), () -> askModel(original, precedingLine))
                 : demo(original);
+        return save(userId, requestId, original, draft);
+    }
+
+    /**
+     * Keeps a sentence that was corrected as part of a whole conversation. A line that has been corrected before stays
+     * as it is, so the learner never sees two different answers for the same sentence.
+     */
+    public SentenceCorrection keep(Long userId, String requestId, String original, Draft draft) {
+        SentenceCorrection saved = mapper.findByRequest(userId, requestId);
+        return saved != null ? saved : save(userId, requestId, original, draft);
+    }
+
+    /** The same line of a practice always has the same id, so correcting it twice returns the stored result. */
+    public static String lineRequest(long instanceId, int sequenceNo) {
+        String name = "instance:" + instanceId + ":event:" + sequenceNo;
+        return UUID.nameUUIDFromBytes(name.getBytes(StandardCharsets.UTF_8)).toString();
+    }
+
+    private SentenceCorrection save(Long userId, String requestId, String original, Draft draft) {
         try {
             // The model call is already finished, so this transaction only covers the two inserts.
             transaction.executeWithoutResult(status -> {
-                mapper.insert(userId, requestId, original, draft.correctedText(), draft.explanation(), draft.source());
+                mapper.insert(userId, requestId, original, draft);
                 if (hasChange(original, draft.correctedText())) {
                     reviews.add(userId, ReviewService.CORRECTION, mapper.findByRequest(userId, requestId).id());
                 }
@@ -117,8 +143,10 @@ public class SentenceCorrectionService {
         reviews.remove(userId, ReviewService.CORRECTION, id);
     }
 
-    public HistoryPage list(Long userId, Paging paging) {
-        return new HistoryPage(mapper.list(userId, paging.size(), paging.offset()), mapper.count(userId));
+    /** @param type only sentences with this kind of mistake, or null for all of them */
+    public HistoryPage list(Long userId, String type, Paging paging) {
+        return new HistoryPage(mapper.list(userId, type, paging.size(), paging.offset()), mapper.count(userId, type),
+                mapper.types(userId));
     }
 
     private Draft askModel(String original, String precedingLine) {
@@ -131,13 +159,15 @@ public class SentenceCorrectionService {
         if (!ENGLISH_LETTER.matcher(corrected).find()) {
             throw ModelOutput.invalid();
         }
-        return new Draft(corrected, ModelOutput.text(result, "explanation", MAX_RESULT_LENGTH), "llm");
+        return new Draft(corrected, ModelOutput.text(result, "explanation", MAX_RESULT_LENGTH),
+                hasChange(original, corrected) ? ErrorType.of(result.path("errorType").asText()) : null, "llm");
     }
 
     private static Draft demo(String original) {
         DemoCorrections.Result result = DemoCorrections.correct(original);
-        return new Draft(result.correctedText(), result.explanation(), "mock");
+        return new Draft(result.correctedText(), result.explanation(), result.type(), "mock");
     }
+
     private static SentenceCorrection verifyOriginal(SentenceCorrection saved, String original) {
         if (!saved.originalText().equals(original)) {
             throw new BusinessException("IDEMPOTENCY_CONFLICT", "同一请求编号已用于另一条原句");
@@ -145,9 +175,14 @@ public class SentenceCorrectionService {
         return saved;
     }
 
-    private record Draft(String correctedText, String explanation, String source) {
+    /** @param type null when nothing was changed or the kind is unknown */
+    public record Draft(String correctedText, String explanation, ErrorType type, String source) {
+        public String errorType() {
+            return type == null ? null : type.key();
+        }
     }
 
-    public record HistoryPage(List<SentenceCorrection> items, int total) {
+    /** @param types how many sentences there are of each kind, whatever is being listed */
+    public record HistoryPage(List<SentenceCorrection> items, int total, List<SentenceCorrectionMapper.TypeCount> types) {
     }
 }

@@ -1,5 +1,7 @@
 package com.aiworldengine.modules.instance.infrastructure;
 
+import com.aiworldengine.modules.instance.application.feedback.LearningFeedbackService.SkillScore;
+import java.util.List;
 import java.util.Map;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
@@ -32,5 +34,13 @@ public interface LearningFeedbackMapper {
     int markGenerationFailed(@Param("instanceId") Long instanceId, @Param("token") String token);
     @Select(value={"SELECT instance_id AS instanceId,\n       goal_completion_summary AS goalCompletionSummary,\n       CAST(strengths_json AS CHAR) AS strengthsJson,\n       CAST(improvements_json AS CHAR) AS improvementsJson,\n       CAST(detail_json AS CHAR) AS detailJson,\n       helpful_mark AS helpfulMark,\n       status\nFROM learning_feedbacks\nWHERE instance_id = #{instanceId}\nLIMIT 1\n"})
     public Map<String, Object> findByInstanceId(Long var1);
+
+    /** Called in the transaction of {@link #saveGenerated}, which lets only one of two parallel attempts through. */
+    @Insert("INSERT INTO learning_scores(instance_id, skill, stars, reason) VALUES(#{instance}, #{skill}, #{stars}, #{reason})")
+    void saveScore(@Param("instance") long instance, @Param("skill") String skill, @Param("stars") int stars,
+                   @Param("reason") String reason);
+
+    @Select("SELECT skill, stars, reason FROM learning_scores WHERE instance_id = #{instance}")
+    List<SkillScore> scores(long instance);
 }
 

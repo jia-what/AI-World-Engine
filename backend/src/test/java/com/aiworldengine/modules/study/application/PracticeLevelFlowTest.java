@@ -71,6 +71,7 @@ class PracticeLevelFlowTest {
                 INSERT INTO study_places VALUES(10,1,1),(20,1,2);
                 INSERT INTO scenarios VALUES(10,'Hotel','published',11,'hotel'),(20,'Cafe','published',22,'coffee');
                 INSERT INTO scenario_versions VALUES(11,'Check in','{}'),(22,'Order','{}');
+                ALTER TABLE scenarios ADD COLUMN focus VARCHAR(8);
                 """);
         when(scenarios.findCurrentVersionBundle(10L)).thenReturn(Map.of("scenarioId", 10L, "versionId", 11L,
                 "currentVersionId", 11L, "publishStatus", "published", "difficulty", "C2", "openingText", "Welcome",

@@ -33,6 +33,33 @@
         </details>
       </section>
 
+      <section class="toon-card judged">
+        <div class="lists">
+          <section>
+            <h2>四项评分<small>最近 10 次对话的平均</small></h2>
+            <p v-if="!skills.length">聊完一次情景，这里就会有评分。</p>
+            <ul v-else>
+              <li v-for="item in skills" :key="item.skill" :class="{ low: item.skill === weakest }">
+                <b>{{ SKILLS[item.skill] }}<em v-if="item.skill === weakest">最弱</em></b><StarRow :value="item.average" :size="30" /><strong>{{ item.average.toFixed(1) }}</strong>
+              </li>
+            </ul>
+          </section>
+          <section>
+            <h2>常犯的错<small>点开看这一类句子</small></h2>
+            <p v-if="!mistakes.length">还没有归好类的错句。</p>
+            <ol v-else>
+              <li v-for="item in mistakes.slice(0, allMistakes ? undefined : MANY)" :key="item.type">
+                <RouterLink :to="{ path: '/corrections', query: { type: item.type } }">
+                  <MistakeTag :type="item.type" /><span lang="en"><s>{{ item.original }}</s>{{ item.corrected }}</span><em>{{ item.total }} 句</em>
+                </RouterLink>
+              </li>
+            </ol>
+            <button v-if="mistakes.length > MANY" type="button" class="toon-link" :aria-expanded="allMistakes" @click="allMistakes = !allMistakes">{{ allMistakes ? '收起' : `看全部 ${mistakes.length} 类` }}</button>
+          </section>
+        </div>
+        <NextLevel v-if="advice" class="advice" :item="advice" />
+      </section>
+
       <section class="toon-card ever">
         <h2>从开始到现在</h2>
         <dl>
@@ -64,12 +91,18 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { getLearnerReport, getToday, missing, type LearnerReport, type Today } from '../../api/analytics'
+import { recommendedLevel, type Recommendation } from '../../api/study'
+import MistakeTag from '../../world/MistakeTag.vue'
+import NextLevel from '../../world/NextLevel.vue'
 import ScenePage from '../../world/ScenePage.vue'
+import { SKILLS } from '../../world/skills'
+import StarRow from '../../world/StarRow.vue'
 import DialGauge from './DialGauge.vue'
 import PracticeChart from './PracticeChart.vue'
 
 /** The page answers in this order: how much did I practise, what should I do next, and then the details. */
 const SHORT = 5
+const MANY = 4
 const days = ref(7)
 const report = ref<LearnerReport | null>(null)
 const today = ref<Today | null>(null)
@@ -77,6 +110,8 @@ const loading = ref(false)
 const error = ref('')
 const all = ref(false)
 const allScenarios = ref(false)
+const allMistakes = ref(false)
+const advice = ref<Recommendation | null>(null)
 const share = (part: number, whole: number) => (whole ? Math.round((part / whole) * 100) : null)
 const active = computed(() => report.value?.days.filter((day) => Object.values(day.counts).some(Boolean)).length ?? 0)
 const next = computed(() => {
@@ -92,6 +127,13 @@ const totals = computed(() => {
 })
 const weak = computed(() => report.value?.weakItems.slice(0, all.value ? undefined : SHORT))
 const scenarios = computed(() => report.value?.scenarios.slice(0, allScenarios.value ? undefined : SHORT))
+const mistakes = computed(() => report.value?.mistakes ?? [])
+const skills = computed(() => Object.keys(SKILLS).flatMap((key) => report.value?.skills?.find((item) => item.skill === key) ?? []))
+/** Only when one really stands out as the lowest. */
+const weakest = computed(() => {
+  const [first, second] = [...skills.value].sort((a, b) => a.average - b.average)
+  return first && second && first.average < second.average && first.average < 4.5 ? first.skill : ''
+})
 let latest = 0
 
 function pick(value: number) {
@@ -116,7 +158,10 @@ async function load() {
   }
 }
 
-onMounted(load)
+onMounted(() => {
+  void load()
+  void recommendedLevel().then((item) => { advice.value = item })
+})
 </script>
 
 <style scoped>
@@ -151,7 +196,24 @@ th, td { padding: 8px 6px; text-align: right; white-space: nowrap }
 td { font-variant-numeric: tabular-nums; border-top: 2px solid #2b1f1826 }
 th:first-child, td:first-child { text-align: left }
 
-.ever { width: min(1000px, 100%); margin: 28px auto 0; padding: 24px 34px 32px }
+.ever, .judged { width: min(1000px, 100%); margin: 28px auto 0; padding: 24px 34px 32px }
+.judged .lists { margin-top: 0 }
+.judged h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 12px; margin: 0 0 6px; font-size: 24px; font-weight: 900 }
+.judged h2 small { font-size: 15px; color: var(--soft) }
+.judged p { margin: 6px 0; font-size: 17px }
+.judged ul { margin: 0; padding: 0; list-style: none }
+.judged ul li { padding: 8px 12px; border-radius: 12px }
+.judged ul li + li { border-top: 0 }
+.judged ul b { flex: 1; font-size: 20px }
+.judged ul em { margin-left: 10px; padding: 1px 9px 2px; font-size: 15px; font-weight: 900; color: #fff8e6; background: var(--red); border: 2px solid var(--ink); border-radius: 10px 8px 11px 7px }
+.judged .low { background: #fbe3cf }
+.judged strong { width: 34px; font-size: 20px; font-weight: 900; text-align: right; font-variant-numeric: tabular-nums }
+.judged ol li { padding: 0 }
+.judged li a { display: flex; align-items: center; gap: 12px; width: 100%; padding: 8px 6px; border-radius: 10px }
+.judged li a:hover { background: #f6e3ae }
+.judged li a span[lang] { flex: 1; min-width: 0; font-size: 16px; line-height: 1.35 }
+.judged s { display: block; color: var(--soft) }
+.advice { margin-top: 22px }
 .ever h2 { margin: 0 0 12px; font-size: 24px; font-weight: 900 }
 dl { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin: 0 }
 dl div { padding: 8px 16px 10px; background: #fffaf0; border: 2.5px solid var(--ink); border-radius: 14px 12px 15px 11px }
@@ -188,7 +250,9 @@ em { flex: none; font-size: 16px; font-style: normal }
   .next p { font-size: 18px }
   .next .toon-key { width: 100% }
   .strip { width: calc(100% - 16px); padding: 26px 36px 20px }
-  .ever { padding: 18px 16px 24px }
+  .ever, .judged { padding: 18px 16px 24px }
+  .judged ul b { white-space: nowrap }
+  .judged ul :deep(.stars) { --size: 21px !important }
   dl { grid-template-columns: 1fr 1fr }
   .lists { grid-template-columns: minmax(0, 1fr) }
 }

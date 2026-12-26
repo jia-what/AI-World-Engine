@@ -1252,4 +1252,16 @@ JOIN study_chapters c ON c.position = v.chapter
 JOIN study_islands i ON i.chapter_id = c.id AND i.season = v.season COLLATE utf8mb4_unicode_ci
 WHERE @first_time AND NOT EXISTS (SELECT 1 FROM study_places taken WHERE taken.island_id = i.id AND taken.plot = v.plot);
 UPDATE study_chapters SET revision = revision + 1 WHERE @first_time;
+-- What each scenario trains most, for the recommendation
+UPDATE scenarios SET focus = CASE
+    WHEN code IN ('doctor-visit', 'vet-visit', 'police-report', 'car-breakdown', 'asking-directions', 'post-office',
+                  'lighthouse-keeper', 'baking-class', 'startup-pitch') THEN 'grammar'
+    WHEN code IN ('restaurant-ordering', 'coffee-shop-order', 'clothes-shopping', 'surf-lesson', 'ski-rental',
+                  'farmers-market', 'bike-rental', 'train-ticket', 'haircut', 'cinema-tickets', 'night-market',
+                  'pharmacy', 'stargazing', 'bank-account') THEN 'words'
+    WHEN code IN ('hotel-check-in', 'airport-check-in', 'job-interview', 'public-debate', 'contract-negotiation',
+                  'new-neighbour', 'whale-watching', 'flat-viewing', 'campsite', 'party-small-talk',
+                  'refund-call') THEN 'tone'
+  END
+WHERE @first_time;
 COMMIT;

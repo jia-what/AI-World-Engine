@@ -8,6 +8,7 @@ import com.aiworldengine.modules.instance.infrastructure.InstanceStateMapper;
 import com.aiworldengine.modules.instance.infrastructure.LearningFeedbackMapper;
 import com.aiworldengine.modules.instance.infrastructure.LearningInstanceEntity;
 import com.aiworldengine.modules.instance.infrastructure.LearningInstanceMapper;
+import com.aiworldengine.modules.instance.application.feedback.LearningFeedbackDraft;
 import com.aiworldengine.modules.instance.application.feedback.LearningFeedbackService;
 import com.aiworldengine.modules.runtime.domain.DialogueLevel;
 import com.aiworldengine.modules.runtime.domain.ProposalValidator;
@@ -258,16 +259,26 @@ public class InstanceApplicationService {
         if (existing != null && "generated".equals(existing.get("status"))) return getFeedback(instanceId);
         Map<String, Object> version = this.scenarioMapper.findVersionBundle(instance.getScenarioVersionId());
         List<CommittedEventEntity> events = this.committedEventMapper.allDialogue(instanceId);
-        String title = version == null ? "this scenario" : String.valueOf(version.get("title"));
+        String title = version == null ? "这个情景" : String.valueOf(version.get("title"));
         String goal = version == null || version.get("communicationGoal") == null
                 ? ""
                 : String.valueOf(version.get("communicationGoal"));
         try {
-            this.learningFeedbackService.generateAfterComplete(userId, instanceId, title, goal, instance.getLevel(), events);
+            this.learningFeedbackService.generateAfterComplete(new LearningFeedbackService.Practice(
+                    userId, instanceId, title, goal, instance.getLevel(), events, this.tasks(instanceId)));
         } catch (RuntimeException ex) {
             log.warn("Learning feedback generation failed after complete instanceId={}: {}", instanceId, ex.getMessage());
         }
         return this.getFeedback(instanceId);
+    }
+
+    private LearningFeedbackDraft.Tasks tasks(Long instanceId) {
+        JsonNode progress = this.jsonSupport.readTree(this.instanceStateMapper.findByInstanceId(instanceId).getTaskProgressJson());
+        int done = 0;
+        for (JsonNode task : progress) {
+            done += task.asBoolean() ? 1 : 0;
+        }
+        return new LearningFeedbackDraft.Tasks(progress.size(), done, this.learningInstanceMapper.exampleTasks(instanceId).size());
     }
 
     public Map<String, Object> getFeedback(Long instanceId) {
@@ -284,6 +295,9 @@ public class InstanceApplicationService {
         data.put("goalCompletionSummary", row.get("goalCompletionSummary"));
         data.put("strengths", strengths == null ? List.of() : this.jsonSupport.toList(String.valueOf(strengths)));
         data.put("improvements", improvements == null ? List.of() : this.jsonSupport.toList(String.valueOf(improvements)));
+        data.put("scores", this.learningFeedbackService.scores(instanceId));
+        Object detail = row.get("detailJson");
+        data.put("source", detail == null ? null : this.jsonSupport.readTree(String.valueOf(detail)).path("source").asText(null));
         data.put("helpfulMark", row.get("helpfulMark"));
         data.put("disclaimer", LearningFeedbackService.disclaimer());
         return data;

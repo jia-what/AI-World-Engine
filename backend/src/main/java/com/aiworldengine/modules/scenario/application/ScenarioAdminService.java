@@ -129,7 +129,8 @@ public class ScenarioAdminService {
         return new ScenarioDraft(scenario.versionId(), scenario.title(), scenario.summary(), scenario.difficulty(),
                 scenario.topic(), scenario.background(), scenario.learnerRole(), scenario.aiRole(),
                 scenario.communicationGoal(), rules.openings(stored, scenario.difficulty(), scenario.openingText()),
-                rules.boundary(stored), rules.surprises(stored), rules.tasks(stored), scenario.place());
+                rules.boundary(stored), rules.surprises(stored), rules.tasks(stored), scenario.place(),
+                scenario.focus());
     }
 
     private static ScenarioRules.Stored columns(StoredScenario scenario) {

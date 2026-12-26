@@ -1,5 +1,6 @@
 package com.aiworldengine.modules.study.api;
 
+import com.aiworldengine.modules.study.application.RecommendationService;
 import com.aiworldengine.modules.study.application.StudyService;
 import com.aiworldengine.shared.web.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
@@ -11,10 +12,12 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/v1")
 public class StudyController {
     private final StudyService service;
+    private final RecommendationService recommendations;
     private final HttpServletRequest request;
 
-    public StudyController(StudyService service, HttpServletRequest request) {
+    public StudyController(StudyService service, RecommendationService recommendations, HttpServletRequest request) {
         this.service = service;
+        this.recommendations = recommendations;
         this.request = request;
     }
 
@@ -35,6 +38,12 @@ public class StudyController {
     @GetMapping("/study-map")
     public ApiResponse<List<StudyService.Chapter>> map() {
         return ok(service.chapters());
+    }
+
+    /** @param except the scenario that was just finished */
+    @GetMapping("/study-map/next")
+    public ApiResponse<RecommendationService.Recommendation> next(@RequestParam(required = false) Long except) {
+        return ok(recommendations.next(except));
     }
 
     @PostMapping("/study-map/{scenarioId}")

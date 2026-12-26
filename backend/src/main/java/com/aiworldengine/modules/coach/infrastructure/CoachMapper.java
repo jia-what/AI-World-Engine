@@ -13,7 +13,7 @@ public interface CoachMapper {
     }
 
     record StoredComment(String requestId, Long id, String originalText, String correctedText, String explanation,
-                         String source, boolean inReview) {
+                         String errorType, String source, boolean inReview) {
     }
 
     @Select("""
@@ -40,7 +40,7 @@ public interface CoachMapper {
 
     @Select("""
             <script>
-            SELECT c.client_request_id AS request_id, c.id, c.original_text, c.corrected_text, c.explanation, c.source,
+            SELECT c.client_request_id AS request_id, c.id, c.original_text, c.corrected_text, c.explanation, c.error_type, c.source,
                    EXISTS(SELECT 1 FROM review_cards r WHERE r.user_id = c.user_id
                        AND r.item_type = 'correction' AND r.item_id = c.id) AS in_review
             FROM sentence_corrections c

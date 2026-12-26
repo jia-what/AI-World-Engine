@@ -7,6 +7,7 @@ final class SampleScenario {
               "title": "办借书证",
               "level": "A2",
               "topic": "library",
+              "focus": "tone",
               "summary": "Practice applying for a library card and borrowing a book.",
               "background": "You have just moved to a new city. You walk into the public library to get a card.",
               "learnerRole": "New resident",

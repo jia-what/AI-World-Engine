@@ -33,7 +33,7 @@ public class ReviewService {
 
     /** What the learner sees before answering. It never contains the answer. */
     public record Item(long cardId, String type, long itemId, int reviewCount, int stage, String originalText,
-                       String meaning, String example) {
+                       String errorType, String meaning, String example) {
     }
 
     public record Today(int dueCount, int reviewedCount, List<Item> items) {
@@ -111,7 +111,7 @@ public class ReviewService {
 
     private static Item toItem(StoredCard card) {
         return new Item(card.id(), card.itemType(), card.itemId(), card.reviewCount(),
-                Growth.stage(card.stability()), card.originalText(), card.meaning(),
+                Growth.stage(card.stability()), card.originalText(), card.errorType(), card.meaning(),
                 isWord(card) ? AnswerText.hideWord(card.example(), card.word()) : null);
     }
 

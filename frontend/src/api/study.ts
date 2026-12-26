@@ -25,6 +25,8 @@ export type Step = {
   level: string | null
   /** Difficulties this scenario was passed at */
   passedLevels: string[]
+  /** What it trains most, if somebody has decided: grammar, words or tone */
+  focus?: string | null
 }
 
 export type Season = 'spring' | 'summer' | 'autumn' | 'winter'
@@ -63,6 +65,14 @@ export async function attendance(submit = false) {
 
 export async function studyMap() {
   return (await http.get<ApiEnvelope<Chapter[]>>('/study-map')).data.data
+}
+
+/** `skill` is the weakness it is meant for, null when it is simply the next one on the way. */
+export type Recommendation = { scenarioId: number; title: string; place: string; island: string; skill: string | null; reason: string }
+
+/** An extra on every page that shows it, so a failure only means that there is none. `except`: the level just finished. */
+export async function recommendedLevel(except?: number) {
+  return http.get<ApiEnvelope<Recommendation | null>>('/study-map/next', { params: { except } }).then((res) => res.data.data, () => null)
 }
 
 /** Another level than that of the conversation in progress starts again. Without one a passed step opens its last conversation. */

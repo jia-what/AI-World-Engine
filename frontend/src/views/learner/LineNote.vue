@@ -2,7 +2,7 @@
   <button v-if="!note" type="button" class="toon-link" :disabled="disabled" @click="emit('ask')">{{ busy ? '正在点评…' : '点评这句' }}</button>
   <div v-else class="note">
     <template v-if="note.changed">
-      <b lang="en">{{ note.correctedText }}</b>
+      <MistakeTag :type="note.errorType" /><b lang="en">{{ note.correctedText }}</b>
       <button v-if="canSpeak" type="button" class="toon-link" :aria-label="`朗读：${note.correctedText}`" @click="speak(note.correctedText)">朗读</button>
       <span v-if="note.inReview" class="kept">已加入<RouterLink to="/review/sentences">句子复习</RouterLink></span>
       <button v-else type="button" class="toon-link" @click="emit('keep')">加入复习</button>
@@ -15,6 +15,7 @@
 <script setup lang="ts">
 import type { LineComment } from '../../api/coach'
 import { canSpeak, speak } from '../../utils/speech'
+import MistakeTag from '../../world/MistakeTag.vue'
 
 /** The coach's remark on one thing the learner said, or the button that asks for it. */
 defineProps<{ note?: LineComment; busy: boolean; disabled: boolean }>()
