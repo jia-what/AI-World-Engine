@@ -11,6 +11,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 
+import java.util.List;
 import java.util.Map;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -32,6 +33,7 @@ class WorldRuntimeCompletionTest {
         instance = new LearningInstanceEntity();
         instance.setUserId(7L);
         instance.setScenarioVersionId(3L);
+        instance.setLevel("A2");
         instance.setLifecycleStatus("active");
         state = new InstanceStateEntity();
         state.setStateVersion(4);
@@ -55,6 +57,20 @@ class WorldRuntimeCompletionTest {
         assertEquals("completed", json.readTree(capture.getValue().acceptedEffectsJson()).path("completionStatus").asText());
         verify(scenarios).findVersionBundle(3L);
         verifyNoInteractions(provider);
+    }
+
+    @Test
+    void tooManyModelAnswersFinishThePracticeWithoutPassingUnlessTheLevelWasPassedBefore() {
+        state.setTaskProgressJson("{\"receivedKey\":true,\"a\":true,\"b\":true,\"c\":true}");
+        var capture = ArgumentCaptor.forClass(InstanceTruthRepository.CompletionCommand.class);
+        when(instances.exampleTasks(1L)).thenReturn(List.of("1", "2"), List.of("1", "2", "3"));
+        runtime.complete(1L, 7L);
+        runtime.complete(1L, 7L);
+        when(instances.levelPassed(1L)).thenReturn(true);
+        runtime.complete(1L, 7L);
+        verify(truth, times(3)).complete(capture.capture());
+        assertEquals(List.of(true, false, true),
+                capture.getAllValues().stream().map(InstanceTruthRepository.CompletionCommand::passed).toList());
     }
 
     @Test

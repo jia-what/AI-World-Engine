@@ -1,202 +1,129 @@
 <template>
-  <section class="page-card review">
-    <h1 class="page-title">今日复习</h1>
-    <p class="page-desc">先自己回忆，再对照答案，按记忆程度安排下次复习。</p>
-
-    <el-skeleton v-if="loading" animated :rows="4" />
-    <el-result v-else-if="loadError" icon="warning" title="复习内容加载失败" :sub-title="loadError">
-      <template #extra><el-button @click="load">重新加载</el-button></template>
-    </el-result>
-
-    <el-result v-else-if="!current" icon="success" :title="reviewed ? '今天的复习完成了' : '今天没有要复习的内容'"
-      :sub-title="reviewed ? `今天共复习 ${reviewed} 次` : '纠错过的句子和生词会按计划出现在这里'">
-      <template #extra>
-        <el-button @click="router.push('/corrections')">去纠错</el-button>
-        <el-button @click="router.push('/vocabulary')">添加生词</el-button>
-      </template>
-    </el-result>
-
-    <template v-else>
-      <p class="progress" role="status">还剩 {{ due }} 项 · 今天已复习 {{ reviewed }} 次</p>
-
-      <div class="question">
-        <template v-if="current.type === 'correction'">
-          <span class="kind">改正这句话</span>
-          <p lang="en" class="prompt">{{ current.originalText }}</p>
-        </template>
-        <template v-else>
-          <span class="kind">写出对应的单词或短语</span>
-          <p class="prompt">{{ current.meaning }}</p>
-          <p v-if="current.example" lang="en" class="example">{{ current.example }}</p>
-        </template>
-      </div>
-
-      <form v-if="!result" @submit.prevent="check(answer.trim())">
-        <label for="review-answer">你的答案</label>
-        <el-input id="review-answer" ref="answerInput" v-model="answer" :maxlength="1000" :readonly="busy"
-          placeholder="输入英文，按回车查看答案" autocomplete="off" spellcheck="false" />
-        <div class="actions">
-          <el-button type="primary" native-type="submit" :loading="busy" :disabled="!answer.trim()">查看答案</el-button>
-          <el-button text :disabled="busy" @click="check('')">想不起来</el-button>
+  <ScenePage room="room-parlour" title="今日复习" :lead="lead">
+    <div class="middle">
+      <p v-if="loading" class="toon-panel wait" role="status">正在看看今天有什么…</p>
+      <section v-else-if="!summary" class="toon-card note">
+        <p role="alert">{{ error }}</p>
+        <button type="button" class="toon-key" @click="load">重新加载</button>
+      </section>
+      <section v-else-if="!both" class="toon-card note">
+        <h2>{{ planned ? '今天的都复习完了' : '还没有要复习的内容' }}</h2>
+        <p>{{ planned ? done : '种一个生词，或者改一句英文，它们会按计划回来。' }}</p>
+        <div class="two">
+          <RouterLink class="toon-key" to="/vocabulary">去生词本</RouterLink>
+          <RouterLink class="toon-key" to="/corrections">去纠错</RouterLink>
         </div>
-      </form>
-
-      <div v-else aria-live="polite">
-        <p class="verdict" :class="{ right: result.matched }">
-          {{ result.matched ? '回答正确' : answer ? '和参考答案不同' : '看看参考答案' }}
-        </p>
-        <dl>
-          <template v-if="answer && !result.matched">
-            <dt>你的答案</dt>
-            <dd lang="en">
-              <template v-for="(part, i) in parts.answer" :key="i">
-                <span v-if="part.same">{{ part.text }}</span><del v-else>{{ part.text }}</del>{{ ' ' }}
-              </template>
-            </dd>
-          </template>
-          <dt>参考答案</dt>
-          <dd lang="en">
-            <template v-for="(part, i) in parts.expected" :key="i">
-              <span v-if="part.same || !answer">{{ part.text }}</span><ins v-else>{{ part.text }}</ins>{{ ' ' }}
-            </template>
-            <SpeakButton :text="result.answer" />
-          </dd>
-          <template v-if="result.explanation">
-            <dt>{{ current.type === 'word' ? '例句' : '修改说明' }}</dt>
-            <dd class="explanation">{{ result.explanation }}</dd>
-          </template>
-        </dl>
-        <p v-if="answer && !result.matched && current.type === 'correction'" class="note">
-          意思对、表达不同也可以算记住，请自己判断。
-        </p>
-        <div class="ratings" role="group" aria-label="记忆程度">
-          <button v-for="option in ratings" :key="option.value" type="button" :disabled="busy"
-            :class="{ suggested: option.value === suggested }" @click="rate(option.value)">
-            <strong>{{ option.label }}</strong>
-            <span>{{ intervalText(result.intervals[option.value]) }}</span>
-          </button>
-        </div>
-      </div>
-    </template>
-  </section>
+      </section>
+      <nav v-else class="ways" aria-label="选择复习内容">
+        <RouterLink class="toon-card way" to="/vocabulary?water=1">
+          <span class="window">
+            <span class="view"><img class="room" :src="picture('room-greenhouse')" alt="" /></span>
+            <img class="thing plant" :src="plantOf(1, 3)" alt="" /><img class="thing can" :src="picture('can')" alt="" />
+          </span>
+          <strong>生词</strong><span class="count"><b>{{ summary.words }}</b> 盆待浇水</span>
+          <span class="toon-key is-water">去浇水</span>
+        </RouterLink>
+        <RouterLink class="toon-card way" to="/review/sentences">
+          <span class="window">
+            <span class="view"><img class="room" :src="picture('room-baggage')" alt="" /></span>
+            <img class="thing case" :src="picture('case-a')" alt="" /><img class="thing book" :src="picture('notebook')" alt="" />
+          </span>
+          <strong>句子</strong><span class="count"><b>{{ summary.sentences }}</b> 句待复习</span>
+          <span class="toon-key">去取行李</span>
+        </RouterLink>
+      </nav>
+    </div>
+  </ScenePage>
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
-import { ElMessage, type InputInstance } from 'element-plus'
-import { checkAnswer, rateCard, reviewToday, type Rating, type ReviewItem, type ReviewResult } from '../../api/review'
-import { compareWords } from '../../utils/compareWords'
-import SpeakButton from '../../components/SpeakButton.vue'
+import { getReviewSummary, type ReviewSummary } from '../../api/review'
+import { plantOf } from '../../world/growth'
+import { picture } from '../../world/pictures'
+import ScenePage from '../../world/ScenePage.vue'
 
+/** Shows what is due today. With only one kind there is nothing to choose, so it leads straight on. */
 const router = useRouter()
-const ratings: { value: Rating; label: string }[] = [
-  { value: 'again', label: '忘记了' },
-  { value: 'hard', label: '有点难' },
-  { value: 'good', label: '记住了' },
-  { value: 'easy', label: '很简单' },
-]
-const items = ref<ReviewItem[]>([])
-const due = ref(0)
-const reviewed = ref(0)
-const answer = ref('')
-const result = ref<ReviewResult | null>(null)
+const summary = ref<ReviewSummary | null>(null)
 const loading = ref(true)
-const loadError = ref('')
-const busy = ref(false)
-const answerInput = ref<InputInstance>()
-
-const current = computed<ReviewItem | undefined>(() => items.value[0])
-const parts = computed(() => compareWords(answer.value, result.value?.answer || ''))
-// Only a hint: the learner decides how well it was remembered.
-const suggested = computed<Rating>(() => (result.value?.matched ? 'good' : 'again'))
-const intervalText = (days: number) => (days === 1 ? '明天' : `${days} 天后`)
-
-async function showNext() {
-  answer.value = ''
-  result.value = null
-  await nextTick()
-  answerInput.value?.focus()
-}
+const error = ref('')
+const both = computed(() => Boolean(summary.value?.words && summary.value.sentences))
+const planned = computed(() => Boolean(summary.value?.nextDate || summary.value?.reviewedCount))
+const lead = computed(() => (!both.value ? '' : summary.value!.reviewedCount ? `今天已复习 ${summary.value!.reviewedCount} 次，接着去哪边？` : '先去哪一边？'))
+const done = computed(() => {
+  const { reviewedCount, nextDate } = summary.value!
+  const tomorrow = new Date(Date.now() + 86_400_000).toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' })
+  const [, month, day] = (nextDate ?? '').split('-').map(Number)
+  const next = nextDate ? `下次复习是${nextDate === tomorrow ? '明天' : ` ${month} 月 ${day} 日`}。` : ''
+  return (reviewedCount ? `今天复习了 ${reviewedCount} 次。` : '') + next
+})
 
 async function load() {
   loading.value = true
-  loadError.value = ''
+  error.value = ''
   try {
-    const today = await reviewToday()
-    items.value = today.items
-    due.value = today.dueCount
-    reviewed.value = today.reviewedCount
+    const data = await getReviewSummary()
+    if (data.words && !data.sentences) return await router.replace('/vocabulary?water=1')
+    if (data.sentences && !data.words) return await router.replace('/review/sentences')
+    summary.value = data
   } catch (e) {
-    loadError.value = e instanceof Error ? e.message : '请稍后重试'
-  } finally {
-    loading.value = false
+    error.value = e instanceof Error ? e.message : '请稍后重试'
   }
-  await showNext()
+  loading.value = false
 }
-
-async function check(text: string) {
-  if (busy.value || !current.value) return
-  busy.value = true
-  try {
-    result.value = await checkAnswer(current.value.cardId, text)
-    answer.value = text
-  } catch (e) {
-    await recover(e)
-  } finally {
-    busy.value = false
-  }
-}
-
-async function rate(rating: Rating) {
-  if (busy.value || !current.value) return
-  busy.value = true
-  try {
-    const { cardId, reviewCount } = current.value
-    due.value = (await rateCard(cardId, { answer: answer.value, rating, reviewCount })).dueCount
-    reviewed.value++
-    items.value.shift()
-    // The server sends one batch at a time.
-    if (!items.value.length && due.value > 0) await load()
-    else await showNext()
-  } catch (e) {
-    await recover(e)
-  } finally {
-    busy.value = false
-  }
-}
-
-async function recover(e: unknown) {
-  ElMessage.error(e instanceof Error ? e.message : '操作失败，请重试')
-  // The card was reviewed or removed in another tab.
-  if (['REVIEW_ALREADY_DONE', 'NOT_FOUND'].includes((e as { code?: string }).code || '')) await load()
-}
-
 onMounted(load)
 </script>
 
 <style scoped>
-.progress, .kind, dt, .note { color: #52667e; font-size: 13px }
-.progress { margin: 0 0 12px }
-.question { padding: 18px; margin-bottom: 20px; border-radius: 8px; background: #eef4ff; overflow-wrap: anywhere }
-.prompt { margin: 6px 0 0; font-size: 20px; color: #17365d }
-.example { margin: 8px 0 0; color: #475569 }
-label { display: block; margin-bottom: 8px; font-weight: 600; color: #334155 }
-.actions { margin-top: 12px }
-.verdict { margin: 0 0 12px; font-weight: 600; color: #8a4b0b }
-.verdict.right { color: #1a583f }
-dl { margin: 0 }
-dd { margin: 4px 0 14px; font-size: 17px; line-height: 1.6; overflow-wrap: anywhere }
-dd.explanation { font-size: 15px }
-del { color: #a82020; background: #fdecec }
-ins { color: #1a583f; background: #dcf5e7; font-weight: 600; text-decoration: none }
-.ratings { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin-top: 18px }
-.ratings button { display: grid; gap: 4px; padding: 12px 6px; border: 1px solid #c8d9e8; border-radius: 8px;
-  background: #fff; color: #17365d; font: inherit; cursor: pointer }
-.ratings button:hover:not(:disabled) { background: #f6f9fc; border-color: #386792 }
-.ratings button:focus-visible { outline: 2px solid #265e9e; outline-offset: 2px }
-.ratings button:disabled { opacity: .6; cursor: default }
-.ratings .suggested { border-color: #265e9e; box-shadow: inset 0 0 0 1px #265e9e }
-.ratings span { font-size: 13px; color: #52667e }
-@media (max-width: 540px) { .ratings { grid-template-columns: repeat(2, minmax(0, 1fr)) } }
+.middle { flex: 1; display: grid; place-items: center; padding: 18px 0 }
+.wait { padding: 0 22px }
+.note { width: min(520px, 100%); padding: 28px 34px 36px; text-align: center }
+h2 { margin: 0 0 6px; font-size: 27px; font-weight: 900 }
+.note p { margin: 0 0 20px; font-size: 18px }
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 16px }
+
+.ways { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; width: min(1040px, 100%) }
+.way { position: relative; display: grid; grid-template-columns: auto 1fr; align-items: baseline; gap: 0 16px; padding: 18px 22px 28px; transition: transform 0.3s cubic-bezier(0.2, 2, 0.4, 1) }
+.way:hover { transform: translateY(-8px) }
+.way:nth-child(1):hover { transform: translateY(-8px) rotate(-0.8deg) }
+.way:nth-child(2):hover { transform: translateY(-8px) rotate(0.8deg) }
+.way:active { transform: translateY(2px) scale(0.99) }
+.way:focus-visible { outline: 4px solid var(--blue); outline-offset: 5px }
+/* A window into the room; the things in front of it stand on its sill. */
+.window { grid-column: 1 / -1; position: relative }
+.view { display: block; height: min(300px, 38vh); overflow: hidden; border: 4px solid var(--ink); border-radius: 14px 12px 15px 11px }
+.room { display: block; width: 100%; height: 100%; object-fit: cover; transition: transform 0.6s cubic-bezier(0.2, 0.8, 0.3, 1) }
+.way:hover .room { transform: scale(1.07) }
+.thing { position: absolute; bottom: 0; filter: drop-shadow(0 6px 5px #2b1f1866); transition: transform 0.45s cubic-bezier(0.2, 2, 0.4, 1); transform-origin: 50% 100% }
+.plant { left: 9%; width: 32% }
+.can { right: 7%; width: 40% }
+.case { left: 8%; width: 42% }
+.book { right: 8%; width: 32% }
+.way:hover .can { transform: rotate(9deg) translateY(-8px) }
+.way:hover .plant { transform: scale(1.06, 1.08) }
+.way:hover .case { transform: rotate(-4deg) }
+.way:hover .book { transform: rotate(6deg) translateY(-6px) }
+strong { margin-top: 20px; font-size: 32px; font-weight: 900 }
+.count { font-size: 21px; text-align: right }
+.count b { font-size: 34px; font-weight: 900; color: #a03325 }
+.way .toon-key { grid-column: 1 / -1; margin-top: 12px }
+.is-water { background-color: #a6d0dc }
+
+@media (max-width: 760px) {
+  .middle { padding: 10px 0 }
+  .ways { grid-template-columns: minmax(0, 1fr); gap: 18px }
+  .way { grid-template-columns: auto 1fr auto; align-items: center; gap: 0 12px; padding: 12px 14px 18px }
+  .view { height: clamp(92px, 50dvh - 238px, 220px) }
+  .plant { left: 12%; width: 25% }
+  .can { right: 14%; width: 30% }
+  .case { left: 12%; width: 29% }
+  .book { right: 16%; width: 25% }
+  strong { margin-top: 8px; font-size: 24px }
+  .count { margin-top: 8px; font-size: 17px; text-align: left }
+  .count b { font-size: 25px }
+  .way .toon-key { grid-column: auto; width: auto; margin-top: 8px; padding: 0 14px; font-size: 17px }
+}
+@media (prefers-reduced-motion: reduce) { .way, .room, .thing { transition: none } }
 </style>

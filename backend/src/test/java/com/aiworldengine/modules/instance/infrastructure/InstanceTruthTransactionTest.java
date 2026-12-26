@@ -56,7 +56,7 @@ class InstanceTruthTransactionTest {
         }
         jdbc = new JdbcTemplate(ds);
         jdbc.execute("CREATE TABLE learning_instances(id BIGINT PRIMARY KEY, user_id BIGINT, "
-                + "scenario_version_id BIGINT, lifecycle_status VARCHAR(32), completed_at TIMESTAMP, last_interacted_at TIMESTAMP)");
+                + "scenario_version_id BIGINT, level VARCHAR(2) DEFAULT 'A2', lifecycle_status VARCHAR(32), passed BOOLEAN, completed_at TIMESTAMP, last_interacted_at TIMESTAMP)");
         jdbc.execute("CREATE TABLE instance_states(instance_id BIGINT PRIMARY KEY, state_version INT, "
                 + "task_progress_json JSON, facts_json JSON, completion_status VARCHAR(32))");
         jdbc.execute("CREATE TABLE committed_events(id BIGINT AUTO_INCREMENT PRIMARY KEY, instance_id BIGINT, "
@@ -98,7 +98,7 @@ class InstanceTruthTransactionTest {
     }
 
     private InstanceTruthRepository.CompletionCommand completion(int version) {
-        return new InstanceTruthRepository.CompletionCommand(1L, version, "{}", "{}", "{\"completionStatus\":\"completed\"}");
+        return new InstanceTruthRepository.CompletionCommand(1L, version, "{}", "{}", "{\"completionStatus\":\"completed\"}", true);
     }
 
     private InstanceTruthRepository.CommitCommand turn() {
@@ -140,6 +140,7 @@ class InstanceTruthTransactionTest {
         assertEquals(22L, ((Number) first.get(0).getOrDefault("instanceId", first.get(0).get("INSTANCEID"))).longValue());
         assertTrue(java.util.Collections.disjoint(first, second));
         assertEquals(1, instances.listByUser(7L, "completed", 20, 0).size());
+        assertEquals(1, instances.countByUser(7L, "completed"));
         assertTrue(instances.listByUser(8L, "completed", 20, 0).isEmpty());
     }
 
@@ -151,6 +152,7 @@ class InstanceTruthTransactionTest {
         assertEquals("INSTANCE_COMPLETED", jdbc.queryForObject("SELECT event_type FROM committed_events", String.class));
         assertNull(jdbc.queryForObject("SELECT turn_id FROM committed_events", Long.class));
         assertNotNull(jdbc.queryForObject("SELECT completed_at FROM learning_instances", java.sql.Timestamp.class));
+        assertEquals(true, jdbc.queryForObject("SELECT passed FROM learning_instances", Boolean.class));
         assertEquals("processing", jdbc.queryForObject("SELECT status FROM interaction_turns", String.class));
         assertThrows(BusinessException.class, () -> repository.complete(completion(1)));
         assertTruth("completed", "completed", 1, 1);
@@ -320,14 +322,14 @@ class InstanceTruthTransactionTest {
                 session.getMapper(LearningFeedbackMapper.class), session.getMapper(AiCallLogMapper.class),
                 new com.aiworldengine.shared.json.JsonSupport(new com.fasterxml.jackson.databind.ObjectMapper()));
         repository.complete(completion(0));
-        assertThrows(RuntimeException.class, () -> service.generateAfterComplete(1L, "Hotel", "Check in", java.util.List.of()));
+        assertThrows(RuntimeException.class, () -> service.generateAfterComplete(1L, "Hotel", "Check in", "A2", java.util.List.of()));
         assertEquals("failed", jdbc.queryForObject("SELECT status FROM learning_feedbacks", String.class));
         assertTruth("completed", "completed", 1, 1);
         jdbc.execute("ALTER TABLE learning_feedbacks DROP " + (mysqlAdmin == null ? "CONSTRAINT" : "CHECK") + " fail_feedback");
-        service.generateAfterComplete(1L, "Hotel", "Check in", java.util.List.of());
+        service.generateAfterComplete(1L, "Hotel", "Check in", "A2", java.util.List.of());
         assertEquals("generated", jdbc.queryForObject("SELECT status FROM learning_feedbacks", String.class));
         String token = jdbc.queryForObject("SELECT generation_token FROM learning_feedbacks", String.class);
-        service.generateAfterComplete(1L, "Hotel", "Check in", java.util.List.of());
+        service.generateAfterComplete(1L, "Hotel", "Check in", "A2", java.util.List.of());
         assertEquals(token, jdbc.queryForObject("SELECT generation_token FROM learning_feedbacks", String.class));
         assertTruth("completed", "completed", 1, 1);
     }

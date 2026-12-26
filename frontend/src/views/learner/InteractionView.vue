@@ -10,7 +10,7 @@
       <header>
         <button type="button" class="toon-panel is-yellow" @click="backToMap"><ToonIcon name="back" :size="22" :weight="3" />回地图</button>
         <section class="toon-panel goals" aria-label="沟通目标">
-          <h1>{{ title || '情景对话' }}</h1>
+          <h1>{{ title || '情景对话' }}<small v-if="level">{{ level }}<span class="sr"> 难度</span></small></h1>
           <p v-if="communicationGoal" lang="en">{{ communicationGoal }}</p>
           <ul v-if="tasks.length">
             <li v-for="task in tasks" :key="task.key" :class="{ ok: task.done }">
@@ -35,7 +35,7 @@
                 <p v-if="sending" class="dots" aria-label="对方正在回应"><i /><i /><i /></p>
                 <!-- The part still to come keeps its place, so the card does not grow while the line is written. -->
                 <p v-else lang="en" aria-hidden="true" :class="{ long: line.length > 170 }" @click="written = line.length">{{ line.slice(0, written) }}<span class="rest">{{ line.slice(written) }}</span></p>
-                <button v-if="canSpeak && line" type="button" class="toon-round" aria-label="朗读这句" title="朗读这句" @click="speak(line)"><ToonIcon name="sound" :size="26" :weight="2.4" /></button>
+                <button v-if="canSpeak && line" type="button" class="toon-round" aria-label="朗读这句" title="朗读这句" @click="speak(line, SPEED[level])"><ToonIcon name="sound" :size="26" :weight="2.4" /></button>
               </div>
               <p class="sr" role="status" lang="en">{{ sending ? '' : line }}</p>
               <div v-if="said" class="mine">
@@ -46,15 +46,21 @@
             </section>
 
             <div v-if="hint && !canComplete" class="strip" role="status">
-              <p>提示：{{ hint.task }}。{{ hint.hint }}<em v-if="hint.example" lang="en">{{ hint.example }}</em></p>
+              <p><b>{{ hint.task }}</b>：{{ hint.hint }}
+                <em v-if="hint.example" lang="en">{{ hint.example }}</em><em v-else-if="hint.starter" lang="en">{{ hint.starter }} …</em>
+                <small v-if="hint.starter" :class="{ warn: unsureExample || over }">{{ helpNote }}</small></p>
               <template v-if="hint.example">
-                <button v-if="canSpeak" type="button" class="toon-link" @click="speak(hint.example)">朗读</button>
+                <button v-if="canSpeak" type="button" class="toon-link" @click="speak(hint.example, SPEED[level])">朗读</button>
                 <button type="button" class="toon-link" :disabled="!!pendingTurn || sending" @click="fill(hint.example)">填入输入框</button>
+              </template>
+              <template v-else-if="hint.starter">
+                <button type="button" class="toon-link" :disabled="!!pendingTurn || sending" @click="unsureExample ? unsureExample = false : fill(`${hint.starter} `)">{{ unsureExample ? '不看，自己说' : '填入开头' }}</button>
+                <button type="button" class="toon-link" :disabled="hinting || !!pendingTurn || sending" @click="askExample">{{ unsureExample ? '还是要看' : '看例句' }}</button>
               </template>
             </div>
             <div v-if="canComplete && lifecycleStatus === 'active'" class="strip good" role="status">
               <p>{{ !inputEnabled ? '补充对话已经结束，点“完成情景”看小结。'
-                : extraTurnsRemaining === null ? '沟通目标已达成！' : `沟通目标已达成！还可以再聊 ${extraTurnsRemaining} 轮。` }}</p>
+                : extraTurnsRemaining === null ? '沟通目标已达成！' : `沟通目标已达成！还可以再聊 ${extraTurnsRemaining} 轮。` }}{{ over ? `不过例句看了 ${help.usedTasks.length} 个任务，这次不算过关。` : '' }}</p>
               <button type="button" class="toon-key is-go" :disabled="busy || historyLoading || !!pendingTurn" @click="completeLearning">{{ completing ? '正在写小结…' : '完成情景' }}</button>
             </div>
             <div v-if="pendingTurn && !sending" class="strip" role="alert">
@@ -67,16 +73,17 @@
             <h2>已放弃这次练习</h2>
             <p>对话记录仍然可以查看，想再练一次可以重新开始。</p>
             <div class="ends">
-              <button type="button" class="toon-key" :disabled="restarting" @click="again">重新练习</button>
+              <button type="button" class="toon-key" :disabled="restarting" @click="again(level)">重新练习</button>
               <button type="button" class="toon-key is-go" @click="backToMap">回地图</button>
             </div>
           </section>
 
           <section v-else class="toon-card done" aria-label="学习小结">
             <div class="top">
-              <span class="seal"><ToonIcon name="check" :size="38" :weight="3.4" /></span>
+              <span class="seal" :class="{ part: !passed }"><ToonIcon :name="passed ? 'check' : 'flag'" :size="38" :weight="3.4" /></span>
               <div role="status">
-                <h2>{{ title }}，通过</h2>
+                <h2>{{ title }}，{{ passed ? `${level} 难度通过` : '聊完了，还没过关' }}</h2>
+                <p v-if="!passed">{{ help.usedTasks.length ? `这次有 ${help.usedTasks.length} 个任务看了例句，${level} 难度过关${help.limit ? `最多看 ${help.limit} 个` : '不能看例句'}。` : '' }}试着用自己的话再来一次，就能过关。</p>
                 <p v-if="reported">{{ feedback?.goalCompletionSummary || '情景已完成，进度已保存。' }}</p>
                 <p v-else>情景已完成，进度已保存。{{ feedback?.status === 'processing' ? '小结正在生成，可以稍后再看。' : '小结暂时没有生成成功，可以重试。' }}</p>
               </div>
@@ -96,8 +103,9 @@
             <p v-if="reported && feedback?.disclaimer" class="small">{{ feedback.disclaimer }}</p>
             <div class="ends">
               <button v-if="!reported" type="button" class="toon-key" :disabled="feedbackRetrying" @click="recoverFeedback">{{ feedbackRetrying ? '正在检查…' : '检查小结' }}</button>
-              <button type="button" class="toon-key" :disabled="restarting" @click="again">再练一次</button>
-              <button type="button" class="toon-key is-go" @click="backToMap">回地图</button>
+              <button type="button" class="toon-key" :class="{ 'is-go': !passed }" :disabled="restarting" @click="again(level)">再练一次</button>
+              <button v-if="passed && harder" type="button" class="toon-key" :disabled="restarting" @click="again(harder)">挑战 {{ harder }}</button>
+              <button type="button" class="toon-key" :class="{ 'is-go': passed }" @click="backToMap">回地图</button>
             </div>
           </section>
         </div>
@@ -109,7 +117,7 @@
           <input ref="field" v-model="inputText" class="field" lang="en" aria-label="输入你的英文回答" autocomplete="off" maxlength="1000"
             :placeholder="placeholder" :disabled="!inputEnabled || !!pendingTurn || sending" />
           <button v-if="!canComplete" type="button" class="toon-key" :disabled="!inputEnabled || !!pendingTurn || busy || hinting" @click="askHint">
-            {{ hinting ? '正在想…' : hintCount ? `提示 ${hintCount} 次` : '给我提示' }}
+            {{ hinting ? '正在想…' : '给我提示' }}
           </button>
           <button type="submit" class="toon-key send" :disabled="busy || (!inputEnabled && !pendingTurn)">{{ pendingTurn && !sending ? '重试' : '发送' }}</button>
         </form>
@@ -139,7 +147,7 @@
             <li v-for="message in messages" :key="`${message.sequenceNo}-${message.role}`" :class="{ me: message.role === 'user' }">
               <small>{{ message.role === 'user' ? '你' : aiRole }}</small>
               <span lang="en">{{ message.text }}</span>
-              <button v-if="message.role === 'ai' && canSpeak" type="button" class="toon-link" @click="speak(message.text)">朗读</button>
+              <button v-if="message.role === 'ai' && canSpeak" type="button" class="toon-link" @click="speak(message.text, SPEED[level])">朗读</button>
               <LineNote v-if="message.role === 'user'" :note="comments[message.sequenceNo]" :busy="commenting === message.sequenceNo"
                 :disabled="commenting !== null" @ask="comment(message.sequenceNo)" @keep="addToReview(comments[message.sequenceNo])" />
             </li>
@@ -171,7 +179,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { onBeforeRouteLeave, useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { commentLine, getCoaching, requestHint, type Hint, type LineComment } from '../../api/coach'
+import { commentLine, getCoaching, requestExample, requestHint, type Help, type Hint, type LineComment } from '../../api/coach'
 import { setCorrectionReview } from '../../api/corrections'
 import {
   changeLifecycle,
@@ -187,6 +195,7 @@ import {
 } from '../../api/learning'
 import { useAuthStore } from '../../stores/auth'
 import { canSpeak, speak, stopSpeaking, useDictation } from '../../utils/speech'
+import { harderThan, SPEED } from '../../world/difficulty'
 import { passage } from '../../world/passage'
 import { loadPicture, picture } from '../../world/pictures'
 import { roomOf } from '../../world/places'
@@ -218,6 +227,9 @@ const communicationGoal = ref('')
 const aiRole = ref('Clerk')
 const scenarioId = ref<number | null>(null)
 const lifecycleStatus = ref('')
+const level = ref('')
+const harder = computed(() => harderThan(level.value))
+const passed = ref(true)
 const completionStatus = ref('')
 const taskLabels = ref<{ key: string; label: string }[]>([])
 const taskProgress = ref<Record<string, boolean>>({})
@@ -259,6 +271,8 @@ async function reload() {
     room.value = roomOf(data.place || '')
     communicationGoal.value = data.communicationGoal || ''
     lifecycleStatus.value = data.lifecycleStatus || ''
+    level.value = data.level
+    passed.value = data.passed !== false
     completionStatus.value = data.completionStatus || ''
     aiRole.value = data.aiRole || 'Clerk'
     scenarioId.value = data.scenarioId
@@ -308,11 +322,11 @@ onBeforeRouteLeave(async (to) => {
 })
 
 const restarting = ref(false)
-async function again() {
+async function again(at: string) {
   if (restarting.value || scenarioId.value === null) return
   restarting.value = true
   try {
-    const { data } = await createInstance(scenarioId.value)
+    const { data } = await createInstance(scenarioId.value, at)
     await router.push(`/instances/${data.instanceId}`)
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : '重新开始失败，请重试')
@@ -398,6 +412,7 @@ async function send() {
     forgetPending()
     inputText.value = ''
     hint.value = null
+    unsureExample.value = false
     // Read committed history instead of appending a potentially replayed reply twice.
     await reload()
   } catch (e) {
@@ -415,8 +430,19 @@ async function send() {
 
 // ---- the coach
 const hint = ref<Hint | null>(null)
-const hintCount = ref(0)
+const help = ref<Help>({ usedTasks: [], limit: 0, free: false })
 const hinting = ref(false)
+/** One more model answer would cost the pass, so the first click only asks. */
+const unsureExample = ref(false)
+const over = computed(() => !help.value.free && help.value.usedTasks.length > help.value.limit)
+const helpNote = computed(() => {
+  const { usedTasks, limit, free } = help.value
+  if (free) return '这个难度已经通过了，例句可以随便看。'
+  if (over.value) return '例句看得有点多，这次不算过关。可以先聊完，再重新练一次。'
+  if (unsureExample.value) return '再看这个例句，这次就不算过关了，不过对话还能继续。'
+  if (!limit) return `${level.value} 难度要全靠自己说，看了例句就不算过关。`
+  return `例句最多看 ${limit} 个任务才算过关，已看 ${usedTasks.length} 个。`
+})
 const cards = ref<HTMLElement>()
 const comments = ref<Record<number, LineComment>>({})
 const commenting = ref<number | null>(null)
@@ -424,18 +450,25 @@ const commenting = ref<number | null>(null)
 async function loadCoaching() {
   try {
     const data = await getCoaching(instanceId)
-    hintCount.value = data.hintCount
+    help.value = data.help
     comments.value = Object.fromEntries(data.comments.map((item) => [item.sequenceNo, item]))
   } catch {
     // The conversation works without it, and asking again returns the stored result.
   }
 }
-async function askHint() {
+const askHint = () => fetchHint(requestHint)
+function askExample() {
+  const { usedTasks, limit, free } = help.value
+  if (!free && usedTasks.length === limit && !usedTasks.includes(hint.value!.task) && !unsureExample.value) unsureExample.value = true
+  else void fetchHint(requestExample)
+}
+async function fetchHint(request: typeof requestHint) {
   if (hinting.value) return
   hinting.value = true
   try {
-    hint.value = await requestHint(instanceId)
-    hintCount.value = hint.value.hintCount
+    hint.value = await request(instanceId)
+    help.value = hint.value.help
+    unsureExample.value = false
     // On a small screen the cards may already fill the space above the field.
     await nextTick()
     cards.value?.scrollTo({ top: cards.value.scrollHeight })
@@ -593,6 +626,7 @@ h1, h2, h3, p { margin: 0 }
 
 .goals { flex: 0 1 auto; flex-wrap: wrap; justify-content: center; gap: 2px 16px; min-width: 0; max-width: 680px; height: auto; min-height: 56px; padding: 7px 18px }
 .goals h1 { font-size: 18px; font-weight: 900; letter-spacing: 0.04em }
+.goals small { margin-left: 8px; padding: 1px 8px; font-size: 15px; letter-spacing: 0; background: var(--yellow); border: 2px solid var(--ink); border-radius: 9px 8px 10px 7px }
 .goals p { flex: 0 1 auto; min-width: 0; font-size: 14px; font-weight: 600; line-height: 1.35; color: var(--soft) }
 .goals ul { flex: 1 1 100%; display: flex; flex-wrap: wrap; justify-content: center; gap: 2px 16px; margin: 0; padding: 0; list-style: none }
 .goals li { display: flex; align-items: center; gap: 7px; color: var(--soft) }
@@ -621,7 +655,9 @@ h1, h2, h3, p { margin: 0 }
 
 .strip { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; padding: 9px 18px; background: #f9e6a8 var(--paper); background-blend-mode: multiply; border: 3px solid var(--ink); border-radius: 20px 17px 21px 16px }
 .strip p { flex: 1 1 300px }
-.strip em { display: block; font-style: normal; font-size: 18px }
+.strip em { display: block; font-style: normal; font-size: 20px }
+.strip small { display: block; font-size: 14.5px; font-weight: 600; color: var(--soft) }
+.strip .warn { font-weight: 900; color: #a03325 }
 .strip.good { background-color: #cfe3a4 }
 .strip .toon-key { width: 160px; height: 46px; margin-bottom: 6px; font-size: 18px }
 
@@ -640,6 +676,7 @@ h1, h2, h3, p { margin: 0 }
 .done p { font-weight: 600 }
 .top { display: flex; align-items: center; gap: 18px }
 .seal { flex: none; display: grid; place-items: center; width: 68px; height: 68px; color: #fff; background: var(--on); border: 4px solid var(--ink); border-radius: 50%; transform: rotate(-8deg); animation: stamp 0.5s 0.2s cubic-bezier(0.2, 2.4, 0.4, 1) backwards }
+.seal.part { background: #d99a2b }
 .two { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 8px 30px; margin-top: 14px }
 .two h3 { font-size: 17px; font-weight: 900 }
 .two ul { margin: 0; padding-left: 20px; font-weight: 600; overflow-wrap: anywhere }

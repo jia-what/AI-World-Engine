@@ -5,10 +5,11 @@ import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
 import org.apache.ibatis.annotations.Select;
+import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface CoachMapper {
-    record StoredHint(String taskLabel, String hintText, String exampleText) {
+    record StoredHint(String taskLabel, String hintText, String exampleText, boolean exampleShown) {
     }
 
     record StoredComment(String requestId, Long id, String originalText, String correctedText, String explanation,
@@ -16,7 +17,7 @@ public interface CoachMapper {
     }
 
     @Select("""
-            SELECT task_label, hint_text, example_text FROM interaction_hints
+            SELECT task_label, hint_text, example_text, example_shown FROM interaction_hints
             WHERE instance_id = #{instance} AND state_version = #{version}
             """)
     StoredHint hint(@Param("instance") long instance, @Param("version") int version);
@@ -30,6 +31,9 @@ public interface CoachMapper {
             """)
     void saveHint(@Param("instance") long instance, @Param("version") int version,
                   @Param("hint") StoredHint hint, @Param("source") String source);
+
+    @Update("UPDATE interaction_hints SET example_shown = TRUE WHERE instance_id = #{instance} AND state_version = #{version}")
+    void showExample(@Param("instance") long instance, @Param("version") int version);
 
     @Select("SELECT COUNT(*) FROM interaction_hints WHERE instance_id = #{instance}")
     int countHints(long instance);

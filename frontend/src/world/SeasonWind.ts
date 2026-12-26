@@ -1,4 +1,4 @@
-import type { Season } from './lands'
+import type { Hour, Land, Wind } from './lands'
 import { loadPicture } from './pictures'
 
 /** Seconds after the start of a journey. The wind covers the whole screen at `swap`. */
@@ -10,7 +10,8 @@ export function ease(a: number, b: number, x: number) {
   return t * t * t * (t * (6 * t - 15) + 10)
 }
 
-export type Gust = { season: Season; direction: 1 | -1; seconds: number }
+/** `to` is the land whose season blows, `from` the light in which the journey began. */
+export type Gust = { to: Land; from: Hour; direction: 1 | -1; seconds: number }
 
 type Speck = {
   /** When it passes the middle of the screen, relative to the change of maps. */
@@ -26,10 +27,17 @@ type Speck = {
 }
 
 const SNOWFLAKES = 460
+const DROPS = 300
 const LEAVES = 150
-const DRIFTING: Record<Season, number> = { snow: 90, red: 11, green: 6 }
-const COVER: Record<Season, string> = { red: '#a63c26', green: '#4c7f3a', snow: '#dbe7f1' }
-const BANKS: Record<Season, string> = { red: 'bank-red', green: 'bank-green', snow: 'drift' }
+/** How many are always in the air */
+const DRIFTING: Record<Wind, number> = { petal: 22, wave: 4, red: 11, snow: 90 }
+const COVER: Record<Wind, string> = { petal: '#f0a9bd', wave: '#3fb4c8', red: '#a63c26', snow: '#dbe7f1' }
+const BANKS: Record<Wind, string> = { petal: 'bank-petal', wave: 'bank-wave', red: 'bank-red', snow: 'drift' }
+/** What the light of the evening lays over leaves and snow, and how much of it. */
+const SHADE: Record<Hour, [colour: string, share: number]> = { day: ['#000', 0], dusk: ['#d0673f', 0.26], night: ['#17285f', 0.5] }
+const FIREFLIES = 16
+/** Cells of the leaf picture, row by row: 0 to 7 are maple leaves, 8 to 12 green leaves, 13 and 14 pink and white petals. */
+const LEAF: Record<Wind, [from: number, count: number]> = { petal: [13, 2], wave: [8, 5], red: [0, 8], snow: [0, 0] }
 
 /** The same scatter every time. Only the clock moves it, so any moment can be drawn directly. */
 function scatter(): Speck[] {
@@ -47,22 +55,23 @@ function scatter(): Speck[] {
   }))
 }
 
-function softDot() {
+function softDot(colour: string) {
   const dot = Object.assign(document.createElement('canvas'), { width: 64, height: 64 })
   const context = dot.getContext('2d')!
   const light = context.createRadialGradient(32, 32, 0, 32, 32, 32)
   light.addColorStop(0, '#fff')
-  light.addColorStop(0.42, '#fffffff0')
-  light.addColorStop(1, '#ffffff00')
+  light.addColorStop(0.42, `${colour}f0`)
+  light.addColorStop(1, `${colour}00`)
   context.fillStyle = light
   context.fillRect(0, 0, 64, 64)
   return dot
 }
 
-/** Leaves or snow on a canvas above the map: a few all the time, a wall of them between two maps. */
+/** Petals, spray, leaves or snow on a canvas above the map: a few all the time, a wall of them between two maps. */
 export class SeasonWind {
   private readonly specks = scatter()
-  private readonly dot = softDot()
+  private readonly dot = softDot('#ffffff')
+  private readonly spark = softDot('#e2ff7a')
   private readonly pictures: Record<string, ImageBitmap | HTMLImageElement> = {}
   /** Pictures the graphics card has not seen yet. */
   private unseen: (ImageBitmap | HTMLImageElement)[] = []
@@ -71,13 +80,15 @@ export class SeasonWind {
   constructor(private readonly canvas: HTMLCanvasElement) {}
 
   /** The pictures total about 2 MB, so they are fetched after the map itself. */
-  async load(seasons: Season[] = ['green', 'red', 'snow']) {
-    await Promise.allSettled(['blown', ...seasons.map((season) => BANKS[season])].map(async (name) => {
+  async load() {
+    await Promise.allSettled(['blown', ...Object.values(BANKS)].map(async (name) => {
       if (this.pictures[name]) return
       const image = await loadPicture(name)
       const bitmap = await createImageBitmap(image).catch(() => image)
       this.pictures[name] = bitmap
       this.unseen.push(bitmap)
+      // Shrunk while drawing, the outline of a small leaf would break up into dots.
+      if (name === 'blown') this.pictures.small = await createImageBitmap(image, { resizeWidth: 512, resizeHeight: 128, resizeQuality: 'high' }).catch(() => bitmap)
     }))
   }
 
@@ -87,7 +98,7 @@ export class SeasonWind {
     this.canvas.getContext('2d')!.clearRect(0, 0, this.canvas.width, this.canvas.height)
   }
 
-  draw(now: number, here: Season, gust: Gust | null, width: number, height: number) {
+  draw(now: number, here: Land, gust: Gust | null, width: number, height: number) {
     const density = Math.min(1.5, window.devicePixelRatio || 1)
     const [w, h] = [Math.round(width * density), Math.round(height * density)]
     if (this.canvas.width !== w || this.canvas.height !== h) Object.assign(this.canvas, { width: w, height: h })
@@ -106,12 +117,44 @@ export class SeasonWind {
 
     const seconds = gust?.seconds ?? 0
     const calmness = !gust ? 1 : seconds < JOURNEY.swap ? 1 - ease(0, 0.6, seconds) : ease(2.6, 3.8, seconds)
-    if (calmness > 0.01) this.drift(context, now / 1000, here, calmness, unit, width, height)
+    if (calmness > 0.01) this.drift(context, now / 1000, here.wind, calmness, unit, width, height)
     if (gust) this.blow(context, gust, unit, width, height)
+    // On the way into the next chapter the light changes while the leaves cover the screen.
+    const turned = gust ? ease(1.1, 2.1, seconds) : 1
+    if (gust) this.shade(context, gust.from, 1 - turned, width, height)
+    this.shade(context, gust ? gust.to.hour : here.hour, turned, width, height)
+    if (here.hour === 'night' && (here.wind === 'petal' || here.wind === 'red')) this.glow(context, now / 1000, calmness, unit, width, height)
     context.globalAlpha = 1
   }
 
-  private drift(context: CanvasRenderingContext2D, time: number, here: Season, alpha: number, unit: number,
+  /** Colours only what has been drawn; the map behind the canvas has its own light. */
+  private shade(context: CanvasRenderingContext2D, hour: Hour, part: number, width: number, height: number) {
+    const [colour, share] = SHADE[hour]
+    if (!share || part < 0.01) return
+    context.save()
+    context.globalCompositeOperation = 'source-atop'
+    context.globalAlpha = share * part
+    context.fillStyle = colour
+    context.fillRect(0, 0, width, height)
+    context.restore()
+  }
+
+  /** Fireflies: each wanders around its place and lights up now and then. */
+  private glow(context: CanvasRenderingContext2D, time: number, alpha: number, unit: number, width: number, height: number) {
+    for (const { shape, height: level, depth, phase, flip } of this.specks.slice(100, 100 + FIREFLIES)) {
+      const light = Math.max(0, Math.sin(time * (0.5 + flip * 0.08) + phase)) ** 1.5 * alpha
+      if (light < 0.02) continue
+      const x = (shape + 0.03 * Math.sin(time * 0.31 + phase) + 0.012 * Math.sin(time * 1.1 + flip)) * width
+      const y = (0.4 + 0.52 * level + 0.03 * Math.cos(time * 0.43 + flip)) * height
+      const radius = (3 + 3 * depth) * unit
+      context.globalAlpha = 0.22 * light
+      context.drawImage(this.spark, x - radius * 4, y - radius * 4, radius * 8, radius * 8)
+      context.globalAlpha = light
+      context.drawImage(this.spark, x - radius, y - radius, radius * 2, radius * 2)
+    }
+  }
+
+  private drift(context: CanvasRenderingContext2D, time: number, here: Wind, alpha: number, unit: number,
     width: number, height: number) {
     for (const speck of this.specks.slice(0, DRIFTING[here])) {
       const { depth, phase } = speck
@@ -122,14 +165,14 @@ export class SeasonWind {
       if (here === 'snow') {
         this.flake(context, x, y, (1.8 + depth * 4.5) * unit, 1, 0, 0.9 * alpha)
       } else {
-        this.leaf(context, speck, here, x, y, (24 + 26 * depth) * unit, time * speck.spin * 0.12 + phase,
+        this.leaf(context, speck, here, x, y, (here === 'petal' ? 13 + 15 * depth : 24 + 26 * depth) * unit, time * speck.spin * 0.12 + phase,
           0.35 + 0.65 * Math.abs(Math.cos(time * speck.flip * 0.2 + phase)), alpha)
       }
     }
   }
 
   private blow(context: CanvasRenderingContext2D, gust: Gust, unit: number, width: number, height: number) {
-    const { season, seconds } = gust
+    const { to: { wind }, seconds } = gust
     const sign = -gust.direction
     const passed = seconds - JOURNEY.swap
 
@@ -137,11 +180,11 @@ export class SeasonWind {
     const wash = ease(1.3, 1.53, seconds) * (1 - ease(1.67, 1.9, seconds))
     if (wash > 0) {
       context.globalAlpha = wash
-      context.fillStyle = COVER[season]
+      context.fillStyle = COVER[wind]
       context.fillRect(0, 0, width, height)
     }
 
-    const bank = this.pictures[BANKS[season]]
+    const bank = this.pictures[BANKS[wind]]
     if (bank) {
       for (const [size, slowness, flip, lift] of [[2.5, 0.72, -1, 0.05], [2.9, 0.66, 1, -0.04]]) {
         const n = passed / slowness
@@ -157,28 +200,28 @@ export class SeasonWind {
       }
     }
 
-    for (const speck of this.specks.slice(0, season === 'snow' ? SNOWFLAKES : LEAVES)) {
+    for (const speck of this.specks.slice(0, wind === 'snow' ? SNOWFLAKES : wind === 'wave' ? DROPS : LEAVES)) {
       const { depth, phase } = speck
       const time = passed - speck.delay
       const speed = width * (0.75 + 1.1 * depth) + 420 + 700 * depth
       const x = width / 2 + sign * time * speed
       const y = (speck.height * 1.1 - 0.05 + speck.sway * Math.sin(time * 5 + phase) + time * 0.1) * height
-      if (season === 'snow') {
+      if (wind === 'snow' || wind === 'wave') {
         if (x < -160 || x > width + 160) continue
         this.flake(context, x, y + Math.abs(time) * time * speed * 0.05, (2.2 + 26 * depth ** 2 + 5 * depth) * unit,
           1.5 + 2.6 * (1 - depth), sign * 0.17, (0.95 - 0.35 * depth) * (0.7 + 0.3 * speck.shape))
         continue
       }
-      const size = (30 + 250 * depth) * unit
+      const size = (30 + (wind === 'petal' ? 130 : 250) * depth) * unit
       if (x < -size || x > width + size) continue
       const turn = phase + time * speck.spin
       const flat = 0.3 + 0.7 * Math.abs(Math.cos(time * speck.flip + phase))
       // Fast leaves in front leave a short trail.
       for (const step of depth > 0.3 ? [2, 1] : []) {
-        this.leaf(context, speck, season, x - sign * speed * 0.009 * step, y, size, turn - speck.spin * 0.012 * step,
+        this.leaf(context, speck, wind, x - sign * speed * 0.009 * step, y, size, turn - speck.spin * 0.012 * step,
           flat, 0.22)
       }
-      this.leaf(context, speck, season, x, y, size, turn, flat, 1)
+      this.leaf(context, speck, wind, x, y, size, turn, flat, 1)
     }
   }
 
@@ -192,20 +235,19 @@ export class SeasonWind {
     context.restore()
   }
 
-  /** The leaf picture has autumn leaves in its first row and green leaves and petals in the second. */
-  private leaf(context: CanvasRenderingContext2D, speck: Speck, season: Season, x: number, y: number, size: number,
+  private leaf(context: CanvasRenderingContext2D, speck: Speck, wind: Wind, x: number, y: number, size: number,
     turn: number, flat: number, alpha: number) {
-    const sheet = this.pictures.blown
+    const sheet = (size < 80 && this.pictures.small) || this.pictures.blown
     if (!sheet) return
-    const row = season === 'green' ? 1 : 0
-    const column = row && speck.shape < 0.6 ? Math.floor(speck.shape / 0.12) : Math.floor(((speck.shape * 7.3) % 1) * 8)
+    const [from, count] = LEAF[wind]
+    const place = from + Math.floor(((speck.shape * 7.3) % 1) * count)
     const cell = sheet.height / 2
     context.save()
     context.globalAlpha = alpha
     context.translate(x, y)
     context.rotate(turn)
     context.scale(1, flat)
-    context.drawImage(sheet, column * cell, row * cell, cell, cell, -size / 2, -size / 2, size, size)
+    context.drawImage(sheet, (place % 8) * cell, Math.floor(place / 8) * cell, cell, cell, -size / 2, -size / 2, size, size)
     context.restore()
   }
 }

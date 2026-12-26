@@ -18,7 +18,7 @@ export async function login(payload: { username: string; password: string }) {
       accessToken: string
       tokenType: string
       expiresIn: number
-      user: { userId: number; username: string; role: string }
+      user: { userId: number; username: string; role: string; stamp: string }
     }>
   >('/auth/login', payload)
   return data
@@ -34,10 +34,11 @@ export async function getScenario(scenarioId: number | string) {
   return data
 }
 
-export async function createInstance(scenarioId: number) {
+/** level: A1 to C1 */
+export async function createInstance(scenarioId: number, level: string) {
   const { data } = await http.post<ApiEnvelope<{ instanceId: number } & Record<string, unknown>>>(
     '/instances',
-    { scenarioId },
+    { scenarioId, level },
   )
   return data
 }
@@ -49,6 +50,9 @@ export type LearningInstance = {
   lastInteractedAt?: string
   startedAt?: string
   completedAt?: string
+  /** false: finished with too much help */
+  passed?: boolean | null
+  level: string
 }
 
 export type LearningStatistics = {
@@ -62,12 +66,8 @@ export async function getLearningStatistics() {
   return data
 }
 
-export async function listInstances(status?: string, page = 1) {
-  const { data } = await http.get<ApiEnvelope<{ items: LearningInstance[]; hasMore: boolean }>>(
-    '/instances',
-    { params: { status, page } },
-  )
-  return data
+export async function listInstances(params: { status?: string; page: number; size: number }) {
+  return (await http.get<ApiEnvelope<{ items: LearningInstance[]; total: number }>>('/instances', { params })).data.data
 }
 
 export const LIFECYCLE_LABELS: Record<string, string> = {
@@ -89,7 +89,9 @@ export async function getInstance(instanceId: number | string) {
       scenarioId: number
       title?: string
       place?: string
+      level: string
       lifecycleStatus?: string
+      passed?: boolean | null
       stateVersion?: number
       communicationGoal?: string
       learnerRole?: string
@@ -171,6 +173,9 @@ export type ScenarioItem = {
   topic: string
   place: string
   communicationGoal?: string
+  /** Where it stands on the map, counted from 1. Missing without a place there. */
+  chapter?: number
+  chapterTitle?: string
 }
 
 export type ScenarioDetail = ScenarioItem & {

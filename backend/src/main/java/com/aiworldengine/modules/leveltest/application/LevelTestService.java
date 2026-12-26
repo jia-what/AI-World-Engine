@@ -1,8 +1,6 @@
 package com.aiworldengine.modules.leveltest.application;
 
 import com.aiworldengine.modules.leveltest.infrastructure.LevelTestMapper;
-import com.aiworldengine.modules.leveltest.infrastructure.LevelTestMapper.PathLink;
-import com.aiworldengine.modules.leveltest.infrastructure.LevelTestMapper.ScenarioLink;
 import com.aiworldengine.modules.leveltest.infrastructure.LevelTestMapper.Stock;
 import com.aiworldengine.modules.leveltest.infrastructure.LevelTestMapper.StoredQuestion;
 import com.aiworldengine.modules.leveltest.infrastructure.LevelTestMapper.StoredTest;
@@ -57,7 +55,8 @@ public class LevelTestService {
     public record Paper(long testId, int stage, List<Part<Question>> parts) {
     }
 
-    public record Reviewed(int number, String prompt, List<String> options, int answer, Integer chosen,
+    /** A question left blank keeps its answer and explanation to itself: both are null. */
+    public record Reviewed(int number, String prompt, List<String> options, Integer answer, Integer chosen,
                            String explanation) {
     }
 
@@ -69,8 +68,7 @@ public class LevelTestService {
     }
 
     public record Result(long testId, String level, int correct, int total, LocalDateTime finishedAt, boolean listening,
-                         List<Score> skills, List<StageScore> stages, List<Part<Reviewed>> parts, List<PathLink> paths,
-                         List<ScenarioLink> scenarios) {
+                         List<Score> skills, List<StageScore> stages, List<Part<Reviewed>> parts) {
     }
 
     public record Overview(boolean unfinished, Result latest) {
@@ -91,6 +89,18 @@ public class LevelTestService {
         mapper.lockUser(user);
         StoredTest unfinished = mapper.unfinished(user);
         return unfinished != null ? paper(unfinished.id(), unfinished.stage()) : paper(create(user), 1);
+    }
+
+    /** Gives up the test that is not finished yet, if there is one. Earlier results stay. */
+    @Transactional
+    public void abandon(long user) {
+        mapper.lockUser(user);
+        StoredTest unfinished = mapper.unfinished(user);
+        // Its last stage may have been handed in at the same moment.
+        if (unfinished != null && mapper.lock(unfinished.id()).finishedAt() == null) {
+            mapper.deleteAnswers(unfinished.id());
+            mapper.deleteTest(unfinished.id());
+        }
     }
 
     private long create(long user) {
@@ -221,9 +231,9 @@ public class LevelTestService {
         List<StoredQuestion> questions = mapper.questions(test.id());
         return new Result(test.id(), test.resultLevel(), correct(questions), questions.size(), test.finishedAt(),
                 test.listening(), skills(questions), stages(questions),
-                parts(questions, true, row -> new Reviewed(row.number(), row.prompt(), options(row), row.answerIndex(),
-                        row.chosenIndex(), row.explanation())),
-                mapper.paths(test.resultLevel()), mapper.scenarios(test.resultLevel()));
+                parts(questions, true, row -> new Reviewed(row.number(), row.prompt(), options(row),
+                        row.chosenIndex() == null ? null : Integer.valueOf(row.answerIndex()), row.chosenIndex(),
+                        row.chosenIndex() == null ? null : row.explanation())));
     }
 
     /** Neighbouring questions about the same text form one part, and so do those without a text. */

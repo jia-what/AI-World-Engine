@@ -32,28 +32,24 @@ public class StudyController {
         return ok(service.attendance(true));
     }
 
-    @GetMapping("/study-paths")
-    public ApiResponse<List<StudyService.PathView>> paths() {
-        return ok(service.paths(false, null));
+    @GetMapping("/study-map")
+    public ApiResponse<List<StudyService.Chapter>> map() {
+        return ok(service.chapters());
     }
 
-    @PostMapping("/study-paths/{id}/steps/{scenarioId}")
-    public ApiResponse<Long> enter(@PathVariable String id, @PathVariable long scenarioId) {
-        return ok(service.enter(id, scenarioId));
+    @PostMapping("/study-map/{scenarioId}")
+    public ApiResponse<Long> enter(@PathVariable long scenarioId,
+                                   @Valid @RequestBody(required = false) StudyService.Entry entry) {
+        return ok(service.enter(scenarioId, entry == null ? null : entry.level()));
     }
 
-    @GetMapping("/admin/study-paths")
-    public ApiResponse<List<StudyService.PathView>> manage() {
-        return ok(service.paths(true, null));
+    @GetMapping("/admin/study-map")
+    public ApiResponse<StudyService.WholeMap> wholeMap() {
+        return ok(service.wholeMap());
     }
 
-    @PostMapping("/admin/study-paths")
-    public ApiResponse<String> create(@Valid @RequestBody StudyService.Draft draft) {
-        return ok(service.save(null, draft));
-    }
-
-    @PutMapping("/admin/study-paths/{id}")
-    public ApiResponse<String> update(@PathVariable String id, @Valid @RequestBody StudyService.Draft draft) {
-        return ok(service.save(id, draft));
+    @PutMapping("/admin/study-map")
+    public ApiResponse<StudyService.WholeMap> save(@Valid @RequestBody StudyService.MapDraft draft) {
+        return ok(service.save(draft));
     }
 }

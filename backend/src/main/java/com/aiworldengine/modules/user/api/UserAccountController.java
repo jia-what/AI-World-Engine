@@ -6,6 +6,9 @@ import com.aiworldengine.shared.web.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
@@ -30,15 +33,26 @@ public class UserAccountController {
     }
 
     @PutMapping("/api/v1/users/me")
-    public ApiResponse<UserMapper.Profile> updateEmail(@Valid @RequestBody EmailUpdate body, HttpServletRequest request) {
-        return ApiResponse.ok(service.updateEmail(body.email()), (String) request.getAttribute("requestId"));
+    public ApiResponse<UserMapper.Profile> updateProfile(@Valid @RequestBody ProfileUpdate body, HttpServletRequest request) {
+        return ApiResponse.ok(service.updateProfile(body.email(), body.stamp(), body.dailyTurns(), body.dailyReviews()),
+                (String) request.getAttribute("requestId"));
+    }
+
+    @PutMapping("/api/v1/users/me/password")
+    public ApiResponse<UserAccountService.Renewed> changePassword(
+            @Valid @RequestBody PasswordChange body, HttpServletRequest request
+    ) {
+        return ApiResponse.ok(service.changePassword(body.currentPassword(), body.newPassword()),
+                (String) request.getAttribute("requestId"));
     }
 
     @GetMapping("/api/v1/admin/users")
     public ApiResponse<UserAccountService.AccountsPage> listAccounts(
-            @RequestParam(defaultValue = "1") int page, HttpServletRequest request
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(required = false) @Pattern(regexp = "learner|admin|disabled", message = "筛选条件无效") String filter,
+            @RequestParam(required = false) @Size(max = 64, message = "搜索内容过长") String keyword, HttpServletRequest request
     ) {
-        return ApiResponse.ok(service.accounts(page), (String) request.getAttribute("requestId"));
+        return ApiResponse.ok(service.accounts(page, filter, keyword), (String) request.getAttribute("requestId"));
     }
 
     @PutMapping("/api/v1/admin/users/{id}/status")
@@ -54,8 +68,25 @@ public class UserAccountController {
     ) {
     }
 
-    public record EmailUpdate(
-            @Email(message = "请输入有效的邮箱") @Size(max = 128, message = "邮箱最多 128 字符") String email
+    public record ProfileUpdate(
+            @Email(message = "请输入有效的邮箱") @Size(max = 128, message = "邮箱最多 128 字符") String email,
+            @NotNull(message = "请选择邮票")
+            @Pattern(regexp = "meadow|maple|snow|home|greenhouse|balloon|star|aurora", message = "没有这张邮票") String stamp,
+            @NotNull(message = "请填写每天的对话目标") @Min(value = 1, message = "对话目标需为 1–100 轮")
+            @Max(value = 100, message = "对话目标需为 1–100 轮") Integer dailyTurns,
+            @NotNull(message = "请填写每天的复习目标") @Min(value = 1, message = "复习目标需为 1–100 项")
+            @Max(value = 100, message = "复习目标需为 1–100 项") Integer dailyReviews
     ) {
+    }
+
+    public record PasswordChange(
+            @NotBlank(message = "请输入现在的密码") String currentPassword,
+            @NotBlank(message = "请输入新密码") @Size(min = 6, max = 64, message = "新密码长度需为 6–64") String newPassword
+    ) {
+        /** Records print their fields, and passwords must never reach a log. */
+        @Override
+        public String toString() {
+            return "PasswordChange";
+        }
     }
 }

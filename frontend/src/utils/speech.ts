@@ -3,11 +3,12 @@ import { onBeforeUnmount, ref } from 'vue'
 /** Both features come from the browser. Nothing is recorded or uploaded by this application itself. */
 export const canSpeak = 'speechSynthesis' in window
 
-export function speak(text: string) {
+export function speak(text: string, rate = 1) {
   if (!canSpeak) return
   stopSpeaking()
   const utterance = new SpeechSynthesisUtterance(text)
   utterance.lang = 'en-US'
+  utterance.rate = rate
   // The language alone is enough on most systems. An installed English voice makes it certain.
   const voice = speechSynthesis.getVoices().find((item) => item.lang.replace('_', '-').startsWith('en-'))
   if (voice) utterance.voice = voice

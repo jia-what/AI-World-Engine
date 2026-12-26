@@ -118,6 +118,9 @@ learning_instances ──────── n:1 ── scenario_versions ── 
 | `password_hash` | 单向哈希，不明文 |
 | `role` | `learner` / `admin` |
 | `status` | `active` / `disabled` |
+| `stamp` | 当头像用的邮票名称 |
+| `daily_turns` / `daily_reviews` | 每天的对话和复习目标，默认 10 轮、15 项 |
+| `token_version` | 修改密码时加一，使之前签发的令牌失效 |
 | `created_at` / `updated_at` | 时间戳 |
 
 ### 5.2 `scenarios`
@@ -149,7 +152,7 @@ learning_instances ──────── n:1 ── scenario_versions ── 
 | `ai_role` | AI 角色 |
 | `communication_goal` | 沟通目标 |
 | `opening_text` | 开场文本 |
-| `rules_json` | 规则与约束（结构化 JSON） |
+| `rules_json` | 规则与约束（结构化 JSON）：任务名称、说明和例句，三档开场白 `openings`，聊天边界 `boundary`，小插曲 `surprises` |
 | `initial_state_json` | 创建实例时的初始状态模板 |
 | `completion_rules_json` | 完成条件 |
 | `feedback_policy_json` | 反馈生成要求（可选） |
@@ -168,6 +171,7 @@ learning_instances ──────── n:1 ── scenario_versions ── 
 | `user_id` FK | 归属学习者 |
 | `scenario_id` FK | 情景（便于列表展示） |
 | `scenario_version_id` FK | **创建时锁定的版本** |
+| `level` | 学习者选的对话难度，A1 到 C1；此前的练习取情景的难度 |
 | `lifecycle_status` | `active` / `paused` / `completed` / `abandoned` |
 | `started_at` | 开始时间 |
 | `last_interacted_at` | 最近成功互动时间 |
@@ -272,7 +276,7 @@ learning_instances ──────── n:1 ── scenario_versions ── 
 | `original_text`、`corrected_text` | 原句（最多 500 字符）和建议表达（最多 1000 字符） |
 | `explanation`、`source` | 修改说明（最多 1000 字符）与模型来源（`llm` 或 `mock`） |
 
-模型返回有效结果后一次写入该表。按 `(user_id, id)` 索引倒序读取历史，分页使用上一页末行编号。学习统计可直接按 `user_id` 聚合。新库执行 [schema.sql](../../backend/src/main/resources/db/schema.sql)，现有库执行 [独立纠错迁移](../../backend/src/main/resources/db/migrations/20261126-sentence-corrections.sql)。
+模型返回有效结果后一次写入该表。按 `(user_id, id)` 索引倒序分页读取历史。学习统计可直接按 `user_id` 聚合。新库执行 [schema.sql](../../backend/src/main/resources/db/schema.sql)，现有库执行 [独立纠错迁移](../../backend/src/main/resources/db/migrations/20261126-sentence-corrections.sql)。
 
 ## 6. InstanceState / Event 存储策略
 

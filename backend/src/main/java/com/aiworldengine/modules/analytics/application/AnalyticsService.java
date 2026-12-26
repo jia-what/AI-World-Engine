@@ -7,7 +7,9 @@ import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper.Learne
 import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper.ReviewTotals;
 import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper.ScenarioStats;
 import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper.SiteTotals;
+import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper.Today;
 import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper.WeakItem;
+import com.aiworldengine.modules.review.domain.Growth;
 import com.aiworldengine.shared.error.BusinessException;
 import java.time.LocalDate;
 import java.time.ZoneId;
@@ -20,8 +22,6 @@ import org.springframework.stereotype.Service;
 @Service
 public class AnalyticsService {
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
-    /** An item counts as mastered once it is expected to be remembered for three weeks. */
-    private static final int MASTERED_STABILITY_DAYS = 21;
     private final AnalyticsMapper mapper;
 
     public AnalyticsService(AnalyticsMapper mapper) {
@@ -40,10 +40,16 @@ public class AnalyticsService {
     }
 
     public LearnerReport learner(long user, int days) {
+        // An item counts as mastered by the same measure that lets the plant of a word bloom.
         LocalDate since = since(days);
-        return new LearnerReport(mapper.learnerTotals(user, MASTERED_STABILITY_DAYS), mapper.reviews(user, since),
+        return new LearnerReport(mapper.learnerTotals(user, Growth.BLOOM_DAYS), mapper.reviews(user, since),
                 fill(since, days, List.of("turns", "reviews", "corrections"), mapper.learnerDays(user, since)),
                 mapper.scenarios(user), mapper.weakItems(user));
+    }
+
+    /** How far the learner is with the goals of the day. */
+    public Today today(long user) {
+        return mapper.today(user, LocalDate.now(ZONE));
     }
 
     public SiteReport site(int days) {

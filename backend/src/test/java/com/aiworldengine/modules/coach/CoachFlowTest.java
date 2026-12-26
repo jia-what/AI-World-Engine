@@ -55,10 +55,10 @@ class CoachFlowTest {
     void setUp() {
         db.execute("DROP ALL OBJECTS");
         db.execute("""
-                CREATE TABLE users(id BIGINT PRIMARY KEY, status VARCHAR(16));
-                INSERT INTO users VALUES(7,'active'),(8,'active');
+                CREATE TABLE users(id BIGINT PRIMARY KEY, status VARCHAR(16), token_version INT DEFAULT 0);
+                INSERT INTO users(id, status) VALUES(7,'active'),(8,'active');
                 CREATE TABLE learning_instances(id BIGINT PRIMARY KEY, user_id BIGINT, scenario_id BIGINT,
-                    scenario_version_id BIGINT, lifecycle_status VARCHAR(32), started_at DATETIME,
+                    scenario_version_id BIGINT, level VARCHAR(2) DEFAULT 'A2', lifecycle_status VARCHAR(32), passed BOOLEAN, started_at DATETIME,
                     last_interacted_at DATETIME, completed_at DATETIME, abandoned_at DATETIME);
                 INSERT INTO learning_instances(id, user_id, scenario_id, scenario_version_id, lifecycle_status)
                     VALUES(1, 7, 10, 11, 'active');
@@ -72,7 +72,7 @@ class CoachFlowTest {
                     (1, 2, 'TURN_COMMITTED', 'Li Ming.', 'Thank you.', '{}', 2);
                 CREATE TABLE interaction_hints(id BIGINT PRIMARY KEY AUTO_INCREMENT, instance_id BIGINT NOT NULL,
                     state_version INT NOT NULL, task_label VARCHAR(64) NOT NULL, hint_text VARCHAR(300) NOT NULL,
-                    example_text VARCHAR(300), source VARCHAR(8) NOT NULL, UNIQUE(instance_id, state_version));
+                    example_text VARCHAR(300), example_shown BOOLEAN NOT NULL DEFAULT FALSE, source VARCHAR(8) NOT NULL, UNIQUE(instance_id, state_version));
                 CREATE TABLE sentence_corrections(id BIGINT PRIMARY KEY AUTO_INCREMENT, user_id BIGINT NOT NULL,
                     client_request_id CHAR(36) NOT NULL, original_text VARCHAR(500) NOT NULL,
                     corrected_text VARCHAR(1000) NOT NULL, explanation VARCHAR(1000) NOT NULL, source VARCHAR(8) NOT NULL,
@@ -82,7 +82,7 @@ class CoachFlowTest {
                     UNIQUE(user_id, item_type, item_id));
                 """);
         when(scenarios.findVersionBundle(11L)).thenReturn(Map.of(
-                "communicationGoal", "Check in", "background", "Hotel", "learnerRole", "Guest", "aiRole", "Clerk",
+                "communicationGoal", "Check in", "difficulty", "C1", "background", "Hotel", "learnerRole", "Guest", "aiRole", "Clerk",
                 "rulesJson", "{\"taskLabels\":[{\"key\":\"named\",\"label\":\"告知姓名\"},{\"key\":\"identified\","
                         + "\"label\":\"出示证件\"}],\"taskExamples\":{\"identified\":\"Here is my passport.\"}}",
                 "completionRulesJson", "{\"requiredFlags\":[\"named\",\"identified\"]}"));
@@ -102,12 +102,14 @@ class CoachFlowTest {
         for (int i = 0; i < 2; i++) {
             call(OWNER, HttpMethod.POST, "/hints").andExpect(status().isOk())
                     .andExpect(jsonPath("$.data.task").value("出示证件"))
-                    .andExpect(jsonPath("$.data.example").value("Here you are."))
+                    .andExpect(jsonPath("$.data.starter").value("Here you"))
+                    .andExpect(jsonPath("$.data.example").isEmpty())
                     .andExpect(jsonPath("$.data.hintCount").value(1));
         }
         var input = ArgumentCaptor.forClass(String.class);
         verify(model, times(1)).completeJson(anyString(), input.capture());
-        assertTrue(input.getValue().contains("I has a reservation.") && input.getValue().contains("\"nextTask\":\"出示证件\""));
+        assertTrue(input.getValue().contains("I has a reservation.") && input.getValue().contains("\"nextTask\":\"出示证件\"")
+                && input.getValue().contains("\"level\":\"A2\""));
 
         useState(3, "{\"identified\":false,\"named\":true}");
         call(OWNER, HttpMethod.POST, "/hints").andExpect(jsonPath("$.data.hintCount").value(2));
@@ -118,12 +120,49 @@ class CoachFlowTest {
     void presetSentenceHelpsWhenTheModelFailsOrAnswersBadly() throws Exception {
         when(model.completeJson(anyString(), anyString())).thenThrow(new BusinessException("AI_UNAVAILABLE", "down"));
         call(OWNER, HttpMethod.POST, "/hints").andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.example").value("Here is my passport."));
+                .andExpect(jsonPath("$.data.starter").value("Here is my"));
+        call(OWNER, HttpMethod.POST, "/hints/example").andExpect(jsonPath("$.data.example").value("Here is my passport."));
         useState(3, "{\"identified\":true,\"named\":false}");
         org.mockito.Mockito.doReturn("{\"hint\":\"\"}").when(model).completeJson(anyString(), anyString());
         call(OWNER, HttpMethod.POST, "/hints").andExpect(jsonPath("$.data.task").value("告知姓名"))
-                .andExpect(jsonPath("$.data.example").isEmpty());
+                .andExpect(jsonPath("$.data.starter").isEmpty());
+        call(OWNER, HttpMethod.POST, "/hints/example").andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
         assertEquals(2, db.queryForObject("SELECT COUNT(*) FROM interaction_hints WHERE source='preset'", Integer.class));
+    }
+
+    @Test
+    void readingModelAnswersIsCountedOncePerTaskAndNeverBeforeTheLearnerAsks() throws Exception {
+        when(model.completeJson(anyString(), anyString())).thenReturn("{\"hint\":\"递上护照。\",\"example\":\"Here is my passport.\"}");
+        useState(2, "{\"identified\":false,\"named\":true}");
+        call(OWNER, HttpMethod.POST, "/hints").andExpect(jsonPath("$.data.help.usedTasks", hasSize(0)))
+                .andExpect(jsonPath("$.data.help.limit").value(1)).andExpect(jsonPath("$.data.help.free").value(false));
+        for (int version : new int[]{2, 2, 3}) {
+            useState(version, "{\"identified\":false,\"named\":true}");
+            call(OWNER, HttpMethod.POST, "/hints/example").andExpect(status().isOk())
+                    .andExpect(jsonPath("$.data.example").value("Here is my passport."))
+                    .andExpect(jsonPath("$.data.help.usedTasks", hasSize(1)));
+        }
+        // Asking for the tip again keeps showing an answer that was already read.
+        call(OWNER, HttpMethod.POST, "/hints").andExpect(jsonPath("$.data.example").value("Here is my passport."));
+        useState(4, "{\"identified\":true,\"named\":false}");
+        call(OWNER, HttpMethod.POST, "/hints/example").andExpect(jsonPath("$.data.help.usedTasks", hasSize(2)));
+
+        db.update("INSERT INTO learning_instances(id,user_id,scenario_id,lifecycle_status,passed) VALUES(2,8,10,'completed',TRUE),(3,7,10,'completed',FALSE)");
+        call(OWNER, HttpMethod.GET, "/coaching").andExpect(jsonPath("$.data.help.free").value(false));
+        db.update("INSERT INTO learning_instances(id,user_id,scenario_id,level,lifecycle_status,passed) VALUES(4,7,10,'A1','completed',TRUE)");
+        call(OWNER, HttpMethod.GET, "/coaching").andExpect(jsonPath("$.data.help.free").value(false));
+        db.update("INSERT INTO learning_instances(id,user_id,scenario_id,level,lifecycle_status,passed) VALUES(5,7,10,'B1','completed',TRUE)");
+        call(OWNER, HttpMethod.GET, "/coaching").andExpect(jsonPath("$.data.help.free").value(true))
+                .andExpect(jsonPath("$.data.help.usedTasks", hasSize(2)));
+        call(STRANGER, HttpMethod.POST, "/hints/example").andExpect(jsonPath("$.error.code").value("FORBIDDEN"));
+    }
+
+    @Test
+    void aTipThatGivesTheAnswerAwayIsReplaced() throws Exception {
+        when(model.completeJson(anyString(), anyString())).thenReturn("{\"hint\":\"说 here is my ID.\",\"example\":\"Here is my ID.\"}");
+        call(OWNER, HttpMethod.POST, "/hints").andExpect(jsonPath("$.data.starter").value("Here is my"))
+                .andExpect(jsonPath("$.data.hint").value(org.hamcrest.Matchers.not(org.hamcrest.Matchers.containsString("ID"))));
+        assertEquals(1, db.queryForObject("SELECT COUNT(*) FROM interaction_hints WHERE source='preset'", Integer.class));
     }
 
     @Test
@@ -161,6 +200,6 @@ class CoachFlowTest {
 
     private ResultActions call(long user, HttpMethod method, String path) throws Exception {
         return mvc.perform(request(method, "/api/v1/instances/1" + path)
-                .header("Authorization", "Bearer " + tokens.createToken(user, "user" + user, "learner")));
+                .header("Authorization", "Bearer " + tokens.createToken(user, "user" + user, "learner", 0)));
     }
 }

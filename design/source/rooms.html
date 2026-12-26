@@ -6,9 +6,10 @@
 <script type="module">
 import * as E from './engine.js'
 import { room, street } from './rooms.js'
+import { gate } from './pages.js'
 /** await go('coffee', 2400, 1350): one room with a soft bloom around each lamp, saved as r-coffee. */
 window.go = async (name, W = 2400, H = 1350, ss = 2, dome = 40, tag = '') => {
-  const t = performance.now(), s = name === 'directions' ? street(W, H) : room(name)(W, H), cv = await E.shoot({ ...s, ss, dome }), g = cv.getContext('2d'); g.globalCompositeOperation = 'screen'
+  const t = performance.now(), s = name === 'directions' ? street(W, H) : name === 'gate' ? gate(W, H) : room(name)(W, H), cv = await E.shoot({ ...s, ss, dome }), g = cv.getContext('2d'); g.globalCompositeOperation = 'screen'
   for (const [x, y, r, c] of s.nodes.glow) { const X = (x / 100) * W, Y = (y / 100) * H, R = (r / 100) * H, l = g.createRadialGradient(X, Y, 0, X, Y, R); l.addColorStop(0, c + 'a0'); l.addColorStop(0.18, c + '48'); l.addColorStop(0.5, c + '16'); l.addColorStop(1, c + '00'); g.fillStyle = l; g.fillRect(X - R, Y - R, 2 * R, 2 * R) }
   g.globalCompositeOperation = 'source-over'; return { size: await E.save('r-' + name + tag, cv, 0.86), ms: Math.round(performance.now() - t) }
 }

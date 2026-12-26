@@ -14,6 +14,10 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash VARCHAR(255) NOT NULL,
   role          VARCHAR(32)  NOT NULL DEFAULT 'learner',
   status        VARCHAR(32)  NOT NULL DEFAULT 'active',
+  stamp         VARCHAR(16)  NOT NULL DEFAULT 'meadow',
+  daily_turns   INT          NOT NULL DEFAULT 10,
+  daily_reviews INT          NOT NULL DEFAULT 15,
+  token_version INT          NOT NULL DEFAULT 0,
   created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 );
@@ -56,7 +60,11 @@ CREATE TABLE IF NOT EXISTS learning_instances (
   user_id              BIGINT      NOT NULL,
   scenario_id          BIGINT      NOT NULL,
   scenario_version_id  BIGINT      NOT NULL,
+  -- A1 to C1, chosen by the learner
+  level                VARCHAR(2)  NOT NULL,
   lifecycle_status     VARCHAR(32) NOT NULL DEFAULT 'active',
+  -- Set on completion. FALSE: too many model answers were read, so the next level stays locked.
+  passed               BOOLEAN     NULL,
   started_at           DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
   last_interacted_at   DATETIME    NULL,
   completed_at         DATETIME    NULL,
@@ -164,22 +172,39 @@ CREATE TABLE IF NOT EXISTS daily_checkins (
   CONSTRAINT fk_checkin_user FOREIGN KEY (user_id) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE IF NOT EXISTS study_paths (
-  id VARCHAR(36) PRIMARY KEY,
-  title VARCHAR(60) NOT NULL,
-  difficulty VARCHAR(2) NOT NULL,
-  published BOOLEAN NOT NULL DEFAULT FALSE,
-  revision INT NOT NULL DEFAULT 1
+-- The learning map: chapters follow each other, each with one island for every season and six plots on it.
+CREATE TABLE IF NOT EXISTS study_chapters (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  title VARCHAR(20) NOT NULL,
+  position INT NOT NULL,
+  -- Number of the last save, the same in every row
+  revision INT NOT NULL DEFAULT 1,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
-CREATE TABLE IF NOT EXISTS study_steps (
-  path_id VARCHAR(36) NOT NULL,
-  step_no INT NOT NULL,
-  scenario_id BIGINT NOT NULL,
-  PRIMARY KEY (path_id, step_no),
-  UNIQUE KEY uk_path_scenario (path_id, scenario_id),
-  CONSTRAINT fk_step_path FOREIGN KEY (path_id) REFERENCES study_paths(id),
-  CONSTRAINT fk_step_scenario FOREIGN KEY (scenario_id) REFERENCES scenarios(id)
+CREATE TABLE IF NOT EXISTS study_islands (
+  id BIGINT PRIMARY KEY AUTO_INCREMENT,
+  chapter_id BIGINT NOT NULL,
+  -- spring, summer, autumn or winter
+  season VARCHAR(6) NOT NULL,
+  title VARCHAR(20) NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_island_season (chapter_id, season),
+  CONSTRAINT fk_island_chapter FOREIGN KEY (chapter_id) REFERENCES study_chapters(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS study_places (
+  -- A scenario has one place on the whole map
+  scenario_id BIGINT PRIMARY KEY,
+  island_id BIGINT NOT NULL,
+  -- 1 to 6 along the road; gaps are allowed
+  plot INT NOT NULL,
+  created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uk_island_plot (island_id, plot),
+  CONSTRAINT fk_place_island FOREIGN KEY (island_id) REFERENCES study_islands(id),
+  CONSTRAINT fk_place_scenario FOREIGN KEY (scenario_id) REFERENCES scenarios(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
 CREATE TABLE IF NOT EXISTS vocabulary_words (
@@ -247,12 +272,14 @@ CREATE TABLE IF NOT EXISTS scenario_prep_items (
   content     VARCHAR(300) NOT NULL,
   meaning     VARCHAR(200) NULL,
   note        VARCHAR(500) NULL,
+  -- basic (A1, A2), middle (B1, B2) or high (C1); NULL for every difficulty
+  band        VARCHAR(8)   NULL,
   created_at  DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (scenario_id, position),
   CONSTRAINT fk_prep_item FOREIGN KEY (scenario_id) REFERENCES scenario_preps(scenario_id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
 
--- One hint per conversation state. The number of hints is shown to the learner and used in statistics.
+-- One hint per conversation state. example_shown: the learner also read the full model answer.
 CREATE TABLE IF NOT EXISTS interaction_hints (
   id            BIGINT PRIMARY KEY AUTO_INCREMENT,
   instance_id   BIGINT       NOT NULL,
@@ -260,6 +287,7 @@ CREATE TABLE IF NOT EXISTS interaction_hints (
   task_label    VARCHAR(64)  NOT NULL,
   hint_text     VARCHAR(300) NOT NULL,
   example_text  VARCHAR(300) NULL,
+  example_shown BOOLEAN      NOT NULL DEFAULT FALSE,
   source        VARCHAR(8)   NOT NULL,
   created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   UNIQUE KEY uk_hint_state (instance_id, state_version),

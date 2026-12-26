@@ -3,6 +3,7 @@ package com.aiworldengine.modules.vocabulary.api;
 import com.aiworldengine.modules.vocabulary.application.VocabularyService;
 import com.aiworldengine.shared.security.SecurityUtils;
 import com.aiworldengine.shared.web.ApiResponse;
+import com.aiworldengine.shared.web.Paging;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -38,9 +39,10 @@ public class VocabularyController {
 
     @GetMapping
     public ApiResponse<VocabularyService.WordPage> list(
-            @RequestParam(defaultValue = "") String keyword, @RequestParam(defaultValue = "1") int page,
+            @RequestParam(defaultValue = "") String keyword, @RequestParam(defaultValue = "all") String filter,
+            @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int size,
             HttpServletRequest request) {
-        return ApiResponse.ok(service.list(user(), keyword, page), requestId(request));
+        return ApiResponse.ok(service.list(user(), keyword, filter, new Paging(page, size)), requestId(request));
     }
 
     @PostMapping

@@ -12,22 +12,27 @@ public interface AnalyticsMapper {
     record DayCount(LocalDate day, String kind, long total) {
     }
 
-    record LearnerTotals(long completedPractices, long completedScenarios, long turns, long hints, long words,
+    record LearnerTotals(long completedPractices, long passedScenarios, long turns, long hints, long words,
                          long reviewCards, long masteredCards) {
     }
 
     record ReviewTotals(long reviews, long remembered) {
     }
 
+    /** passedLevel: the highest difficulty it was passed at, null when it never was. */
     record ScenarioStats(long scenarioId, String title, String difficulty, long started, long completed,
-                         long abandoned, long turns, long hints) {
+                         long abandoned, long turns, long hints, String place, String passedLevel) {
     }
 
     record WeakItem(String type, String text, String detail, long forgotten, long reviews) {
     }
 
+    /** studyDays counts every day with a conversation, a review or a correction. */
+    record Today(long turns, int turnGoal, long reviews, int reviewGoal, long dueReviews, long studyDays) {
+    }
+
     record SiteTotals(long users, long disabledUsers, long newUsers, long activeUsers, long publishedScenarios,
-                      long practices, long completedPractices) {
+                      long draftScenarios, long practices, long completedPractices) {
     }
 
     record AiCalls(long total, long failed, Double averageLatencyMs) {
@@ -51,7 +56,7 @@ public interface AnalyticsMapper {
               (SELECT COUNT(*) FROM learning_instances
                 WHERE user_id = #{user} AND lifecycle_status = 'completed') AS completed_practices,
               (SELECT COUNT(DISTINCT scenario_id) FROM learning_instances
-                WHERE user_id = #{user} AND lifecycle_status = 'completed') AS completed_scenarios,
+                WHERE user_id = #{user} AND passed = TRUE) AS passed_scenarios,
               (SELECT COUNT(*) FROM interaction_turns WHERE user_id = #{user} AND status = 'committed') AS turns,
               (SELECT COUNT(*) FROM interaction_hints h JOIN learning_instances i ON i.id = h.instance_id
                 WHERE i.user_id = #{user}) AS hints,
@@ -67,19 +72,37 @@ public interface AnalyticsMapper {
             """)
     ReviewTotals reviews(@Param("user") long user, @Param("since") LocalDate since);
 
+    @Select("""
+            SELECT
+              (SELECT COUNT(*) FROM interaction_turns
+                WHERE user_id = #{user} AND status = 'committed' AND created_at >= #{today}) AS turns,
+              u.daily_turns,
+              (SELECT COUNT(*) FROM review_logs WHERE user_id = #{user} AND review_date = #{today}) AS reviews,
+              u.daily_reviews,
+              (SELECT COUNT(*) FROM review_cards WHERE user_id = #{user} AND due_date <= #{today}) AS due_reviews,
+              (SELECT COUNT(*) FROM (
+                 SELECT CAST(created_at AS DATE) AS study_day FROM interaction_turns
+                   WHERE user_id = #{user} AND status = 'committed'
+                 UNION SELECT review_date FROM review_logs WHERE user_id = #{user}
+                 UNION SELECT CAST(created_at AS DATE) FROM sentence_corrections WHERE user_id = #{user}) d) AS study_days
+            FROM users u WHERE u.id = #{user}
+            """)
+    Today today(@Param("user") long user, @Param("today") LocalDate today);
+
     /** @param user a learner, or null for everyone */
     @Select("""
             SELECT s.id, s.title, s.difficulty, COUNT(*) AS started,
                    COUNT(CASE WHEN i.lifecycle_status = 'completed' THEN 1 END) AS completed,
                    COUNT(CASE WHEN i.lifecycle_status = 'abandoned' THEN 1 END) AS abandoned,
-                   COALESCE(SUM(t.turns), 0) AS turns, COALESCE(SUM(h.hints), 0) AS hints
+                   COALESCE(SUM(t.turns), 0) AS turns, COALESCE(SUM(h.hints), 0) AS hints, s.place,
+                   MAX(CASE WHEN i.passed = TRUE THEN i.level END) AS passed_level
             FROM learning_instances i JOIN scenarios s ON s.id = i.scenario_id
             LEFT JOIN (SELECT instance_id, COUNT(*) AS turns FROM interaction_turns
                        WHERE status = 'committed' GROUP BY instance_id) t ON t.instance_id = i.id
             LEFT JOIN (SELECT instance_id, COUNT(*) AS hints FROM interaction_hints
                        GROUP BY instance_id) h ON h.instance_id = i.id
             WHERE #{user,jdbcType=BIGINT} IS NULL OR i.user_id = #{user,jdbcType=BIGINT}
-            GROUP BY s.id, s.title, s.difficulty
+            GROUP BY s.id, s.title, s.difficulty, s.place
             ORDER BY started DESC, s.id LIMIT 20
             """)
     List<ScenarioStats> scenarios(@Param("user") Long user);
@@ -111,6 +134,7 @@ public interface AnalyticsMapper {
             """ + ACTIVE + """
               ) AS active_users,
               (SELECT COUNT(*) FROM scenarios WHERE publish_status = 'published') AS published_scenarios,
+              (SELECT COUNT(*) FROM scenarios WHERE publish_status = 'draft') AS draft_scenarios,
               (SELECT COUNT(*) FROM learning_instances) AS practices,
               (SELECT COUNT(*) FROM learning_instances WHERE lifecycle_status = 'completed') AS completed_practices
             """)

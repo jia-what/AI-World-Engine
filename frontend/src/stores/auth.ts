@@ -12,6 +12,10 @@ export const useAuthStore = defineStore('auth', () => {
   const role = ref('')
   /** Result of the latest level test, once a page has asked for it. */
   const level = ref('')
+  /** Difficulty chosen last for a conversation. Until then the level test decides. */
+  const practiceLevel = ref('')
+  /** Picture of the learner, see world/stamps.ts. */
+  const stamp = ref('')
 
   const saved = localStorage.getItem(USER_KEY)
   if (saved) {
@@ -20,6 +24,7 @@ export const useAuthStore = defineStore('auth', () => {
       username.value = parsed.username || ''
       userId.value = parsed.userId ?? null
       role.value = parsed.role || ''
+      stamp.value = parsed.stamp || ''
     } catch {
       // ignore
     }
@@ -38,12 +43,34 @@ export const useAuthStore = defineStore('auth', () => {
     userId.value = res.data.user.userId
     role.value = res.data.user.role
     level.value = ''
+    practiceLevel.value = ''
     localStorage.setItem(TOKEN_KEY, token.value)
+    wear(res.data.user.stamp)
+  }
+
+  function wear(name: string) {
+    stamp.value = name
     localStorage.setItem(
       USER_KEY,
-      JSON.stringify({ username: username.value, userId: userId.value, role: role.value }),
+      JSON.stringify({ username: username.value, userId: userId.value, role: role.value, stamp: name }),
     )
   }
+
+  /** Goes on with a new token after the password was changed. */
+  function renew(next: string) {
+    token.value = next
+    localStorage.setItem(TOKEN_KEY, next)
+  }
+
+  // The same person may have the site open in another tab, whose old token would sign both out.
+  window.addEventListener('storage', (event) => {
+    if (event.key !== TOKEN_KEY || !event.newValue || !token.value) return
+    try {
+      if (JSON.parse(localStorage.getItem(USER_KEY) || '{}').userId === userId.value) token.value = event.newValue
+    } catch {
+      // ignore
+    }
+  })
 
   async function register(payload: { username: string; password: string; email?: string }) {
     const res = await registerApi(payload)
@@ -58,9 +85,11 @@ export const useAuthStore = defineStore('auth', () => {
     userId.value = null
     role.value = ''
     level.value = ''
+    practiceLevel.value = ''
+    stamp.value = ''
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(USER_KEY)
   }
 
-  return { token, username, userId, level, isAuthenticated, isAdmin, login, register, logout }
+  return { token, username, userId, level, practiceLevel, stamp, isAuthenticated, isAdmin, login, wear, renew, register, logout }
 })

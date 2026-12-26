@@ -5,7 +5,10 @@ export type Rating = 'again' | 'hard' | 'good' | 'easy'
 export type ReviewItem = {
   cardId: number
   type: 'correction' | 'word'
+  itemId: number
   reviewCount: number
+  /** 0 to 3: how far the plant of a word has grown */
+  stage: number
   originalText: string | null
   meaning: string | null
   example: string | null
@@ -20,8 +23,16 @@ export type ReviewResult = {
   intervals: Record<Rating, number>
 }
 
-export async function reviewToday() {
-  return (await http.get<ApiEnvelope<ReviewToday>>('/reviews/today')).data.data
+/** How much of each kind is due, and the next day with something to review. */
+export type ReviewSummary = { words: number; sentences: number; reviewedCount: number; nextDate: string | null }
+
+export async function getReviewSummary() {
+  return (await http.get<ApiEnvelope<ReviewSummary>>('/reviews/summary')).data.data
+}
+
+/** Everything that is due, or only one kind of it. */
+export async function reviewToday(type?: ReviewItem['type']) {
+  return (await http.get<ApiEnvelope<ReviewToday>>('/reviews/today', { params: { type } })).data.data
 }
 
 export async function checkAnswer(cardId: number, answer: string) {
@@ -29,7 +40,7 @@ export async function checkAnswer(cardId: number, answer: string) {
 }
 
 export async function rateCard(cardId: number, payload: { answer: string; rating: Rating; reviewCount: number }) {
-  return (await http.post<ApiEnvelope<{ nextDate: string; dueCount: number }>>(
+  return (await http.post<ApiEnvelope<{ nextDate: string; dueCount: number; stage: number }>>(
     `/reviews/${cardId}/rating`, payload,
   )).data.data
 }

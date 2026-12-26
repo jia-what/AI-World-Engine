@@ -13,21 +13,17 @@ import com.aiworldengine.modules.runtime.domain.WorldRuntime;
 import com.aiworldengine.modules.runtime.domain.model.TurnCommand;
 import com.aiworldengine.modules.runtime.domain.port.InstanceTruthRepository;
 import com.aiworldengine.modules.runtime.domain.port.ProposalProvider;
-import com.aiworldengine.modules.scenario.application.ScenarioAdminService;
-import com.aiworldengine.modules.scenario.application.ScenarioDraft;
-import com.aiworldengine.modules.scenario.infrastructure.AdminScenarioMapper;
 import com.aiworldengine.modules.scenario.infrastructure.ScenarioMapper;
 import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.json.JsonSupport;
 import com.aiworldengine.shared.security.AuthUserPrincipal;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -64,6 +60,7 @@ class TaskLabelTest {
         instance.setId(1L);
         instance.setUserId(7L);
         instance.setScenarioVersionId(3L);
+        instance.setLevel("B1");
         instance.setLifecycleStatus("active");
         var state = new InstanceStateEntity();
         state.setStateVersion(0);
@@ -107,6 +104,22 @@ class TaskLabelTest {
 
     @Test
     void modelReceivesTheRulesWithoutDisplayNames() {
+        useRules(RULES.replace("{\"mustStayInRole\"", "{\"boundary\":\"只聊入住\",\"openings\":{\"basic\":\"Hi\"},"
+                + "\"surprises\":[\"没有热水\",\"房间没打扫\"],\"mustStayInRole\""));
+        var sent = sentRules("B1");
+        assertEquals("只聊入住", sent.path("boundary").asText());
+        assertEquals("房间没打扫", sent.path("surprise").asText());
+        assertFalse(sent.has("surprises") || sent.has("openings"));
+        assertFalse(sentRules("A2").has("surprise"));
+        useRules(RULES);
+        sent = sentRules("B1");
+        assertFalse(sent.has("surprise"));
+        assertTrue(sent.path("mustStayInRole").asBoolean());
+        assertFalse(sent.has("taskLabels"));
+    }
+
+    private JsonNode sentRules(String level) {
+        instances.findById(1L).setLevel(level);
         var provider = mock(ProposalProvider.class);
         when(provider.propose(any())).thenThrow(new BusinessException("AI_UNAVAILABLE", "stop"));
         var runtime = new WorldRuntime(instances, states, mock(InteractionTurnMapper.class), events, scenarios, provider,
@@ -114,34 +127,7 @@ class TaskLabelTest {
         assertThrows(BusinessException.class, () -> runtime.handleTurn(new TurnCommand(1L, 7L, "key", "Hello")));
         var context = ArgumentCaptor.forClass(ProposalProvider.ProposalContext.class);
         verify(provider).propose(context.capture());
-        var sent = json.readTree(context.getValue().scenarioRulesJson());
-        assertTrue(sent.path("mustStayInRole").asBoolean());
-        assertFalse(sent.has("taskLabels"));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {
-            "{}", "[\"providedName\"]", "[{\"key\":\"unknownTask\",\"label\":\"名称\"}]",
-            "[{\"key\":\"providedName\",\"label\":\" \"}]", "[{\"key\":\"providedName\",\"label\":1}]",
-            "[{\"key\":\"providedName\",\"label\":\"甲\"},{\"key\":\"providedName\",\"label\":\"乙\"}]",
-            "[{\"key\":\"providedName\",\"label\":\"一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一二三四五六七八九十一\"}]"
-    })
-    void adminCannotSaveUnusableTaskNames(String labels) {
-        assertEquals("SCENARIO_CONFIG_INVALID", editResult("{\"taskLabels\":" + labels + "}"));
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"{}", "{\"taskLabels\":[]}", RULES})
-    void taskNamesAreOptionalAndValidOnesAreAccepted(String rules) {
-        // Validation passed when the service goes on to look up the (absent) scenario.
-        assertEquals("NOT_FOUND", editResult(rules));
-    }
-
-    private String editResult(String rules) {
-        var admin = new ScenarioAdminService(mock(AdminScenarioMapper.class), json, null);
-        var draft = new ScenarioDraft(1L, "T", "S", "A2", "hotel", "B", "L", "A", "G", "Hi", json.readTree(rules),
-                json.readTree("{\"taskProgress\":{\"providedName\":false},\"facts\":{},\"completionStatus\":\"in_progress\"}"),
-                json.readTree("{\"requiredFlags\":[\"providedName\"]}"), null);
-        return assertThrows(BusinessException.class, () -> admin.edit(9L, draft)).getCode();
+        assertEquals(level, context.getValue().level().name());
+        return json.readTree(context.getValue().scenarioRulesJson());
     }
 }

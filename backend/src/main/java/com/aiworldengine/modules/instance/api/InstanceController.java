@@ -2,11 +2,12 @@ package com.aiworldengine.modules.instance.api;
 
 import com.aiworldengine.modules.instance.application.InstanceApplicationService;
 import com.aiworldengine.modules.instance.domain.LearningStatistics;
-import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.web.ApiResponse;
+import com.aiworldengine.shared.web.Paging;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -27,19 +28,14 @@ public class InstanceController {
 
     @PostMapping
     public ApiResponse<Map<String, Object>> create(@Valid @RequestBody CreateInstanceRequest body, HttpServletRequest request) {
-        return ApiResponse.ok(this.instanceApplicationService.create(body.scenarioId()), this.requestId(request));
+        return ApiResponse.ok(this.instanceApplicationService.create(body.scenarioId(), body.level()), this.requestId(request));
     }
 
     @GetMapping
     public ApiResponse<Map<String, Object>> list(@RequestParam(required = false) String status,
-            @RequestParam(defaultValue = "1") String page, HttpServletRequest request) {
-        int pageNumber;
-        try {
-            pageNumber = Integer.parseInt(page);
-        } catch (NumberFormatException ex) {
-            throw new BusinessException("VALIDATION_ERROR", "页码必须为正整数");
-        }
-        return ApiResponse.ok(this.instanceApplicationService.list(status, pageNumber), this.requestId(request));
+            @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int size,
+            HttpServletRequest request) {
+        return ApiResponse.ok(this.instanceApplicationService.list(status, new Paging(page, size)), this.requestId(request));
     }
 
     @GetMapping("/stats")
@@ -93,7 +89,9 @@ public class InstanceController {
         return value == null ? null : value.toString();
     }
 
-    public record CreateInstanceRequest(@NotNull(message="scenarioId \u4e0d\u80fd\u4e3a\u7a7a") @NotNull(message="scenarioId \u4e0d\u80fd\u4e3a\u7a7a") Long scenarioId) {
+    /** level: A1 to C1. Without it the practice takes the difficulty the scenario suggests. */
+    public record CreateInstanceRequest(@NotNull(message="scenarioId \u4e0d\u80fd\u4e3a\u7a7a") Long scenarioId,
+            @Pattern(regexp="A1|A2|B1|B2|C1", message="难度只能是 A1 到 C1") String level) {
     }
 }
 

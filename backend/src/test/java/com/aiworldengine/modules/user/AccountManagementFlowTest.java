@@ -2,6 +2,7 @@ package com.aiworldengine.modules.user;
 
 import com.aiworldengine.modules.scenario.infrastructure.AdminScenarioMapper;
 import com.aiworldengine.shared.security.JwtTokenService;
+import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,11 +38,13 @@ class AccountManagementFlowTest {
 
     @BeforeEach
     void setUp() {
-        jdbc.execute("DROP TABLE IF EXISTS users");
+        jdbc.execute("DROP ALL OBJECTS");
         jdbc.execute("""
                 CREATE TABLE users (
                     id BIGINT PRIMARY KEY, username VARCHAR(64) UNIQUE, email VARCHAR(128) UNIQUE,
-                    role VARCHAR(32), status VARCHAR(32), created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    password_hash VARCHAR(100), role VARCHAR(32), status VARCHAR(32),
+                    stamp VARCHAR(16) DEFAULT 'meadow', daily_turns INT DEFAULT 10, daily_reviews INT DEFAULT 15,
+                    token_version INT DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
                 """);
         jdbc.update("""
@@ -51,12 +54,91 @@ class AccountManagementFlowTest {
                 """);
     }
 
+    private void createStudyTables() {
+        jdbc.execute("""
+                CREATE TABLE learning_instances(user_id BIGINT, scenario_id BIGINT);
+                CREATE TABLE interaction_turns(user_id BIGINT, status VARCHAR(32), created_at DATETIME);
+                CREATE TABLE review_logs(user_id BIGINT, review_date DATE);
+                CREATE TABLE sentence_corrections(user_id BIGINT, created_at DATETIME);
+                """);
+    }
+
     @Test
-    void profileUpdatesOnlyTheLearnerEmailAndRejectsAnOccupiedAddress() throws Exception {
+    void accountsAreFilteredSearchedAndShownWithTheirLastDayOfStudy() throws Exception {
+        createStudyTables();
+        jdbc.update("INSERT INTO users(id, username, role, status, stamp) VALUES(3,'Lea%','learner','disabled','star')");
+        jdbc.execute("""
+                INSERT INTO learning_instances VALUES(1,5),(1,6);
+                INSERT INTO interaction_turns VALUES(1,'committed','2026-12-01 10:00:00'),(1,'failed','2026-12-09 10:00:00');
+                INSERT INTO review_logs VALUES(1,'2026-12-03');
+                INSERT INTO sentence_corrections VALUES(1,'2026-12-02 23:59:00');
+                """);
+        var admin = bearer(2, "administrator", "admin");
+        accounts(admin, "").andExpect(jsonPath("$.data.items", hasSize(3)))
+                .andExpect(jsonPath("$.data.counts.all").value(3)).andExpect(jsonPath("$.data.counts.learner").value(2))
+                .andExpect(jsonPath("$.data.counts.admin").value(1)).andExpect(jsonPath("$.data.counts.disabled").value(1))
+                .andExpect(jsonPath("$.data.items[0].stamp").value("star"))
+                .andExpect(jsonPath("$.data.items[0].lastStudy").isEmpty())
+                .andExpect(jsonPath("$.data.items[2].lastStudy").value("2026-12-03"))
+                .andExpect(jsonPath("$.data.items[2].practices").value(2));
+        accounts(admin, "?filter=disabled").andExpect(jsonPath("$.data.items", hasSize(1)))
+                .andExpect(jsonPath("$.data.items[0].userId").value(3)).andExpect(jsonPath("$.data.counts.all").value(3));
+        accounts(admin, "?filter=learner&keyword=LEARN").andExpect(jsonPath("$.data.items", hasSize(1)))
+                .andExpect(jsonPath("$.data.items[0].userId").value(1)).andExpect(jsonPath("$.data.counts.all").value(1));
+        accounts(admin, "?keyword=%25").andExpect(jsonPath("$.data.items", hasSize(1)));
+        accounts(admin, "?page=2").andExpect(jsonPath("$.data.items", hasSize(0))).andExpect(jsonPath("$.data.counts.all").value(3));
+        accounts(admin, "?filter=active").andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+        accounts(admin, "?page=0").andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+    }
+
+    private ResultActions accounts(String token, String query) throws Exception {
+        return mvc.perform(get(java.net.URI.create("/api/v1/admin/users" + query)).header("Authorization", token));
+    }
+
+    @Test
+    void scenariosAreCountedFilteredAndSearched() throws Exception {
+        jdbc.execute("""
+                CREATE TABLE scenarios(id BIGINT, code VARCHAR(64), title VARCHAR(128), difficulty VARCHAR(2), topic VARCHAR(64),
+                    publish_status VARCHAR(32), current_version_id BIGINT, place VARCHAR(16));
+                CREATE TABLE scenario_versions(id BIGINT, version_no INT);
+                CREATE TABLE scenario_prep_items(scenario_id BIGINT);
+                CREATE TABLE learning_instances(scenario_id BIGINT);
+                CREATE TABLE study_places(scenario_id BIGINT, island_id BIGINT, plot INT);
+                INSERT INTO scenarios VALUES(1,'hotel','酒店入住','A2','travel','published',11,'hotel'),
+                    (2,'ai-1','Library Card','A2','library','draft',12,'library'),(3,'bank','银行','B1','bank','archived',13,'house');
+                INSERT INTO scenario_versions VALUES(11,4),(12,1),(13,1);
+                INSERT INTO scenario_prep_items VALUES(1),(1);
+                INSERT INTO learning_instances VALUES(1),(1),(1),(3);
+                INSERT INTO study_places VALUES(1,1,1);
+                """);
+        var admin = bearer(2, "administrator", "admin");
+        var url = "/api/v1/admin/scenarios";
+        mvc.perform(get(url).header("Authorization", admin)).andExpect(jsonPath("$.data.items", hasSize(3)))
+                .andExpect(jsonPath("$.data.counts.all").value(3)).andExpect(jsonPath("$.data.counts.draft").value(1))
+                .andExpect(jsonPath("$.data.counts.published").value(1)).andExpect(jsonPath("$.data.counts.archived").value(1))
+                .andExpect(jsonPath("$.data.items[1].generated").value(true))
+                .andExpect(jsonPath("$.data.items[2].place").value("hotel"))
+                .andExpect(jsonPath("$.data.items[2].versionNumber").value(4))
+                .andExpect(jsonPath("$.data.items[2].prepItems").value(2))
+                .andExpect(jsonPath("$.data.items[2].practices").value(3))
+                .andExpect(jsonPath("$.data.items[2].onMap").value(true))
+                .andExpect(jsonPath("$.data.items[0].onMap").value(false));
+        mvc.perform(get(url).param("status", "draft").param("keyword", " library ").header("Authorization", admin))
+                .andExpect(jsonPath("$.data.items", hasSize(1))).andExpect(jsonPath("$.data.counts.all").value(1));
+        mvc.perform(get(url).param("keyword", "入住").header("Authorization", admin))
+                .andExpect(jsonPath("$.data.items[0].scenarioId").value(1));
+        mvc.perform(get(url).param("status", "gone").header("Authorization", admin))
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+        mvc.perform(get(url).param("keyword", "x".repeat(65)).header("Authorization", admin))
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+    }
+
+    @Test
+    void profileUpdatesOnlyTheOwnAccountAndRejectsAnOccupiedAddress() throws Exception {
         var learner = bearer(1, "learner", "learner");
         mvc.perform(put("/api/v1/users/me").header("Authorization", learner)
                         .contentType("application/json").content("""
-                                {"email":"updated@example.test"}
+                                {"email":"updated@example.test","stamp":"aurora","dailyTurns":20,"dailyReviews":30}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.userId").value(1))
@@ -64,17 +146,60 @@ class AccountManagementFlowTest {
                 .andExpect(jsonPath("$.data.role").value("learner"));
         mvc.perform(put("/api/v1/users/me").header("Authorization", learner)
                         .contentType("application/json").content("""
-                                {"email":"occupied@example.test"}
+                                {"email":"occupied@example.test","stamp":"snow","dailyTurns":5,"dailyReviews":5}
                                 """))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.error.code").value("EMAIL_ALREADY_IN_USE"));
         mvc.perform(get("/api/v1/users/me").header("Authorization", learner))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.email").value("updated@example.test"));
+                .andExpect(jsonPath("$.data.email").value("updated@example.test"))
+                .andExpect(jsonPath("$.data.stamp").value("aurora"))
+                .andExpect(jsonPath("$.data.dailyTurns").value(20))
+                .andExpect(jsonPath("$.data.dailyReviews").value(30));
+        assertEquals("meadow", jdbc.queryForObject("SELECT stamp FROM users WHERE id = 2", String.class));
+        for (String bad : new String[]{"{\"stamp\":\"../x\",\"dailyTurns\":5,\"dailyReviews\":5}",
+                "{\"stamp\":\"snow\",\"dailyTurns\":0,\"dailyReviews\":5}",
+                "{\"stamp\":\"snow\",\"dailyTurns\":5,\"dailyReviews\":101}", "{\"email\":\"a@example.test\"}"}) {
+            mvc.perform(put("/api/v1/users/me").header("Authorization", learner).contentType("application/json").content(bad))
+                    .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+        }
+    }
+
+    @Test
+    void aNewPasswordNeedsTheOldOneAndSignsOutOtherDevices() throws Exception {
+        jdbc.update("UPDATE users SET password_hash = ? WHERE id = 1", passwords.encode("right-password"));
+        var elsewhere = bearer(1, "learner", "learner");
+        changePassword(elsewhere, "wrong-password", "new-password").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.error.code").value("WRONG_PASSWORD"));
+        for (String bad : new String[]{"short", "right-password", "密".repeat(25), ""}) {
+            changePassword(elsewhere, "right-password", bad).andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+        }
+        mvc.perform(get("/api/v1/users/me").header("Authorization", elsewhere)).andExpect(status().isOk());
+
+        String answer = changePassword(elsewhere, "right-password", "new-password").andExpect(status().isOk())
+                .andReturn().getResponse().getContentAsString();
+        String renewed = "Bearer " + JsonPath.read(answer, "$.data.accessToken");
+        mvc.perform(get("/api/v1/users/me").header("Authorization", elsewhere)).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/v1/users/me").header("Authorization", renewed)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.userId").value(1));
+        login("right-password").andExpect(jsonPath("$.error.code").value("LOGIN_FAILED"));
+        String again = login("new-password").andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.user.stamp").value("meadow")).andReturn().getResponse().getContentAsString();
+        mvc.perform(get("/api/v1/users/me").header("Authorization", "Bearer " + JsonPath.read(again, "$.data.accessToken")))
+                .andExpect(status().isOk());
+        // Nobody else is signed out.
+        mvc.perform(get("/api/v1/users/me").header("Authorization", bearer(2, "administrator", "admin")))
+                .andExpect(status().isOk());
+    }
+
+    private ResultActions changePassword(String token, String current, String next) throws Exception {
+        return mvc.perform(put("/api/v1/users/me/password").header("Authorization", token).contentType("application/json")
+                .content("{\"currentPassword\":\"" + current + "\",\"newPassword\":\"" + next + "\"}"));
     }
 
     @Test
     void adminQueriesRequireASignedAdminIdentityAndACurrentActiveRole() throws Exception {
+        createStudyTables();
         mvc.perform(get("/api/v1/admin/users").header("Authorization", bearer(1, "learner", "learner")))
                 .andExpect(status().isForbidden());
         mvc.perform(get("/api/v1/admin/scenarios").header("Authorization", bearer(1, "learner", "learner")))
@@ -95,7 +220,6 @@ class AccountManagementFlowTest {
 
     @Test
     void aDisabledAccountIsStoppedAtOnceAndCanBeRestored() throws Exception {
-        jdbc.execute("ALTER TABLE users ADD COLUMN password_hash VARCHAR(100)");
         jdbc.update("UPDATE users SET password_hash = ? WHERE id = 1", passwords.encode("right-password"));
         var learner = bearer(1, "learner", "learner");
         var admin = bearer(2, "administrator", "admin");
@@ -165,6 +289,6 @@ class AccountManagementFlowTest {
     }
 
     private String bearer(long id, String username, String role) {
-        return "Bearer " + tokens.createToken(id, username, role);
+        return "Bearer " + tokens.createToken(id, username, role, 0);
     }
 }

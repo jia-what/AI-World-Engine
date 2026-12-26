@@ -2,9 +2,9 @@ package com.aiworldengine.modules.correction.api;
 
 import com.aiworldengine.modules.correction.application.SentenceCorrectionService;
 import com.aiworldengine.modules.correction.domain.SentenceCorrection;
-import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.security.SecurityUtils;
 import com.aiworldengine.shared.web.ApiResponse;
+import com.aiworldengine.shared.web.Paging;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
@@ -37,9 +37,10 @@ public class SentenceCorrectionController {
 
     @GetMapping
     public ApiResponse<SentenceCorrectionService.HistoryPage> history(
-            @RequestParam(required = false) String beforeId, HttpServletRequest request
+            @RequestParam(defaultValue = "1") int page, @RequestParam(defaultValue = "20") int size,
+            HttpServletRequest request
     ) {
-        return ApiResponse.ok(service.list(SecurityUtils.currentUser().getUserId(), parseCursor(beforeId)),
+        return ApiResponse.ok(service.list(SecurityUtils.currentUser().getUserId(), new Paging(page, size)),
                 (String) request.getAttribute("requestId"));
     }
 
@@ -53,17 +54,6 @@ public class SentenceCorrectionController {
     public ApiResponse<Void> removeFromReview(@PathVariable Long id, HttpServletRequest request) {
         service.removeFromReview(SecurityUtils.currentUser().getUserId(), id);
         return ApiResponse.ok(null, (String) request.getAttribute("requestId"));
-    }
-
-    private static Long parseCursor(String beforeId) {
-        if (beforeId == null) {
-            return null;
-        }
-        try {
-            return Long.parseLong(beforeId);
-        } catch (NumberFormatException ex) {
-            throw new BusinessException("VALIDATION_ERROR", "历史记录游标无效");
-        }
     }
 
     public record CorrectionRequest(

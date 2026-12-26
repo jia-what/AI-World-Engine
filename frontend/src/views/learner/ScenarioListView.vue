@@ -1,10 +1,15 @@
 <template>
   <div class="toon yard">
-    <img class="land" :src="picture('landB0')" alt="" draggable="false" />
+    <Transition name="light"><img :key="land" class="land" :src="picture(land)" alt="" draggable="false" /></Transition>
     <div class="content" :inert="shown !== null">
       <header>
         <h1>情景明信片</h1>
-        <p>翻过来看看背面，喜欢就走进照片里聊一聊</p>
+        <p>翻过来看看背面，喜欢就走进照片里聊一聊。红标是建议难度，出发前可以自己换</p>
+        <div v-if="chapters.length > 1" class="chapters" role="group" aria-label="章节">
+          <button v-for="one in chapters" :key="one.chapter" type="button" class="toon-key" :class="{ 'is-on': one === chapter }" :aria-pressed="one === chapter" @click="open = one.chapter">
+            {{ one.title }}<small>{{ one.cards.length }} 张</small>
+          </button>
+        </div>
       </header>
 
       <p v-if="loading" class="toon-panel news" role="status">正在挂明信片…</p>
@@ -15,7 +20,7 @@
       <p v-else-if="!items.length" class="toon-panel news">还没有发布的情景</p>
 
       <main v-else ref="lines" :style="{ '--cols': cols }">
-        <div v-for="(row, r) in rows" :key="r" class="row">
+        <div v-for="(row, r) in rows" :key="`${chapter?.chapter}-${r}`" class="row">
           <svg viewBox="0 0 100 60" preserveAspectRatio="none" aria-hidden="true">
             <path d="M0 10Q50 58 100 10" /><path class="twist" d="M0 10Q50 58 100 10" />
           </svg>
@@ -23,7 +28,7 @@
             <img class="peg" :src="picture('peg')" alt="" draggable="false" />
             <RouterLink v-if="item" :to="`/scenarios/${item.scenarioId}`" class="card" :class="{ away: shown === item.scenarioId }" :data-card="item.scenarioId">
               <img :src="picture(roomOf(item.place).replace('room-', 'card-'))" alt="" draggable="false" />
-              <strong>{{ item.title }}</strong><b>{{ item.difficulty }}</b>
+              <strong>{{ item.title }}</strong><b :aria-label="`建议难度 ${item.difficulty}`">{{ item.difficulty }}</b>
             </RouterLink>
             <RouterLink v-else to="/level-test" class="card note"><strong>不知道从哪张开始？</strong><span>坐热气球测一测</span></RouterLink>
           </div>
@@ -41,6 +46,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { listScenarios, type ScenarioItem } from '../../api/learning'
+import { hourOf, inLight } from '../../world/lands'
 import { picture } from '../../world/pictures'
 import { roomOf } from '../../world/places'
 import { useToonStyle } from '../../world/toon'
@@ -66,12 +72,33 @@ async function load() {
   }
 }
 
+// ---- one chapter at a time, in its own light
+const chapters = computed(() => {
+  const all: { chapter: number; title: string; cards: ScenarioItem[] }[] = []
+  for (const item of items.value) {
+    const n = item.chapter ?? 0
+    const same = all.find((one) => one.chapter === n)
+    if (same) same.cards.push(item)
+    else all.push({ chapter: n, title: item.chapterTitle ?? '还没上地图', cards: [item] })
+  }
+  return all
+})
+const open = ref<number>()
+const chapter = computed(() => chapters.value.find((one) => one.chapter === open.value) ?? chapters.value[0])
+const land = computed(() => inLight('landB0', hourOf(Math.max(0, (chapter.value?.chapter ?? 1) - 1))))
+/** Turns to the chapter in which a card hangs. */
+async function turnTo(id: number) {
+  const item = items.value.find((one) => one.scenarioId === id)
+  if (item) open.value = item.chapter ?? 0
+  await nextTick()
+}
+
 // ---- the lines
 const width = ref(window.innerWidth)
 const cols = computed(() => (width.value < 620 ? 2 : width.value < 900 ? 3 : width.value < 1200 ? 4 : 5))
 /** The empty place after the last card holds the note. */
 const rows = computed(() => {
-  const all = [...items.value, null]
+  const all = [...(chapter.value?.cards ?? []), null]
   return Array.from({ length: Math.ceil(all.length / cols.value) }, (_, r) => all.slice(r * cols.value, (r + 1) * cols.value))
 })
 /** How far the line sags there, and a slightly different tilt and rhythm for every card. */
@@ -97,6 +124,7 @@ const origin = () => cardOf(shown.value)?.getBoundingClientRect()
 watch(wanted, async (id) => {
   if (route.name !== 'scenarios') return
   if (id !== null) {
+    await turnTo(id)
     shown.value = id
     return
   }
@@ -115,6 +143,7 @@ onMounted(async () => {
   await load()
   await nextTick()
   if (wanted.value !== null) {
+    await turnTo(wanted.value)
     cardOf(wanted.value)?.scrollIntoView({ block: 'center' })
     shown.value = wanted.value
   }
@@ -125,10 +154,16 @@ onUnmounted(() => window.removeEventListener('resize', measure))
 <style scoped>
 .yard { min-height: 100vh; min-height: 100dvh; overflow: clip; background: #d9a24c }
 .land { position: fixed; inset: 0; z-index: -1; width: 100%; height: 100%; object-fit: cover; object-position: 50% 30% }
+.light-enter-active, .light-leave-active { transition: opacity 0.7s }
+.light-enter-from, .light-leave-to { opacity: 0 }
 .content { padding: 24px 0 130px }
 header { text-align: center; color: #fff7e2; font-weight: 900 }
 h1 { margin: 0; font-size: 46px; line-height: 1.2; font-weight: 900; letter-spacing: 0.08em; -webkit-text-stroke: 9px #2b1f18; paint-order: stroke fill }
 header p { margin: 2px 0 0; font-size: 18px; -webkit-text-stroke: 5px #2b1f18; paint-order: stroke fill }
+.chapters { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 14px }
+.chapters .toon-key { display: flex; align-items: center; justify-content: center; width: auto; min-width: 132px; padding: 0 18px; font-size: 20px; color: var(--ink); background-color: #fffaf0 }
+.chapters small { margin-left: 8px; font-size: 15px }
+.chapters .is-on { background-color: var(--yellow) }
 .news { width: max-content; max-width: 90vw; margin: 60px auto; padding: 0 22px }
 .news.toon-card { padding: 24px 32px 30px; text-align: center }
 .news.toon-card p { margin: 0 0 16px }
@@ -156,12 +191,14 @@ header p { margin: 2px 0 0; font-size: 18px; -webkit-text-stroke: 5px #2b1f18; p
   .content { padding-top: 76px }
   h1 { font-size: 34px; -webkit-text-stroke-width: 7px }
   header p { padding: 0 16px; font-size: 15px; -webkit-text-stroke-width: 4px }
+  .chapters { gap: 8px; margin-top: 10px }
+  .chapters .toon-key { min-width: 0; padding: 0 12px; font-size: 17px }
   .card { padding: 7px 7px 0 }
   .card b { width: 38px; height: 38px; font-size: 15px }
   .peg { width: 25px; margin-left: -12px; top: -13px }
 }
 @media (prefers-reduced-motion: reduce) {
   .spot { animation: none }
-  .card { transition: none }
+  .card, .light-enter-active, .light-leave-active { transition: none }
 }
 </style>

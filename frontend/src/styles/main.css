@@ -1,7 +1,52 @@
 :root {
-  color: #1f2937;
+  color: #2b1f18;
   background: #ece2c6;
-  font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  font-family: Fraunces, 'Noto Serif SC', 'Songti SC', SimSun, serif;
+  font-weight: 600;
+  font-variant-numeric: lining-nums;
+
+  /* Element Plus in the colours of the cartoon pages: covers the tables, forms, dialogs and messages. */
+  --el-font-family: inherit;
+  --el-font-size-base: 16px;
+  --el-font-size-small: 15px;
+  --el-font-size-extra-small: 14px;
+  --el-color-primary: #1f5075;
+  --el-color-primary-dark-2: #173c58;
+  --el-color-primary-light-3: #3d759c;
+  --el-color-primary-light-5: #7ba3bd;
+  --el-color-primary-light-7: #b3cbd9;
+  --el-color-primary-light-8: #cddde6;
+  --el-color-primary-light-9: #e4eff3;
+  --el-color-success: #3f6d27;
+  --el-color-success-light-9: #e7f0d8;
+  --el-color-success-light-8: #cfe0b8;
+  --el-color-warning: #8a5a0b;
+  --el-color-warning-light-9: #fbeecb;
+  --el-color-warning-light-8: #f0d999;
+  --el-color-danger: #a03325;
+  --el-color-danger-dark-2: #7c261b;
+  --el-color-danger-light-3: #b8584b;
+  --el-color-danger-light-5: #d2968d;
+  --el-color-danger-light-9: #f9e3dc;
+  --el-color-danger-light-8: #efc6bb;
+  --el-color-error: #a03325;
+  --el-color-info: #665443;
+  --el-color-info-light-9: #f3ead4;
+  --el-color-info-light-8: #dccfae;
+  --el-text-color-primary: #2b1f18;
+  --el-text-color-regular: #40312a;
+  --el-text-color-secondary: #665443;
+  --el-text-color-placeholder: #7d6b58;
+  --el-bg-color: #fffdf6;
+  --el-bg-color-overlay: #fffaf0;
+  --el-fill-color-blank: #fffdf6;
+  --el-fill-color-light: #f6ecd2;
+  --el-fill-color-lighter: #faf3e0;
+  --el-border-color: #8f7d66;
+  --el-border-color-light: #c9b994;
+  --el-border-color-lighter: #dccfae;
+  --el-border-radius-base: 10px;
+  --el-border-radius-small: 8px;
 }
 
 * {
@@ -13,25 +58,67 @@ body {
 }
 
 .app-main {
-  max-width: 960px;
+  max-width: 1120px;
   margin: 0 auto;
-  padding: 96px 16px 130px;
+  padding: 96px 16px 140px;
 }
 
-.page-card {
-  background: #fff;
-  border-radius: 12px;
-  padding: 24px;
-  box-shadow: 0 8px 24px rgba(23, 54, 93, 0.06);
+button,
+input,
+textarea,
+select {
+  font-family: inherit;
 }
 
-.page-title {
-  margin: 0 0 8px;
-  font-size: 24px;
-  color: #17365d;
+.el-button:not(.is-text, .is-link) {
+  font-weight: 900;
+  border: 2.5px solid #2b1f18;
+  border-radius: 13px 11px 14px 10px;
+  box-shadow: 0 3px 0 #2b1f18;
 }
 
-.page-desc {
-  margin: 0 0 20px;
-  color: #64748b;
+.el-button:not(.is-text, .is-link):active:not(.is-disabled) {
+  transform: translateY(3px);
+  box-shadow: none;
+}
+
+.el-button.is-text,
+.el-button.is-link {
+  font-weight: 900;
+}
+
+.el-dialog,
+.el-message-box {
+  background: #fff7e2;
+  border: 4px solid #2b1f18;
+  border-radius: 24px 21px 26px 20px;
+  box-shadow: 0 7px 0 #2b1f18;
+}
+
+.el-dialog__title,
+.el-message-box__title {
+  font-size: 22px;
+  font-weight: 900;
+}
+
+.el-message {
+  font-weight: 900;
+  border: 3px solid #2b1f18;
+  border-radius: 16px;
+  box-shadow: 0 4px 0 #2b1f18;
+}
+
+.el-table {
+  --el-table-bg-color: #fffdf6;
+  --el-table-tr-bg-color: #fffdf6;
+  --el-table-header-bg-color: #f6e3ae;
+  --el-table-header-text-color: #2b1f18;
+  --el-table-row-hover-bg-color: #faf3e0;
+  --el-table-border-color: #dccfae;
+  border: 2.5px solid #2b1f18;
+  border-radius: 14px;
+}
+
+.el-tag {
+  font-weight: 900;
 }

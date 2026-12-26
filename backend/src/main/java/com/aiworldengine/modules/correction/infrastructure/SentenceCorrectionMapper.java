@@ -42,20 +42,20 @@ public interface SentenceCorrectionMapper {
     );
 
     @Select("""
-            <script>
             SELECT id, original_text, corrected_text, explanation, source, created_at,
                    EXISTS(SELECT 1 FROM review_cards r WHERE r.user_id = sentence_corrections.user_id
                        AND r.item_type = 'correction' AND r.item_id = sentence_corrections.id) AS in_review
             FROM sentence_corrections
             WHERE user_id = #{userId}
-            <if test="beforeId != null">AND id &lt; #{beforeId}</if>
             ORDER BY id DESC
-            LIMIT #{limit}
-            </script>
+            LIMIT #{limit} OFFSET #{offset}
             """)
     List<SentenceCorrection> list(
             @Param("userId") Long userId,
-            @Param("beforeId") Long beforeId,
-            @Param("limit") int limit
+            @Param("limit") int limit,
+            @Param("offset") long offset
     );
+
+    @Select("SELECT COUNT(*) FROM sentence_corrections WHERE user_id = #{userId}")
+    int count(Long userId);
 }

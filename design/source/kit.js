@@ -3,12 +3,15 @@ import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js'
 import { toCreasedNormals } from 'three/addons/utils/BufferGeometryUtils.js'
 import { noise, fbm, smooth, mix } from './engine.js'
+import { hour } from './hours.js'
 export const K = { TERRAIN: 0, CATCH: 2, GLASS: 3, METAL: 4, SKIN: 5, CLOTH: 6, HAIR: 7, WATER: 8, ROCK: 10, STONE: 11, WOOD: 12, TILE: 13, PLASTER: 14, BRICK: 15, LEAF: 18, GRASS: 20 }
 let g = null, id = 1, seed = 7
 export const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
 export const reseed = (s) => { seed = s }
 const V = (x, y, z) => new T.Vector3(x, y, z)
 export function group(fn, x = 0, y = 0, z = 0, ry = 0, s = 1) { const old = g, me = new T.Group(); g = me; fn(me); g = old; me.position.set(x, y, z); me.rotation.y = ry; me.scale.setScalar(s); if (old) old.add(me); return me }
+/** A light that shines on what is near it, from dusk on. */
+export function lamp(x, y, z, r, k = 1, c) { if (hour.v === 'day' || !g) return; const o = new T.Object3D(); o.position.set(x, y, z); o.userData.lamp = { r, k, c }; g.add(o) }
 export function mesh(geo, c, kind, x = 0, y = 0, z = 0, more = {}) { const m = new T.Mesh(geo); m.userData = { c, kind: kind / 20, id: id++, ...more }; m.castShadow = m.receiveShadow = true; m.position.set(x, y, z); g.add(m); return m }
 export function many(geo, list, kind, more = {}) {
   const m = new T.InstancedMesh(geo, undefined, list.length), o = new T.Object3D()
@@ -91,13 +94,17 @@ export function gable(x, y, z, w, d, rise, c, { over = 0.45, wall = '#f0e2c4', k
 export function chimney(x, y, z, h = 1.5, c = '#a5745a') { group(() => { for (const [a, q] of [[0.3, 0], [0.3, Math.PI / 2], [0.3, Math.PI], [0.3, -Math.PI / 2]]) group(() => stoneWall(-0.32, 0.32, 0, h, a, c, 0.2, 0.1), 0, 0, 0, q); box(0, 0, 0, 0.56, h, 0.56, c, K.STONE); box(0, h, 0, 0.84, 0.14, 0.84, '#8d8176', K.STONE, 0.04); cyl(0, h + 0.14, 0, 0.14, 0.18, 0.36, '#b2603f', K.TILE) }, x, y, z) }
 
 // ---- openings and joinery (front faces +z)
+let windows = 0
 export function win(x, y, z, w, h, { shut, flowers, lit = 0, arch, frame = '#f4ead2', cols = 2, rows = 2, ry = 0, sill = '#cbbb9c', curtain } = {}) {
+  // After sunset four windows out of five are lit
+  if (hour.v !== 'day') lit = ++windows % 5 ? 1 : lit
   group(() => {
+    if (lit) lamp(0, h * 0.4, 0.8, 2.6 + w, 0.32)
     const A = 0.09; box(0, 0, 0.02, w, h, 0.05, lit ? '#f6cf7c' : '#86b9c6', K.GLASS, 0.01).userData.emit = lit
     if (curtain) for (const s of [-1, 1]) mesh(cloth((u, v) => [s * (w / 2 - u * w * (0.2 + 0.12 * v * v)), h * v, 0.055 + 0.008 * Math.sin(u * 16)], 10, 6, () => curtain), '#fff', K.CLOTH, 0, 0, 0, { vc: true })
     for (const s of [-1, 1]) { box(s * (w / 2 + A / 2), -0.02, 0.03, A, h + 0.04, 0.16, frame); box(0, s > 0 ? h : -A, 0.03, w + A * 2, A, 0.16, frame) }
     for (let i = 1; i < cols; i++) box(-w / 2 + (w * i) / cols, 0, 0.05, 0.045, h, 0.07, frame, K.WOOD, 0.01); for (let i = 1; i < rows; i++) box(0, (h * i) / rows - 0.02, 0.05, w, 0.045, 0.07, frame, K.WOOD, 0.01)
-    if (arch) { const s = new T.Shape(); s.moveTo(-w / 2 - 0.14, 0); s.absarc(0, 0, w / 2 + 0.14, Math.PI, 0, true); s.lineTo(w / 2, 0); s.absarc(0, 0, w / 2, 0, Math.PI, false); plate(s, 0.16, sill, K.STONE, 0, h + A, 0.03); const f = new T.Shape(); f.absarc(0, 0, w / 2, 0, Math.PI, false); plate(f, 0.04, lit ? '#f6cf7c' : '#86b9c6', K.GLASS, 0, h + A, 0.02, 0); for (const a of [-0.6, 0, 0.6]) { const r = box(0, 0, 0.02, 0.04, w / 2, 0.06, frame, K.WOOD, 0.01); r.position.set(Math.sin(a) * w / 4, h + A + Math.cos(a) * w / 4, 0.02); r.rotation.z = -a } }
+    if (arch) { const s = new T.Shape(); s.moveTo(-w / 2 - 0.14, 0); s.absarc(0, 0, w / 2 + 0.14, Math.PI, 0, true); s.lineTo(w / 2, 0); s.absarc(0, 0, w / 2, 0, Math.PI, false); plate(s, 0.16, sill, K.STONE, 0, h + A, 0.03); const f = new T.Shape(); f.absarc(0, 0, w / 2, 0, Math.PI, false); plate(f, 0.04, lit ? '#f6cf7c' : '#86b9c6', K.GLASS, 0, h + A, 0.02, 0).userData.emit = hour.v === 'day' ? 0 : lit; for (const a of [-0.6, 0, 0.6]) { const r = box(0, 0, 0.02, 0.04, w / 2, 0.06, frame, K.WOOD, 0.01); r.position.set(Math.sin(a) * w / 4, h + A + Math.cos(a) * w / 4, 0.02); r.rotation.z = -a } }
     else box(0, h + A, 0.05, w + 0.36, 0.13, 0.2, sill, K.STONE)
     box(0, -A - 0.1, 0.1, w + 0.34, 0.1, 0.3, sill, K.STONE)
     if (shut) for (const s of [-1, 1]) group(() => { const sw = Math.min(w * 0.46, 0.5); for (const q of [-1, 1]) box(q * (sw / 2 - 0.035), 0, 0, 0.07, h, 0.07, shut); for (const q of [0, h / 2 - 0.03, h - 0.08]) box(0, q, 0, sw, 0.08, 0.07, shut); const l = []; for (let i = 0; i < Math.floor(h / 0.1) - 1; i++) l.push({ x: 0, y: 0.1 + i * 0.1, z: 0, sx: sw - 0.12, sy: 0.09, sz: 0.02, rx: 0.6, c: mix(shut, '#ffffff', 0.08) }); many(new T.BoxGeometry(1, 1, 1), l, K.WOOD) }, s * (w / 2 + 0.36 * Math.min(1, w)), 0, 0.09, s * 0.14)
@@ -107,6 +114,7 @@ export function win(x, y, z, w, h, { shut, flowers, lit = 0, arch, frame = '#f4e
 export function door(x, z, { w = 0.95, h = 1.9, c = '#7a4a30', glass, arch = true, ry = 0, step = true, y = 0 } = {}) {
   group(() => {
     const n = 5; for (let i = 0; i < n; i++) box(-w / 2 + (w * (i + 0.5)) / n, 0, 0.02, w / n - 0.012, h, 0.08, vary(c, 0.12)); for (const q of [0.28, h - 0.42]) { box(0, q, 0.07, w - 0.08, 0.09, 0.04, '#3f3631', K.METAL) }
+    if (glass || arch) lamp(0, h * 0.6, 1.0, 4.2, 0.6)
     if (glass) { box(0, h * 0.5, 0.06, w * 0.62, h * 0.38, 0.05, '#f6cf7c', K.GLASS).userData.emit = 0.6; box(0, h * 0.5, 0.09, 0.04, h * 0.38, 0.04, c); box(0, h * 0.68, 0.09, w * 0.62, 0.04, 0.04, c) }
     if (arch) { const l = []; for (let i = 0; i < 9; i++) { const a = (i / 8) * Math.PI; l.push({ x: Math.cos(a) * (w / 2 + 0.12), y: h + Math.sin(a) * (w / 2 + 0.12) * 0.62, z: 0.05, rz: a, sx: 0.24, sy: 0.26, sz: 0.24, o: 'XYZ', c: vary('#c8b592', 0.15) }) } many(STONES[0], l, K.STONE); const f = new T.Shape(); f.absellipse(0, 0, w / 2, w * 0.31, 0, Math.PI, false); plate(f, 0.05, '#f6cf7c', K.GLASS, 0, h, 0, 0).userData.emit = 0.6 } else box(0, h, 0.05, w + 0.3, 0.16, 0.22, '#c8b592', K.STONE)
     for (const s of [-1, 1]) for (let i = 0; i < 6; i++) { const m = mesh(STONES[(i + 1) % 3], vary('#c8b592', 0.15), K.STONE, s * (w / 2 + 0.11), (h * (i + 0.5)) / 6, 0.05); m.scale.set(0.2 + (i % 2) * 0.1, h / 6, 0.2) }
@@ -122,7 +130,7 @@ export function house(x, z, w, h, d, c, { foot = 0.6, kind = K.PLASTER, y = 0, q
 
 // ---- street furniture
 export const BUSH = [bushShape(3, { flowers: ['#e2574c', '#f3efe2', '#f2b84b'] }), bushShape(5, { flowers: ['#f2b84b', '#e98a9a'] }), bushShape(9), bushShape(12, { pal: OLIVE })]
-export function lantern(x, y, z, s = 1, post) { group(() => { if (post) { cyl(0, -post, 0, 0.05, 0.08, post, '#3f3a38', K.METAL, 10); cyl(0, -post, 0, 0.13, 0.17, 0.2, '#3f3a38', K.METAL, 10) } cyl(0, 0, 0, 0.13, 0.09, 0.28, '#ffd98a', K.GLASS, 6).userData.emit = 1; for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283 + 0.52; box(Math.sin(a) * 0.115, 0, Math.cos(a) * 0.115, 0.02, 0.28, 0.02, '#3f3a38', K.METAL, 0.005) } cyl(0, 0.28, 0, 0.02, 0.19, 0.13, '#3f3a38', K.METAL, 6); cyl(0, -0.04, 0, 0.12, 0.1, 0.05, '#3f3a38', K.METAL, 6) }, x, y, z, 0, s) }
+export function lantern(x, y, z, s = 1, post) { group(() => { lamp(0, 0.1, 0.25, 5, 0.9); if (post) { cyl(0, -post, 0, 0.05, 0.08, post, '#3f3a38', K.METAL, 10); cyl(0, -post, 0, 0.13, 0.17, 0.2, '#3f3a38', K.METAL, 10) } cyl(0, 0, 0, 0.13, 0.09, 0.28, '#ffd98a', K.GLASS, 6).userData.emit = 1; for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283 + 0.52; box(Math.sin(a) * 0.115, 0, Math.cos(a) * 0.115, 0.02, 0.28, 0.02, '#3f3a38', K.METAL, 0.005) } cyl(0, 0.28, 0, 0.02, 0.19, 0.13, '#3f3a38', K.METAL, 6); cyl(0, -0.04, 0, 0.12, 0.1, 0.05, '#3f3a38', K.METAL, 6) }, x, y, z, 0, s) }
 export const barrel = (x, z, s = 1) => group(() => { mesh(sweep([[0, 0, 0], [0, 0.5, 0], [0, 1, 0]], (t) => 0.3 + 0.1 * Math.sin(t * 3.14), { seg: 40, steps: 12, disp: (q) => (Math.abs(Math.sin(q * 6)) < 0.16 ? -0.05 : 0) }), '#9a6a43', K.WOOD); for (const y of [0.1, 0.33, 0.67, 0.9]) mesh(new T.TorusGeometry(0.305 + 0.1 * Math.sin(y * 3.14), 0.025, 6, 30), '#54504e', K.METAL, 0, y, 0).rotation.x = Math.PI / 2; cyl(0, 0.93, 0, 0.29, 0.29, 0.04, '#b98a5c') }, x, 0, z, 0, s)
 export const crate = (x, z, s = 0.6, ry = 0, fill) => group(() => { for (const [a, b, q] of [[0, 0.5, 0], [0, -0.5, 0], [0.5, 0, 1], [-0.5, 0, 1]]) for (let i = 0; i < 3; i++) { const m = box(a, 0.06 + i * 0.3, b, 1.02, 0.25, 0.05, vary('#b88a58', 0.14)); if (q) m.rotation.y = Math.PI / 2 } for (const a of [-1, 1]) for (const b of [-1, 1]) box(a * 0.47, 0, b * 0.47, 0.09, 0.96, 0.09, '#8c6240'); box(0, 0.05, 0, 0.94, 0.05, 0.94, '#8c6240'); if (fill) { const l = []; for (let i = 0; i < 26; i++) l.push({ x: (rnd() - 0.5) * 0.74, y: 0.78 + rnd() * 0.16, z: (rnd() - 0.5) * 0.74, s: 0.13 + rnd() * 0.03, c: vary(fill, 0.15) }); many(new T.SphereGeometry(1, 12, 10), l, K.CLOTH) } }, x, 0, z, ry, s)
 export const pot = (x, z, s = 1, k = 0) => group(() => { mesh(new T.LatheGeometry([[0.001, 0], [0.2, 0], [0.28, 0.32], [0.33, 0.34], [0.33, 0.42], [0.27, 0.42]].map((p) => new T.Vector2(...p)), 24), '#c0714c', K.TILE); shrub(BUSH[k % 4], 0, 0.36, 0, 0.48, rnd() * 6) }, x, 0, z, 0, s)

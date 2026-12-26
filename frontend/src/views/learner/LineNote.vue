@@ -4,7 +4,7 @@
     <template v-if="note.changed">
       <b lang="en">{{ note.correctedText }}</b>
       <button v-if="canSpeak" type="button" class="toon-link" :aria-label="`朗读：${note.correctedText}`" @click="speak(note.correctedText)">朗读</button>
-      <span v-if="note.inReview" class="kept">已加入<RouterLink to="/review">今日复习</RouterLink></span>
+      <span v-if="note.inReview" class="kept">已加入<RouterLink to="/review/sentences">句子复习</RouterLink></span>
       <button v-else type="button" class="toon-link" @click="emit('keep')">加入复习</button>
     </template>
     <b v-else>{{ note.source === 'mock' ? '没有检查出问题' : '这句话不需要修改' }}</b>

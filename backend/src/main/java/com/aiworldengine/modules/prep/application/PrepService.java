@@ -3,6 +3,7 @@ package com.aiworldengine.modules.prep.application;
 import com.aiworldengine.modules.prep.infrastructure.PrepMapper;
 import com.aiworldengine.modules.prep.infrastructure.PrepMapper.Scenario;
 import com.aiworldengine.modules.prep.infrastructure.PrepMapper.StoredItem;
+import com.aiworldengine.modules.runtime.domain.DialogueLevel;
 import com.aiworldengine.modules.vocabulary.application.VocabularyService;
 import com.aiworldengine.shared.error.BusinessException;
 import jakarta.validation.constraints.NotNull;
@@ -32,11 +33,16 @@ public class PrepService {
         this.mapper = mapper;
     }
 
-    /** What content, meaning and note hold depends on the kind. See {@link #clean}. */
+    /**
+     * What content, meaning and note hold depends on the kind. See {@link #clean}.
+     *
+     * @param band difficulties the entry is for, see {@link DialogueLevel#band()}; null for all of them
+     */
     public record Item(
             @NotNull(message = "素材类型无效")
             @Pattern(regexp = "word|sentence|culture", message = "素材类型无效") String kind,
-            String content, String meaning, String note
+            String content, String meaning, String note,
+            @Pattern(regexp = "basic|middle|high", message = "素材的难度无效") String band
     ) {
     }
 
@@ -46,12 +52,14 @@ public class PrepService {
     public record AdminView(long scenarioId, String title, int revision, List<Item> items) {
     }
 
-    public LearnerView forLearner(long user, long scenarioId) {
+    /** @param level only what suits this difficulty, or null for everything */
+    public LearnerView forLearner(long user, long scenarioId, String level) {
         Scenario scenario = mapper.scenario(scenarioId);
         if (scenario == null || !"published".equals(scenario.publishStatus())) {
             throw new BusinessException("NOT_FOUND", "情景不存在或未发布");
         }
-        return new LearnerView(scenario.id(), scenario.title(), scenario.goal(), mapper.items(scenarioId, user));
+        return new LearnerView(scenario.id(), scenario.title(), scenario.goal(), mapper.items(scenarioId, user).stream()
+                .filter(item -> level == null || item.band() == null || item.band().equals(DialogueLevel.of(level).band())).toList());
     }
 
     public AdminView forAdmin(long scenarioId) {
@@ -61,7 +69,7 @@ public class PrepService {
         }
         return new AdminView(scenario.id(), scenario.title(), currentRevision(scenarioId),
                 mapper.items(scenarioId, NOBODY).stream()
-                        .map(item -> new Item(item.kind(), item.content(), item.meaning(), item.note())).toList());
+                        .map(item -> new Item(item.kind(), item.content(), item.meaning(), item.note(), item.band())).toList());
     }
 
     /** Replaces the whole list, so its order is exactly the order the administrator sees. */
@@ -78,7 +86,7 @@ public class PrepService {
         mapper.clearItems(scenarioId);
         for (int i = 0; i < items.size(); i++) {
             Item item = items.get(i);
-            mapper.addItem(scenarioId, i + 1, item.kind(), item.content(), item.meaning(), item.note());
+            mapper.addItem(scenarioId, i + 1, item.kind(), item.content(), item.meaning(), item.note(), item.band());
         }
         return forAdmin(scenarioId);
     }
@@ -95,7 +103,9 @@ public class PrepService {
             if (draft.kind() == null || !KIND_NAMES.containsKey(draft.kind())) {
                 continue;
             }
-            kept.add(draft);
+            // Without a known band the entry is simply shown at every difficulty.
+            boolean banded = draft.band() != null && DialogueLevel.BANDS.contains(draft.band());
+            kept.add(new Item(draft.kind(), draft.content(), draft.meaning(), draft.note(), banded ? draft.band() : null));
             try {
                 cleanAll(kept);
             } catch (BusinessException ex) {
@@ -134,12 +144,13 @@ public class PrepService {
                     throw invalid(place + "只能包含英文字母、空格、连字符和撇号");
                 }
                 yield new Item("word", word, required(draft.meaning(), 200, place + "的释义"),
-                        optional(draft.note(), 500, place + "的例句"));
+                        optional(draft.note(), 500, place + "的例句"), draft.band());
             }
             case "sentence" -> new Item("sentence", required(draft.content(), 300, place + "的英文"),
-                    required(draft.meaning(), 200, place + "的中文"), optional(draft.note(), 500, place + "的用法说明"));
+                    required(draft.meaning(), 200, place + "的中文"), optional(draft.note(), 500, place + "的用法说明"),
+                    draft.band());
             default -> new Item("culture", required(draft.content(), 100, place + "的标题"), null,
-                    required(draft.note(), 500, place + "的内容"));
+                    required(draft.note(), 500, place + "的内容"), draft.band());
         };
     }
 

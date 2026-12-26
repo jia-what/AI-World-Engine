@@ -1,0 +1,129 @@
+/* What the admin pages have in common. Everything sits below .office, the frame in AdminView. */
+.office .sheet {
+  background: #fffaf0;
+  border: 3px solid var(--ink);
+  border-radius: 22px 19px 24px 18px / 19px 23px 18px 22px;
+  box-shadow: 0 5px 0 var(--ink);
+}
+
+.office :focus-visible {
+  outline-color: var(--blue);
+}
+
+/* The level always stands on its own colour, so that a list can be scanned for it. */
+.office [data-level] { --level: #dccfae }
+.office [data-level='A1'] { --level: #cfe3b4 }
+.office [data-level='A2'] { --level: #b9dce0 }
+.office [data-level='B1'] { --level: #f6d987 }
+.office [data-level='B2'] { --level: #f3bd94 }
+.office [data-level='C1'] { --level: #d9c2e6 }
+.office [data-level='C2'] { --level: #ebb7bd }
+
+.office .level {
+  flex: none;
+  padding: 0 9px;
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 24px;
+  background: var(--level);
+  border: 2px solid var(--ink);
+  border-radius: 9px 8px 10px 7px;
+}
+
+/* State of a scenario, path or account: a dot and a word */
+.office .state {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 10px;
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 26px;
+  white-space: nowrap;
+  color: #5b4b3c;
+  background: #ece2c6;
+  border-radius: 13px;
+}
+
+.office .state::before {
+  content: '';
+  width: 10px;
+  height: 10px;
+  background: #998771;
+  border-radius: 50%;
+}
+
+.office .state.is-on { color: #345c20; background: #dcebc9 }
+.office .state.is-on::before { background: var(--on) }
+.office .state.is-wait { color: #7a4d05; background: #fbe6ae }
+.office .state.is-wait::before { background: #d98a1c }
+.office .state.is-bad { color: #8f2b1e; background: #f8dbd3 }
+.office .state.is-bad::before { background: var(--red) }
+
+.office .problem {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 14px;
+  margin: 0 0 16px;
+  padding: 10px 16px;
+  color: #8f2b1e;
+  background: #f8dbd3;
+  border: 2.5px solid #8f2b1e;
+  border-radius: 16px 14px 17px 13px;
+}
+
+.office .nothing {
+  padding: 46px 20px;
+  font-size: 18px;
+  text-align: center;
+}
+
+.office .nothing p { margin: 0 0 14px }
+
+.office .is-loading {
+  opacity: 0.55;
+  transition: opacity 0.2s 0.15s;
+}
+
+/* The big map takes all the room there is. */
+.office .page:has(> .mapping) { max-width: none }
+
+/* Heading and buttons of an editor that takes the place of a list */
+.office .editor-top {
+  position: sticky;
+  top: 0;
+  z-index: 5;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  margin-bottom: 18px;
+  padding: 12px 18px;
+}
+
+.office .editor-top h1 {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  font-size: 24px;
+  font-weight: 900;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.office .editor-top .problem { width: 100%; margin: 0 }
+.office .el-button + .el-button { margin-left: 0 }
+
+/* Element Plus writes in its large fields with small letters. */
+.office .el-input__inner,
+.office .el-textarea__inner,
+.office .el-select__wrapper { font-size: 17px }
+.office .el-textarea__inner { padding: 8px 14px; line-height: 1.5 }
+
+@media (max-width: 760px) {
+  .office .editor-top { padding: 10px 14px }
+  .office .editor-top h1 { flex-basis: 100%; font-size: 20px }
+}

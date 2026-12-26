@@ -7,7 +7,9 @@ public class LearningInstanceEntity {
     private Long userId;
     private Long scenarioId;
     private Long scenarioVersionId;
+    private String level;
     private String lifecycleStatus;
+    private Boolean passed;
     private LocalDateTime startedAt;
     private LocalDateTime lastInteractedAt;
     private LocalDateTime completedAt;
@@ -45,12 +47,30 @@ public class LearningInstanceEntity {
         this.scenarioVersionId = scenarioVersionId;
     }
 
+    /** A1 to C1, chosen by the learner. */
+    public String getLevel() {
+        return this.level;
+    }
+
+    public void setLevel(String level) {
+        this.level = level;
+    }
+
     public String getLifecycleStatus() {
         return this.lifecycleStatus;
     }
 
     public void setLifecycleStatus(String lifecycleStatus) {
         this.lifecycleStatus = lifecycleStatus;
+    }
+
+    /** Null until the practice is completed. */
+    public Boolean getPassed() {
+        return this.passed;
+    }
+
+    public void setPassed(Boolean passed) {
+        this.passed = passed;
     }
 
     public LocalDateTime getStartedAt() {

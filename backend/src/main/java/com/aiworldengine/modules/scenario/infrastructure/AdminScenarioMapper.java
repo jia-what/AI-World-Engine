@@ -12,13 +12,31 @@ import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface AdminScenarioMapper {
+    String MATCHES = """
+             (#{keyword,jdbcType=VARCHAR} IS NULL OR LOCATE(LOWER(#{keyword,jdbcType=VARCHAR}), LOWER(s.title)) > 0
+               OR LOCATE(LOWER(#{keyword,jdbcType=VARCHAR}), LOWER(s.topic)) > 0)
+            """;
+
+    /** A null status stands for all of them. The figures are only looked up for the rows of the page. */
     @Select("""
             SELECT s.id, s.title, s.difficulty, s.topic, s.publish_status, s.current_version_id, sv.version_no,
-                   s.code LIKE 'ai-%' AS ai_generated
+                   s.code LIKE 'ai-%' AS ai_generated, s.place,
+                   (SELECT COUNT(*) FROM scenario_prep_items m WHERE m.scenario_id = s.id) AS prep_items,
+                   (SELECT COUNT(*) FROM learning_instances i WHERE i.scenario_id = s.id) AS practices,
+                   EXISTS(SELECT 1 FROM study_places h WHERE h.scenario_id = s.id) AS on_map
             FROM scenarios s LEFT JOIN scenario_versions sv ON sv.id = s.current_version_id
-            ORDER BY s.id DESC LIMIT #{limit} OFFSET #{offset}
-            """)
-    List<ScenarioSummary> list(@Param("limit") int limit, @Param("offset") long offset);
+            WHERE (#{status,jdbcType=VARCHAR} IS NULL OR s.publish_status = #{status,jdbcType=VARCHAR}) AND
+            """ + MATCHES + "ORDER BY s.id DESC LIMIT #{limit} OFFSET #{offset}")
+    List<ScenarioSummary> list(@Param("status") String status, @Param("keyword") String keyword,
+                               @Param("limit") int limit, @Param("offset") long offset);
+
+    @Select("""
+            SELECT COUNT(*) AS every_one, COUNT(CASE WHEN s.publish_status = 'published' THEN 1 END) AS published,
+                   COUNT(CASE WHEN s.publish_status = 'draft' THEN 1 END) AS draft,
+                   COUNT(CASE WHEN s.publish_status = 'archived' THEN 1 END) AS archived
+            FROM scenarios s WHERE
+            """ + MATCHES)
+    ScenarioCounts count(@Param("keyword") String keyword);
 
     @Select("""
             SELECT s.id AS scenario_id, s.publish_status, sv.id AS version_id, sv.version_no,
@@ -72,7 +90,11 @@ public interface AdminScenarioMapper {
     void setStatus(@Param("id") Long id, @Param("status") String status);
 
     record ScenarioSummary(Long scenarioId, String title, String difficulty, String topic, String publishStatus,
-                           Long versionId, Integer versionNumber, boolean generated) {
+                           Long versionId, Integer versionNumber, boolean generated, String place,
+                           int prepItems, int practices, boolean onMap) {
+    }
+
+    record ScenarioCounts(int all, int published, int draft, int archived) {
     }
 
     record LockedScenario(Long versionId) {

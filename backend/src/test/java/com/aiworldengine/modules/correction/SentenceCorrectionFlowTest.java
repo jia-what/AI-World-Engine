@@ -49,8 +49,8 @@ class SentenceCorrectionFlowTest {
     @BeforeEach
     void prepareHistory() {
         jdbc.execute("DROP TABLE IF EXISTS users");
-        jdbc.execute("CREATE TABLE users(id BIGINT PRIMARY KEY, status VARCHAR(16))");
-        jdbc.execute("INSERT INTO users VALUES(7,'active'),(8,'active')");
+        jdbc.execute("CREATE TABLE users(id BIGINT PRIMARY KEY, status VARCHAR(16), token_version INT DEFAULT 0)");
+        jdbc.execute("INSERT INTO users(id, status) VALUES(7,'active'),(8,'active')");
         jdbc.execute("DROP TABLE IF EXISTS sentence_corrections");
         jdbc.execute("""
                 CREATE TABLE sentence_corrections (
@@ -103,8 +103,8 @@ class SentenceCorrectionFlowTest {
         mvc.perform(get(URL).header("Authorization", bearer(7)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items", hasSize(20)))
-                .andExpect(jsonPath("$.data.nextBeforeId").value(2));
-        mvc.perform(get(URL).param("beforeId", "2").header("Authorization", bearer(7)))
+                .andExpect(jsonPath("$.data.total").value(21));
+        mvc.perform(get(URL).param("page", "3").param("size", "10").header("Authorization", bearer(7)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items", hasSize(1)))
                 .andExpect(jsonPath("$.data.items[0].originalText").value(ORIGINAL));
@@ -124,7 +124,7 @@ class SentenceCorrectionFlowTest {
                 .andExpect(jsonPath("$.error.code").value("AI_UNAVAILABLE"));
         mvc.perform(get(URL).header("Authorization", bearer(7)))
                 .andExpect(jsonPath("$.data.items", hasSize(0)));
-        mvc.perform(get(URL).param("beforeId", "invalid").header("Authorization", bearer(7)))
+        mvc.perform(get(URL).param("size", "21").header("Authorization", bearer(7)))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
 
@@ -141,6 +141,6 @@ class SentenceCorrectionFlowTest {
     }
 
     private String bearer(long userId) {
-        return "Bearer " + tokens.createToken(userId, "learner" + userId, "learner");
+        return "Bearer " + tokens.createToken(userId, "learner" + userId, "learner", 0);
     }
 }

@@ -1,6 +1,7 @@
 package com.aiworldengine.modules.review.application;
 
 import com.aiworldengine.modules.review.domain.AnswerText;
+import com.aiworldengine.modules.review.domain.Growth;
 import com.aiworldengine.modules.review.domain.ReviewSchedule;
 import com.aiworldengine.modules.review.infrastructure.ReviewMapper;
 import com.aiworldengine.modules.review.infrastructure.ReviewMapper.StoredCard;
@@ -31,7 +32,8 @@ public class ReviewService {
     }
 
     /** What the learner sees before answering. It never contains the answer. */
-    public record Item(long cardId, String type, int reviewCount, String originalText, String meaning, String example) {
+    public record Item(long cardId, String type, long itemId, int reviewCount, int stage, String originalText,
+                       String meaning, String example) {
     }
 
     public record Today(int dueCount, int reviewedCount, List<Item> items) {
@@ -40,7 +42,11 @@ public class ReviewService {
     public record Checked(boolean matched, String answer, String explanation, Map<String, Long> intervals) {
     }
 
-    public record Rated(LocalDate nextDate, int dueCount) {
+    /**
+     * @param dueCount what is left of the same kind
+     * @param stage how far the plant of a word has grown by this review, see {@link Growth}
+     */
+    public record Rated(LocalDate nextDate, int dueCount, int stage) {
     }
 
     public void add(long user, String type, long item) {
@@ -51,10 +57,19 @@ public class ReviewService {
         return mapper.remove(user, type, item) == 1;
     }
 
-    public Today today(long user) {
+    /** How much of each kind is due. Words and sentences are reviewed on pages of their own. */
+    public ReviewMapper.Summary summary(long user) {
+        return mapper.summary(user, today());
+    }
+
+    /** @param type only this kind of item, or null for all of them */
+    public Today today(long user, String type) {
+        if (type != null && !type.equals(CORRECTION) && !type.equals(WORD)) {
+            throw new BusinessException("VALIDATION_ERROR", "复习类型无效");
+        }
         LocalDate today = today();
-        return new Today(mapper.countDue(user, today), mapper.countReviewed(user, today),
-                mapper.due(user, today, BATCH_SIZE).stream().map(ReviewService::toItem).toList());
+        return new Today(mapper.countDue(user, type, today), mapper.countReviewed(user, type, today),
+                mapper.due(user, type, today, BATCH_SIZE).stream().map(ReviewService::toItem).toList());
     }
 
     /** Reveals the answer without recording anything. The learner rates the result afterwards. */
@@ -80,7 +95,7 @@ public class ReviewService {
             throw alreadyReviewed();
         }
         mapper.log(user, cardId, card.itemType(), ratingName, matches(card, answer), answer, today);
-        return new Rated(next.due(), mapper.countDue(user, today));
+        return new Rated(next.due(), mapper.countDue(user, card.itemType(), today), Growth.stage(next.stability()));
     }
 
     private StoredCard requireDue(long user, long cardId, LocalDate today) {
@@ -95,7 +110,8 @@ public class ReviewService {
     }
 
     private static Item toItem(StoredCard card) {
-        return new Item(card.id(), card.itemType(), card.reviewCount(), card.originalText(), card.meaning(),
+        return new Item(card.id(), card.itemType(), card.itemId(), card.reviewCount(),
+                Growth.stage(card.stability()), card.originalText(), card.meaning(),
                 isWord(card) ? AnswerText.hideWord(card.example(), card.word()) : null);
     }
 
@@ -115,7 +131,8 @@ public class ReviewService {
         return WORD.equals(card.itemType());
     }
 
-    private static LocalDate today() {
+    /** The day by which every due date is judged. */
+    public static LocalDate today() {
         return LocalDate.now(ZONE);
     }
 

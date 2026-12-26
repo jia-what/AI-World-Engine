@@ -12,7 +12,7 @@ public interface PrepMapper {
     record Scenario(Long id, String title, String goal, String publishStatus) {
     }
 
-    record StoredItem(String kind, String content, String meaning, String note, boolean saved) {
+    record StoredItem(String kind, String content, String meaning, String note, boolean saved, String band) {
     }
 
     @Select("""
@@ -32,7 +32,7 @@ public interface PrepMapper {
     @Select("""
             SELECT i.kind, i.content, i.meaning, i.note,
                    (i.kind = 'word' AND EXISTS(SELECT 1 FROM vocabulary_words w
-                       WHERE w.user_id = #{user} AND LOWER(w.word) = LOWER(i.content))) AS saved
+                       WHERE w.user_id = #{user} AND LOWER(w.word) = LOWER(i.content))) AS saved, i.band
             FROM scenario_prep_items i WHERE i.scenario_id = #{id} ORDER BY i.position
             """)
     List<StoredItem> items(@Param("id") long id, @Param("user") long user);
@@ -47,9 +47,11 @@ public interface PrepMapper {
     void clearItems(long id);
 
     @Insert("""
-            INSERT INTO scenario_prep_items(scenario_id, position, kind, content, meaning, note)
-            VALUES (#{id}, #{position}, #{kind}, #{content}, #{meaning,jdbcType=VARCHAR}, #{note,jdbcType=VARCHAR})
+            INSERT INTO scenario_prep_items(scenario_id, position, kind, content, meaning, note, band)
+            VALUES (#{id}, #{position}, #{kind}, #{content}, #{meaning,jdbcType=VARCHAR}, #{note,jdbcType=VARCHAR},
+                #{band,jdbcType=VARCHAR})
             """)
     void addItem(@Param("id") long id, @Param("position") int position, @Param("kind") String kind,
-                 @Param("content") String content, @Param("meaning") String meaning, @Param("note") String note);
+                 @Param("content") String content, @Param("meaning") String meaning, @Param("note") String note,
+                 @Param("band") String band);
 }

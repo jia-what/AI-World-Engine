@@ -109,8 +109,8 @@
           <h1>坐热气球，测测你的水平</h1>
           <p>26 道选择题，分三段飞，大约 16 分钟，能测出 A1 到 C1 及以上。第一段先估计你的水平，后两段跟着你的表现升高或降低难度。</p>
           <p>有选词、短文填空、读通知和听对话，请准备好耳机或打开声音。暂时不能听也可以测，听力题会跳过。</p>
-          <p>不会的可以留空，不用猜。结果只用来推荐内容，不会锁定任何情景。</p>
-          <button type="button" class="toon-key is-go" :disabled="starting" @click="start">{{ unfinished ? '继续上次的测试' : '起飞' }}</button>
+          <p>不会的可以留空，不用猜。结果只用来推荐对话的难度，不会锁定任何情景。</p>
+          <TestKeys :unfinished="unfinished" :busy="starting" @start="start" @quit="quit" />
         </section>
 
         <section v-else class="toon-card sheet result">
@@ -128,30 +128,31 @@
             <li v-for="stage in result.stages" :key="stage.stage"><b>{{ stage.level ?? (stage.total > 8 ? 'A1–C1' : 'A1–B2') }}</b>{{ ['起飞', '爬升', '定高'][stage.stage - 1] }} {{ stage.correct }}/{{ stage.total }}</li>
           </ol>
 
-          <template v-if="result.paths.length || result.scenarios.length">
-            <h2>推荐从这里开始</h2>
-            <div class="picks">
-              <RouterLink v-for="path in result.paths" :key="path.id" to="/study"><ToonIcon name="map" :size="22" />学习路线：{{ path.title }}（{{ path.difficulty }}）</RouterLink>
-              <RouterLink v-for="scenario in result.scenarios" :key="scenario.id" :to="`/scenarios/${scenario.id}`"><ToonIcon name="talk" :size="22" />情景：{{ scenario.title }}（{{ scenario.difficulty }}）</RouterLink>
-            </div>
-          </template>
-          <button type="button" class="toon-key" :disabled="starting" @click="start">{{ unfinished ? '继续上次的测试' : '重新测试' }}</button>
+          <h2>对话会先选好 {{ result.level }} 难度</h2>
+          <p>每次开始前都能自己换。觉得吃力就降一级，太轻松就升一级。</p>
+          <div class="picks">
+            <RouterLink to="/study"><ToonIcon name="map" :size="22" />去地图闯关</RouterLink>
+            <RouterLink to="/scenarios"><ToonIcon name="talk" :size="22" />自己挑情景</RouterLink>
+          </div>
+          <TestKeys :unfinished="unfinished" :busy="starting" :level="result.level" @start="start" @quit="quit" />
 
           <details>
             <summary>查看答案和解析</summary>
+            <p v-if="skipped" class="small">有 {{ skipped }} 题没有作答，这些题不公布答案，以后测试还可能遇到。</p>
             <section v-for="(part, i) in result.parts" :key="i" class="part">
               <h3>{{ KINDS[part.kind] }}<template v-if="part.level"> · {{ part.level }}</template>
                 <button v-if="part.kind === 'dialogue' && sound" type="button" class="toon-link" @click="replay(part)">听一遍</button></h3>
-              <LevelText v-if="part.body" :kind="part.kind" :body="part.body" :words="part.questions.map((item) => item.options[item.answer])" />
+              <LevelText v-if="part.body" :kind="part.kind" :body="part.body" :words="part.questions.map((item) => item.options[item.answer ?? -1])" />
               <div v-for="(item, n) in part.questions" :key="item.number" class="answer">
                 <p v-if="part.kind === 'cloze'">第 {{ n + 1 }} 空</p>
                 <p v-else lang="en">{{ item.prompt }}</p>
-                <p>
-                  <template v-if="item.chosen !== item.answer">你的答案：<span :lang="item.chosen === null ? undefined : 'en'">{{ item.chosen === null ? '未作答' : item.options[item.chosen] }}</span>；</template>
+                <p v-if="item.answer === null || item.chosen === null" class="blank">没有作答</p>
+                <p v-else>
+                  <template v-if="item.chosen !== item.answer">你的答案：<span lang="en">{{ item.options[item.chosen] }}</span>；</template>
                   正确答案：<strong lang="en">{{ item.options[item.answer] }}</strong>
                   <b v-if="item.chosen === item.answer" class="right"><ToonIcon name="check" :size="16" :weight="4" />答对</b>
                 </p>
-                <p class="small">{{ item.explanation }}</p>
+                <p v-if="item.explanation" class="small">{{ item.explanation }}</p>
               </div>
             </section>
           </details>
@@ -165,14 +166,16 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
-import { getLevelOverview, startLevelTest, submitLevelStage, type LevelPaper, type LevelPart, type LevelQuestion, type LevelResult } from '../../api/levelTest'
+import { abandonLevelTest, getLevelOverview, startLevelTest, submitLevelStage, type LevelPaper, type LevelPart, type LevelQuestion, type LevelResult } from '../../api/levelTest'
 import { useAuthStore } from '../../stores/auth'
 import { canSpeakEnglish, speakDialogue, stopSpeaking } from '../../utils/speech'
+import { SPEED } from '../../world/difficulty'
 import { loadPictures, picture } from '../../world/pictures'
 import ToonIcon from '../../world/ToonIcon.vue'
 import { useToonStyle } from '../../world/toon'
 import TravelBars from '../../world/TravelBars.vue'
 import LevelText from './LevelText.vue'
+import TestKeys from './TestKeys.vue'
 
 /** One unit of height in percent of the window. A level is five units. */
 const STEP = 34
@@ -213,6 +216,7 @@ const submitting = ref(false)
 const unfinished = ref(false)
 const result = ref<LevelResult | null>(null)
 const staged = computed(() => Boolean(result.value?.stages.some((stage) => stage.stage)))
+const skipped = computed(() => result.value?.parts.flatMap((part) => part.questions).filter((item) => item.chosen === null).length ?? 0)
 
 // ---- the stage on the desk
 const paper = ref<LevelPaper | null>(null)
@@ -286,7 +290,6 @@ function skip() {
 watch([at, checking, intro, paper], () => window.setTimeout(focusHeading, calm ? 0 : 340))
 
 // ---- dialogues
-const RATE: Record<string, number> = { A1: 0.85, A2: 0.9, B1: 0.95, B2: 1, C1: 1 }
 const playing = ref(false)
 /** How often each dialogue of this stage was played, by the number of its question. */
 const plays = ref<Record<number, number>>({})
@@ -302,7 +305,7 @@ async function sayAloud(script: string, level: string | null) {
   const mine = turn
   playing.value = true
   try {
-    await speakDialogue(script, RATE[level ?? 'A1'])
+    await speakDialogue(script, SPEED[level ?? 'A1'])
     return true
   } catch (e) {
     if (mine === turn) ElMessage.warning(e instanceof Error ? e.message : '播放失败')
@@ -382,6 +385,19 @@ async function start() {
     starting.value = false
   }
 }
+async function quit() {
+  starting.value = true
+  try {
+    await abandonLevelTest()
+    unfinished.value = false
+    kept = null
+    ElMessage.success('这次测试已放弃')
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '没有放弃成功，请重试')
+  } finally {
+    starting.value = false
+  }
+}
 function land() {
   clearTimeout(timer)
   hush()
@@ -404,6 +420,7 @@ async function submit() {
     }
     result.value = step.result!
     auth.level = result.value.level
+    auth.practiceLevel = ''
     // The sheet waits until the balloon has reached the island.
     arriving.value = !calm
     paper.value = null
@@ -527,6 +544,7 @@ summary { margin: 26px 0 10px; font-weight: 900; color: #1f5075; cursor: pointer
 h3 { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; font-size: 17px; font-weight: 900; color: #8a4a24 }
 .answer { margin-top: 14px }
 .sheet .answer p { margin: 0 0 4px; font-size: 16px }
+.sheet .answer .blank { color: var(--soft) }
 .right { display: inline-flex; align-items: center; gap: 2px; margin-left: 8px; color: #46692c }
 .sheet p.small { font-size: 15px; color: var(--soft) }
 
@@ -587,6 +605,8 @@ h3 { display: flex; align-items: center; gap: 12px; margin: 0 0 10px; font-size:
   .scores b { font-size: calc(19 * var(--u)) }
   .route li { font-size: calc(17 * var(--u)) }
   .route b { font-size: calc(21 * var(--u)) }
+  .sheet :deep(.toon-key:not(.option)) { height: calc(50 * var(--u)); font-size: calc(19 * var(--u)) }
+  .sheet :deep(.toon-key.is-go) { height: calc(60 * var(--u)); font-size: calc(22 * var(--u)) }
   .picks a, summary { font-size: calc(18 * var(--u)) }
   .sheet .answer p { font-size: calc(18 * var(--u)) }
   .sheet p.small { font-size: calc(16.5 * var(--u)) }

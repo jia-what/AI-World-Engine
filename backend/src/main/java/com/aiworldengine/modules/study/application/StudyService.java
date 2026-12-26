@@ -1,11 +1,11 @@
 package com.aiworldengine.modules.study.application;
 
 import com.aiworldengine.modules.instance.application.InstanceApplicationService;
-import com.aiworldengine.modules.scenario.infrastructure.ScenarioMapper;
 import com.aiworldengine.modules.study.infrastructure.StudyMapper;
 import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.json.JsonSupport;
 import com.aiworldengine.shared.security.SecurityUtils;
+import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.time.*;
 import java.util.*;
@@ -16,14 +16,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class StudyService {
     private final StudyMapper mapper;
-    private final ScenarioMapper scenarios;
     private final InstanceApplicationService instances;
     private final JsonSupport json;
 
-    public StudyService(StudyMapper mapper, ScenarioMapper scenarios, InstanceApplicationService instances,
-                        JsonSupport json) {
+    public StudyService(StudyMapper mapper, InstanceApplicationService instances, JsonSupport json) {
         this.mapper = mapper;
-        this.scenarios = scenarios;
         this.instances = instances;
         this.json = json;
     }
@@ -50,14 +47,26 @@ public class StudyService {
         return calendar(today, mapper.dates(user, today));
     }
 
-    public record Step(int number, long scenarioId, String title, String goal, String status, Long instanceId,
-                       boolean hasPrep, String place, List<Task> tasks) {}
+    /** Every chapter has one island for each of them, in this order. */
+    static final List<String> SEASONS = List.of("spring", "summer", "autumn", "winter");
+
+    /**
+     * @param number       place in the order of unlocking on this island
+     * @param plot         where the house stands on the island, 1 to 6 along the road
+     * @param instanceId   the practice in progress, or the last passed one when the step is done
+     * @param runningId    the practice in progress; a passed step may have one at another difficulty
+     * @param level        the difficulty of the practice in progress
+     * @param passedLevels the difficulties this scenario was passed at
+     */
+    public record Step(int number, int plot, long scenarioId, String title, String goal, String status, Long instanceId,
+                       boolean hasPrep, String place, List<Task> tasks, Long runningId, String level,
+                       List<String> passedLevels) {}
     public record Task(String label, boolean done) {}
-    public record PathView(String id, String title, String difficulty, boolean published, int revision,
-                           List<Step> steps) {}
+    public record Island(String season, String title, List<Step> steps) {}
+    public record Chapter(long id, String title, List<Island> islands) {}
 
     /** Task names only: the other rules are not for learners. */
-    private List<Task> tasks(StudyMapper.Row row, String status) {
+    private List<Task> tasks(StudyMapper.HouseRow row, String status) {
         var progress = json.readTree("started".equals(status) ? row.progress() : null);
         var result = new ArrayList<Task>();
         for (var item : json.readTree(row.rules()).path("taskLabels")) {
@@ -67,72 +76,173 @@ public class StudyService {
         return result;
     }
 
-    private PathView assemble(List<StudyMapper.Row> rows) {
-        var path = rows.get(0);
+    /** On every island the first house is open, each other one after the house before it has been passed. */
+    private List<Step> steps(List<StudyMapper.HouseRow> rows) {
         var steps = new ArrayList<Step>();
         boolean locked = false;
         for (var row : rows) {
             String status = row.completedId() != null ? "done" : locked ? "locked" :
                     row.currentId() == null ? "ready" : "started";
-            steps.add(new Step(row.stepNo(), row.scenarioId(), row.scenarioTitle(), row.goal(), status,
+            boolean running = !"locked".equals(status) && row.currentId() != null
+                    && (row.completedId() == null || row.currentId() > row.completedId());
+            steps.add(new Step(steps.size() + 1, row.plot(), row.scenarioId(), row.title(), row.goal(), status,
                     "done".equals(status) ? row.completedId() : "started".equals(status) ? row.currentId() : null,
-                    row.hasPrep(), row.place(), tasks(row, status)));
+                    row.hasPrep(), row.place(), tasks(row, status),
+                    running ? row.currentId() : null, running ? row.level() : null,
+                    row.passedLevels() == null ? List.of() : Arrays.stream(row.passedLevels().split(",")).sorted().toList()));
             if (row.completedId() == null) locked = true;
         }
-        return new PathView(path.id(), path.title(), path.difficulty(), path.published(), path.revision(), steps);
+        return steps;
     }
 
-    public List<PathView> paths(boolean admin, String id) {
-        return mapper.paths(SecurityUtils.currentUser().getUserId(), admin, id).stream()
-                .collect(Collectors.groupingBy(StudyMapper.Row::id, LinkedHashMap::new, Collectors.toList()))
-                .values().stream().filter(rows -> admin || rows.stream().allMatch(StudyMapper.Row::available))
-                .map(this::assemble).toList();
+    private Collection<List<StudyMapper.IslandRow>> islandsByChapter() {
+        return mapper.islands().stream().collect(Collectors.groupingBy(StudyMapper.IslandRow::chapterId,
+                LinkedHashMap::new, Collectors.toList())).values();
     }
 
-    @Transactional
-    public long enter(String id, long scenarioId) {
-        mapper.lockUser(SecurityUtils.currentUser().getUserId());
-        mapper.lockPath(id);
-        Step step = paths(false, id).stream().flatMap(path -> path.steps().stream())
-                .filter(s -> s.scenarioId() == scenarioId).findFirst()
-                .orElseThrow(() -> new BusinessException("NOT_FOUND", "关卡已调整，请刷新路线"));
-        if ("locked".equals(step.status())) {
-            throw new BusinessException("VALIDATION_ERROR", "请先完成前面的关卡");
-        }
-        if (step.instanceId() != null) {
-            if ("started".equals(step.status())) instances.resumeIfPaused(step.instanceId());
-            return step.instanceId();
-        }
-        return ((Number) instances.create(scenarioId).get("instanceId")).longValue();
-    }
-
-    public record Draft(@NotBlank @Size(max=60) String title, @NotNull @Pattern(regexp="[ABC][12]") String difficulty,
-                        boolean published, int revision,
-                        @NotEmpty @Size(max=30) List<@NotNull @Positive Long> scenarioIds) {}
-
-    @Transactional
-    public String save(String id, Draft draft) {
-        List<Long> ids = draft.scenarioIds();
-        if (new HashSet<>(ids).size() != ids.size()) {
-            throw new BusinessException("VALIDATION_ERROR", "同一条路线不能重复使用情景");
-        }
-        if (id != null && !Objects.equals(mapper.lockPath(id), draft.revision())) {
-            throw new BusinessException("CONFLICT", "路线已变更，请刷新");
-        }
-        for (long scenario : ids) {
-            var bundle = scenarios.findCurrentVersionBundle(scenario);
-            if (bundle == null || (draft.published() && !"published".equals(bundle.get("publishStatus")))) {
-                throw new BusinessException("VALIDATION_ERROR", "发布前请确保所有关卡的情景均已上架");
+    /** The chapters a learner can travel to: the first one, and every other as soon as a house stands there. */
+    @Transactional(readOnly = true)
+    public List<Chapter> chapters() {
+        var houses = mapper.houses(SecurityUtils.currentUser().getUserId()).stream()
+                .collect(Collectors.groupingBy(StudyMapper.HouseRow::islandId));
+        var result = new ArrayList<Chapter>();
+        for (var rows : islandsByChapter()) {
+            var islands = rows.stream().map(row -> new Island(row.season(), row.title(),
+                    steps(houses.getOrDefault(row.id(), List.of())))).toList();
+            if (result.isEmpty() || islands.stream().anyMatch(island -> !island.steps().isEmpty())) {
+                result.add(new Chapter(rows.get(0).chapterId(), rows.get(0).chapterTitle(), islands));
             }
         }
-        if (id == null) {
-            id = UUID.randomUUID().toString();
-            mapper.insertPath(id, draft.title().strip(), draft.difficulty(), draft.published());
-        } else {
-            mapper.updatePath(id, draft.title().strip(), draft.difficulty(), draft.published());
-            mapper.clearSteps(id);
+        return result;
+    }
+
+    public record Entry(@Pattern(regexp = "A1|A2|B1|B2|C1", message = "难度只能是 A1 到 C1") String level) {}
+
+    /**
+     * Goes on with the practice in progress or starts one.
+     *
+     * @param level the difficulty the learner chose. Another one than that of the practice in progress ends it and
+     *              starts again; without one a passed level opens its last conversation.
+     */
+    @Transactional
+    public long enter(long scenarioId, String level) {
+        mapper.lockUser(SecurityUtils.currentUser().getUserId());
+        Step step = chapters().stream().flatMap(chapter -> chapter.islands().stream())
+                .flatMap(island -> island.steps().stream()).filter(s -> s.scenarioId() == scenarioId).findFirst()
+                .orElseThrow(() -> new BusinessException("NOT_FOUND", "关卡已调整，请刷新地图"));
+        if ("locked".equals(step.status())) {
+            throw new BusinessException("VALIDATION_ERROR", "请先通过前面的关卡");
         }
-        for (int i = 0; i < ids.size(); i++) mapper.addStep(id, i + 1, ids.get(i));
-        return id;
+        if ("done".equals(step.status()) && level == null) {
+            return step.instanceId();
+        }
+        if (step.runningId() != null) {
+            if (level == null || level.equals(step.level())) {
+                instances.resumeIfPaused(step.runningId());
+                return step.runningId();
+            }
+            instances.abandon(step.runningId());
+        }
+        return ((Number) instances.create(scenarioId, level).get("instanceId")).longValue();
+    }
+
+    /** @param open false while the scenario is taken down: learners do not see the house, but it keeps its plot */
+    public record PlacedHouse(int plot, long scenarioId, String title, String place, boolean open) {}
+    public record PlacedIsland(String season, String title, List<PlacedHouse> houses) {}
+    public record PlacedChapter(long id, String title, List<PlacedIsland> islands) {}
+    public record WholeMap(int revision, List<PlacedChapter> chapters, List<StudyMapper.WaitingRow> waiting) {}
+
+    /** What the administrator arranges: all chapters, and the published scenarios that have no plot yet. */
+    @Transactional(readOnly = true)
+    public WholeMap wholeMap() {
+        var houses = mapper.placed().stream().collect(Collectors.groupingBy(StudyMapper.PlacedRow::islandId,
+                Collectors.mapping(row -> new PlacedHouse(row.plot(), row.scenarioId(), row.title(), row.place(), row.open()),
+                        Collectors.toList())));
+        var islands = islandsByChapter();
+        var chapters = islands.stream().map(rows -> new PlacedChapter(rows.get(0).chapterId(), rows.get(0).chapterTitle(),
+                rows.stream().map(row -> new PlacedIsland(row.season(), row.title(),
+                        houses.getOrDefault(row.id(), List.of()))).toList())).toList();
+        return new WholeMap(islands.stream().findFirst().map(rows -> rows.get(0).revision()).orElse(0),
+                chapters, mapper.waiting());
+    }
+
+    private static final String NAME = "名字最多 8 个字";
+
+    public record House(@Min(1) @Max(6) int plot, @Positive long scenarioId) {}
+    public record IslandDraft(@NotBlank(message = "请给每座岛起个名字") @Size(max = 8, message = NAME) String title,
+                              @NotNull @Size(max = 6) List<@NotNull @Valid House> houses) {}
+    /** @param id null for a chapter that is opened now */
+    public record ChapterDraft(Long id, @NotBlank(message = "请给每一章起个名字") @Size(max = 8, message = NAME) String title,
+                               @NotNull @Size(min = 4, max = 4) List<@NotNull @Valid IslandDraft> islands) {}
+    public record MapDraft(int revision, @NotEmpty @Size(max = 200) List<@NotNull @Valid ChapterDraft> chapters) {}
+
+    /**
+     * Saves the whole map at once: chapters in this order, their names, and where every house stands.
+     * A chapter that is missing is given up; its houses are free again. All chapters carry the number of the last
+     * save, so an arrangement made from an older map is refused.
+     */
+    @Transactional
+    public WholeMap save(MapDraft draft) {
+        var known = mapper.lockChapters();
+        var ids = known.stream().map(StudyMapper.ChapterRow::id).collect(Collectors.toSet());
+        var kept = draft.chapters().stream().map(ChapterDraft::id).filter(Objects::nonNull).toList();
+        if ((known.isEmpty() ? 0 : known.get(0).revision()) != draft.revision() || !ids.containsAll(kept)) {
+            throw new BusinessException("CONFLICT", "地图刚被改动过，请刷新后再摆");
+        }
+        check(draft.chapters(), kept);
+
+        mapper.clearPlaces();
+        ids.removeAll(kept);
+        for (long gone : ids) {
+            mapper.deleteIslands(gone);
+            mapper.deleteChapter(gone);
+        }
+        for (int i = 0; i < draft.chapters().size(); i++) {
+            store(draft.chapters().get(i), i + 1, draft.revision() + 1);
+        }
+        return wholeMap();
+    }
+
+    private void check(List<ChapterDraft> chapters, List<Long> kept) {
+        var islands = chapters.stream().flatMap(chapter -> chapter.islands().stream()).toList();
+        var scenarios = islands.stream().flatMap(island -> island.houses().stream()).map(House::scenarioId).toList();
+        if (repeats(kept) || repeats(scenarios)
+                || islands.stream().anyMatch(island -> repeats(island.houses().stream().map(House::plot).toList()))) {
+            throw new BusinessException("VALIDATION_ERROR", "一座房子只能放一次，一块空地只能放一座房子");
+        }
+        if (repeats(chapters.stream().map(chapter -> chapter.title().strip()).toList())
+                || repeats(islands.stream().map(island -> island.title().strip()).toList())) {
+            throw new BusinessException("VALIDATION_ERROR", "有重复的名字，请换一个，方便学习者区分");
+        }
+        // A scenario taken down after it was placed may stay where it is.
+        var allowed = mapper.placed().stream().map(StudyMapper.PlacedRow::scenarioId).collect(Collectors.toSet());
+        mapper.waiting().forEach(row -> allowed.add(row.scenarioId()));
+        if (!allowed.containsAll(scenarios)) {
+            throw new BusinessException("VALIDATION_ERROR", "只能摆放已上架的情景");
+        }
+    }
+
+    private static boolean repeats(List<?> values) {
+        return new HashSet<>(values).size() < values.size();
+    }
+
+    private void store(ChapterDraft chapter, int position, int revision) {
+        String title = chapter.title().strip();
+        long id;
+        if (chapter.id() == null) {
+            var row = new HashMap<String, Object>(Map.of("title", title, "position", position, "revision", revision));
+            mapper.insertChapter(row);
+            id = ((Number) row.get("id")).longValue();
+        } else {
+            id = chapter.id();
+            mapper.updateChapter(id, title, position, revision);
+        }
+        for (int i = 0; i < SEASONS.size(); i++) {
+            String season = SEASONS.get(i);
+            IslandDraft island = chapter.islands().get(i);
+            if (chapter.id() == null) mapper.insertIsland(id, season, island.title().strip());
+            else mapper.renameIsland(id, season, island.title().strip());
+            for (House house : island.houses()) mapper.place(id, season, house.plot(), house.scenarioId());
+        }
     }
 }

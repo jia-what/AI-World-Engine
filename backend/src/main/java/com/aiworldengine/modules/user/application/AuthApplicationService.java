@@ -49,11 +49,12 @@ public class AuthApplicationService {
         if (!"active".equals(user.getStatus())) {
             throw new BusinessException("ACCOUNT_DISABLED", "账号已停用，请联系管理员");
         }
-        String token = this.jwtTokenService.createToken(user.getId(), user.getUsername(), user.getRole());
+        String token = this.jwtTokenService.createToken(user.getId(), user.getUsername(), user.getRole(), user.getTokenVersion());
         LinkedHashMap<String, Object> userView = new LinkedHashMap<String, Object>();
         userView.put("userId", user.getId());
         userView.put("username", user.getUsername());
         userView.put("role", user.getRole());
+        userView.put("stamp", user.getStamp());
         LinkedHashMap<String, Object> data = new LinkedHashMap<String, Object>();
         data.put("accessToken", token);
         data.put("tokenType", "Bearer");

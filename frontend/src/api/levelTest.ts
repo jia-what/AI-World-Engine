@@ -17,9 +17,8 @@ export type LevelResult = {
   skills: { name: 'use' | 'reading' | 'listening'; correct: number; total: number }[]
   /** Tests from before there were stages have a single stage 0. */
   stages: { stage: number; level: string | null; correct: number; total: number }[]
-  parts: LevelPart<LevelQuestion & { answer: number; chosen: number | null; explanation: string }>[]
-  paths: { id: string; title: string; difficulty: string }[]
-  scenarios: { id: number; title: string; difficulty: string }[]
+  /** answer and explanation are null for questions that were left blank. */
+  parts: LevelPart<LevelQuestion & { answer: number | null; chosen: number | null; explanation: string | null }>[]
 }
 
 export async function getLevelOverview() {
@@ -29,6 +28,11 @@ export async function getLevelOverview() {
 /** Returns the current stage of the unfinished test if there is one. */
 export async function startLevelTest() {
   return (await http.post<ApiEnvelope<LevelPaper>>('/level-tests')).data.data
+}
+
+/** Clears the unfinished test. Earlier results stay. */
+export async function abandonLevelTest() {
+  await http.delete('/level-tests/unfinished')
 }
 
 /** Hands in one stage. The answer holds either the next stage or the result. */

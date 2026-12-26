@@ -199,7 +199,7 @@
 }
 ```
 
-只返回 `published` 情景。`place` 是情景所在的建筑，页面用它选择图片。
+只返回 `published` 情景，按大地图上的顺序排列。`place` 是情景所在的建筑，页面用它选择图片。已放上地图的情景另有 `chapter`（第几章，从 1 开始）和 `chapterTitle`（章名），没放上地图的排在最后，不带这两项。
 
 ### 5.2 `GET /scenarios/{scenarioId}`
 
@@ -234,13 +234,15 @@
 
 ```json
 {
-  "scenarioId": 10
+  "scenarioId": 10,
+  "level": "B1"
 }
 ```
 
 行为：
 
 - 绑定当前发布的 `scenario_version`
+- `level` 是学习者选的难度，A1 到 C1；不传时取情景的建议难度。见[对话难度](#17-对话难度)
 - 初始化 `learning_instances` + `instance_states` + 创建事件
 - 返回开场展示与当前状态摘要
 
@@ -251,6 +253,7 @@
   "instanceId": 1001,
   "scenarioId": 10,
   "scenarioVersionId": 55,
+  "level": "B1",
   "lifecycleStatus": "active",
   "stateVersion": 0,
   "openingText": "Welcome to the Grand Hotel...",
@@ -262,7 +265,7 @@
 
 ### 6.2 `GET /instances`
 
-可选参数为 `status=active|paused|completed|abandoned` 和从 1 开始的 `page`。按最近互动时间倒序，同一时间按实例编号倒序。返回 `items` 和 `hasMore`，每页最多 20 条。记录包含 `instanceId`、`scenarioTitle`、`lifecycleStatus`、`startedAt`、`lastInteractedAt`、`completedAt`。
+可选参数为 `status=active|paused|completed|abandoned` 、从 1 开始的 `page` 和每页条数 `size`（1–20，默认 20）。按最近互动时间倒序，同一时间按实例编号倒序。返回 `items` 和当前筛选下的总数 `total`。记录包含 `instanceId`、`scenarioTitle`、`level`、`lifecycleStatus`、`startedAt`、`lastInteractedAt`、`completedAt`。
 
 同一页面单独请求 `GET /instances/stats`，取得本人累计情景会话数 `totalInstances`、已完成数 `completedInstances`、已保存独立纠错数 `correctionCount`。统计直接汇总已存储的记录。列表状态筛选只作用于 `GET /instances`。
 
@@ -278,6 +281,7 @@
   "scenarioId": 10,
   "title": "Hotel Check-in",
   "place": "hotel",
+  "level": "B1",
   "lifecycleStatus": "active",
   "stateVersion": 3,
   "communicationGoal": "...",
@@ -522,7 +526,7 @@ Controller → InteractionApplicationService → WorldRuntime
 | 接口 | 请求 | 成功结果 |
 |---|---|---|
 | `POST /corrections` | `{ "clientRequestId": "UUID", "text": "I has a reservation." }` | `id`、`originalText`、`correctedText`、`explanation`、`source`、`createdAt` |
-| `GET /corrections` | 可选 `beforeId`，省略时读取最新一页 | 本人记录 `items`、下一页游标 `nextBeforeId`，每页最多 20 条 |
+| `GET /corrections` | 可选从 1 开始的 `page` 和每页条数 `size`（1–20，默认 20） | 本人记录 `items`（新的在前）和总数 `total` |
 
 接口使用 JWT。后端校验原句和结构化模型结果后保存，失败时前端保留原句供重试。同一用户以相同请求编号和原句重试时，已保存的结果直接返回。编号与原句不匹配时返回 `IDEMPOTENCY_CONFLICT`。模型暂不可用或返回结果无效时返回 `AI_UNAVAILABLE`。模拟模式支持页面中的示例句，其他句子使用真实模型处理。
 
@@ -530,16 +534,18 @@ Controller → InteractionApplicationService → WorldRuntime
 
 | 接口 | 用途 |
 |---|---|
-| `GET /users/me` | 查看本人用户名、角色、邮箱和注册时间 |
-| `PUT /users/me` | 修改本人邮箱。空值清除邮箱，已占用的邮箱返回冲突 |
-| `GET /admin/users?page=1` | 分页查看用户编号、用户名、角色、状态和注册时间 |
-| `GET /admin/scenarios?page=1` | 分页查看草稿、已发布和已下架情景 |
+| `GET /users/me` | 查看本人用户名、角色、邮箱、注册时间、邮票 `stamp` 和每天的目标 `dailyTurns`、`dailyReviews` |
+| `PUT /users/me` | 修改本人的邮箱、邮票和目标（各 1–100）。邮箱空值表示清除，已占用的邮箱返回冲突 |
+| `PUT /users/me/password` | 用 `currentPassword` 验证后改为 `newPassword`，返回新的 `accessToken`；原密码不对返回 `WRONG_PASSWORD` |
+| `GET /analytics/today` | 今天的对话轮数和复习次数、对应目标、待复习数量 `dueReviews` 和累计学习天数 `studyDays` |
+| `GET /admin/users?page=1&filter=&keyword=` | 分页查看用户名、邮票、角色、状态、注册时间、练习次数和最近学习日期。`filter` 可选 `learner`、`admin`、`disabled`，`counts` 给出各筛选项的数量 |
+| `GET /admin/scenarios?page=1&status=&keyword=` | 分页查看情景及其地图建筑、预习条数、练习次数和是否已放上大地图（`onMap`）。`status` 可选 `draft`、`published`、`archived`，`counts` 给出各状态的数量 |
 | `GET /admin/scenarios/{id}` | 查看当前版本及可编辑的情景配置 |
 | `POST /admin/scenarios` | 新建草稿并保存首个版本 |
 | `PUT /admin/scenarios/{id}` | 依据 `versionId` 检查编辑冲突，保存新版本 |
 | `PUT /admin/scenarios/{id}/status` | 发布或下架情景 |
 
-个人资料接口从 JWT 取用户编号。后台接口同时校验签发的身份和数据库中的当前管理员角色。账号列表每页最多 20 条。情景下架后，已创建的会话继续读取绑定版本。
+个人资料接口从 JWT 取用户编号。JWT 带有账号的 `token_version`，修改密码会使它加一，之前签发的令牌随即失效。后台接口同时校验签发的身份和数据库中的当前管理员角色。账号列表每页最多 20 条。情景下架后，已创建的会话继续读取绑定版本。
 
 ## 15. 水平测试
 
@@ -547,6 +553,7 @@ Controller → InteractionApplicationService → WorldRuntime
 |---|---|
 | `GET /level-tests/latest` | `unfinished` 表示有没有未完成的测试，`latest` 是最近一次结果 |
 | `POST /level-tests` | 开始测试；有未完成的测试时返回它当前的一段 |
+| `DELETE /level-tests/unfinished` | 放弃未完成的测试，删除这次的作答，以前的结果保留；没有未完成的测试时也返回成功 |
 | `POST /level-tests/{testId}/stages/{stage}` | 交一段答案 `{ "answers": [0, null, 2], "listening": true }`，返回下一段 `paper` 或最终 `result` |
 
 一次测试分三段，第一段 10 题，后两段各 8 题。`answers` 按题目顺序给出选项下标，`null` 表示留空。
@@ -557,8 +564,76 @@ Controller → InteractionApplicationService → WorldRuntime
 
 第二、三段中，同级的题合并计算，答对 65% 及以上的最高一级就是结果；都没有达到时，结果比所测最低的一级再低一级，最低为 A1。C1 是最高一级，表示 C1 及以上，不单独区分 C2。`listening` 为 `false` 时，这一段的对话题不计分，后面也不再出现。抽题时先选该用户见得最少的题，同一次测试不会重复出现同一篇材料。
 
-正确答案和解析只在测试完成后返回。重复提交已交过的一段不会改变答案，只返回当前进度。
+正确答案和解析只在测试完成后返回，没有作答的题 `answer` 和 `explanation` 为 `null`。重复提交已交过的一段不会改变答案，只返回当前进度。
 
+
+## 16. 对话提示与过关
+
+- `POST /instances/{instanceId}/hints`：返回当前任务的思路 `hint` 和句子开头 `starter`，不限次数，不影响过关。例句没有看过时 `example` 为空
+- `POST /instances/{instanceId}/hints/example`：查看当前任务的完整例句，并记下这个任务看过例句。没有例句时返回 `NOT_FOUND`
+- 两个接口和 `GET /instances/{instanceId}/coaching` 都返回 `help`：`usedTasks` 是看过例句的任务，`limit` 是过关最多可看的任务数，`free` 表示这个情景以前在同样或更高的难度过关
+- 过关条件：看过例句的任务数不超过上限。A1 是总数的一半加 1（至少留一个任务自己完成），A2 和 B1 是一半，B2 是四分之一，C1 是 0，都向下取整。按任务计算，同一任务反复看只算一个。`free` 为真时不受限制，已经过的关不会收回
+- 完成练习时在同一事务中写入 `learning_instances.passed`。超出限制仍可完成并得到反馈，但 `passed` 为 `false`，闯关地图不解锁下一关
+
+## 17. 对话难度
+
+难度写在 `learning_instances.level`，一次练习中不变。情景和任务不随难度变化，变化的是下面几项：
+
+| 难度 | 每句最多词数 | 每次回复最多词数 | AI 怎么聊 |
+|---|---|---|---|
+| A1 | 10 | 25 | 一次只问一件事，听不懂就换更简单的说法或给两个选项 |
+| A2 | 14 | 40 | 一次一个简单问题，没听懂会换个说法 |
+| B1 | 20 | 60 | 问开放问题，追问理由或细节 |
+| B2 | 28 | 80 | 追问、表示怀疑，加一个小意外 |
+| C1 | 40 | 120 | 反驳，加一个需要应对的突发问题 |
+
+- A1 到 B2 允许偶尔用一个高一级的词。规则定义在 `DialogueLevel`，每一轮都随系统提示词发送，并在用户消息末尾重复一次
+- 回复超出词数上限 20% 以上时，把原回复连同上限发回模型，要求换成更短更简单的说法，最多一次。只采用新的文字，任务进度以第一次回复为准；第二次失败或没有变短时保留第一次的回复。第一次调用已超过时限的一半时不再重说
+- 程序只检查句子和回复的长度，用词是否合适由模型按提示词控制
+- 提示和学习反馈也使用这次练习的难度
+
+`POST /study-map/{scenarioId}` 的请求体 `{ "level": "B1" }` 可省略：
+
+- 有进行中的练习：难度相同或省略时继续；难度不同时放弃原练习，按新难度重新开始
+- 已过关且省略难度：返回最近一次过关的练习，用于回看
+- 其他情况：按所选难度新建练习
+
+情景中按难度准备的内容分三档：`basic`（A1、A2）、`middle`（B1、B2）、`high`（C1）。
+
+- 开场白：取所选难度那一档；没有时用建议难度那一档
+- 预习：`GET /scenarios/{id}/prep?level=B1` 只返回该档和不分难度（`band` 为 `null`）的素材，不传 `level` 时返回全部
+- 小插曲：B1 及以上的练习按练习编号从 `surprises` 中固定选一个发给模型，同一次练习中不变；A1、A2 不发
+
+`GET /study-map` 的每一关带有 `level`（进行中练习的难度）、`runningId`（进行中练习的编号）和 `passedLevels`（通过的难度）。任一难度过关即解锁同一座岛的下一关。
+
+## 18. 新建与编辑情景
+
+| 接口 | 用途 |
+|---|---|
+| `GET /admin/scenarios/generate` | `{ "sample": true }` 表示没有接入模型，起草只会返回固定示例 |
+| `POST /admin/scenarios/generate` | 起草情景和预习素材，存为草稿。请求体 `{ "title": "银行开户", "idea": "第一次去银行开账户", "place": "interview" }`，`place` 可省略 |
+| `POST /admin/scenarios`、`PUT /admin/scenarios/{id}` | 保存管理员填写的内容 |
+
+草稿 `draft` 的主要字段：
+
+```json
+{
+  "difficulty": "A2",
+  "openings": { "basic": "Hello!", "middle": "Good morning. How can I help?", "high": "Do take a seat." },
+  "boundary": "只聊开户和手续费，不推荐理财产品。",
+  "surprises": ["打印机坏了，要等十分钟。"],
+  "tasks": [
+    { "key": "askedFee", "label": "询问手续费", "description": "学习者问到了手续费", "example": "Is there a monthly fee?", "optional": false }
+  ]
+}
+```
+
+- `difficulty` 是建议难度，它所在那一档的开场白必填，其余两档可省略
+- 任务 1 到 6 个，至少一个必做；新任务的 `key` 传 `null`，由服务端分配，之后不变
+- 规则、初始状态和完成条件由 `ScenarioRules` 从这些字段生成，接口不再收发 JSON 设定。旧版本中没有对应字段的设置在保存时保留
+- 模型返回的内容和手工填写的内容用同样的规则检查，不合格时返回 `AI_UNAVAILABLE`，不会写入数据库
+- 名称至少 2 个字且不能全是数字或符号，`idea` 至少 8 个字，否则返回 `VALIDATION_ERROR`，不调用模型
+- 模型认为内容无法变成一段对话时返回 `IDEA_UNCLEAR`，`message` 说明缺什么，不保存草稿
 
 ## Document History
 

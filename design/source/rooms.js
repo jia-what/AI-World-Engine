@@ -71,7 +71,7 @@ const board = (x, y, w, h, z, { rows = 5, bg = '#2e3b3c', hue = '#f2c65a', frame
 const till = (x, y, z, c = '#4d7347') => group(() => { box(0, 0, 0, 0.5, 0.18, 0.42, c, K.METAL, 0.04); const b = box(0, 0.16, -0.08, 0.44, 0.28, 0.24, c, K.METAL, 0.05); b.rotation.x = -0.18; box(0, 0.42, -0.14, 0.34, 0.16, 0.08, GOLD, K.METAL, 0.03); box(0, 0.45, -0.1, 0.26, 0.1, 0.02, '#fff8e6', K.PLASTER, 0.01); for (let i = 0; i < 3; i++) for (let j = 0; j < 4; j++) ball(-0.13 + j * 0.087, 0.22 + i * 0.065, 0.075 - i * 0.012, 0.024, i === 2 ? '#c9452d' : '#fbf4e4', K.PLASTER) }, x, y, z)
 
 // ---- the rooms
-const rooms = {
+export const rooms = {
   coffee() {
     shell({ wall: '#f0dcb2', panel: '#4b8580', trim: '#356560', floor: '#b07a4c', wins: [[2.75, 1.2, 1.9, 1.55, false, 3, 2]], frame: '#f6ecd4' })
     vase(2.2, 1.18, Z + 0.32, '#c9503c', 0.9); vase(3.25, 1.18, Z + 0.32, '#e3b04c', 0.8, ['#f3efe2', '#e98a9a'])
@@ -226,3 +226,4 @@ export const street = (W, H) => {
   return shot(scene, cam, W, H, { center: [0, 2, -8], extent: 34, kuwahara: [1.5, 5], uniforms: { sun: new T.Vector2(0.86, 0.9) }, nodes: { glow: [] } })
 }
 export const NAMES = Object.keys(rooms)
+export const parts = { shell, lamp, globe, counter, shelf, books, bottles, jars, clock, picture, scenery, rug, drapes, vase, palm, trunkcase, papers, board, light: (spot) => glow.push(spot) }

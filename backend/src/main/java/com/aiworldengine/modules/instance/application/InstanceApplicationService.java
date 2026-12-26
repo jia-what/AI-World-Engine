@@ -9,12 +9,14 @@ import com.aiworldengine.modules.instance.infrastructure.LearningFeedbackMapper;
 import com.aiworldengine.modules.instance.infrastructure.LearningInstanceEntity;
 import com.aiworldengine.modules.instance.infrastructure.LearningInstanceMapper;
 import com.aiworldengine.modules.instance.application.feedback.LearningFeedbackService;
+import com.aiworldengine.modules.runtime.domain.DialogueLevel;
 import com.aiworldengine.modules.runtime.domain.ProposalValidator;
 import com.aiworldengine.modules.runtime.domain.WorldRuntime;
 import com.aiworldengine.modules.scenario.infrastructure.ScenarioMapper;
 import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.json.JsonSupport;
 import com.aiworldengine.shared.security.SecurityUtils;
+import com.aiworldengine.shared.web.Paging;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -61,8 +63,9 @@ public class InstanceApplicationService {
         this.worldRuntime = worldRuntime;
     }
 
+    /** @param level the difficulty the learner chose, or null for the one the scenario suggests */
     @Transactional
-    public Map<String, Object> create(Long scenarioId) {
+    public Map<String, Object> create(Long scenarioId, String level) {
         Long userId = SecurityUtils.currentUser().getUserId();
         Map<String, Object> bundle = this.scenarioMapper.findCurrentVersionBundle(scenarioId);
         if (bundle == null || bundle.isEmpty()) {
@@ -82,6 +85,7 @@ public class InstanceApplicationService {
         instance.setUserId(userId);
         instance.setScenarioId(((Number)bundle.get("scenarioId")).longValue());
         instance.setScenarioVersionId(((Number)bundle.get("versionId")).longValue());
+        instance.setLevel(DialogueLevel.of(level == null ? (String) bundle.get("difficulty") : level).name());
         instance.setLifecycleStatus("active");
         this.learningInstanceMapper.insert(instance);
         InstanceStateEntity state = new InstanceStateEntity();
@@ -91,13 +95,14 @@ public class InstanceApplicationService {
         state.setFactsJson(factsJson);
         state.setCompletionStatus(completionStatus);
         this.instanceStateMapper.insert(state);
+        String openingText = this.openingText(bundle, DialogueLevel.of(instance.getLevel()));
         CommittedEventEntity opening = new CommittedEventEntity();
         opening.setInstanceId(instance.getId());
         opening.setTurnId(null);
         opening.setSequenceNo(0);
         opening.setEventType("OPENING");
         opening.setInputText(null);
-        opening.setPresentationText(String.valueOf(bundle.get("openingText")));
+        opening.setPresentationText(openingText);
         opening.setAcceptedEffectsJson("{}");
         opening.setStateVersionAfter(0);
         this.committedEventMapper.insert(opening);
@@ -105,27 +110,27 @@ public class InstanceApplicationService {
         data.put("instanceId", instance.getId());
         data.put("scenarioId", instance.getScenarioId());
         data.put("scenarioVersionId", instance.getScenarioVersionId());
+        data.put("level", instance.getLevel());
         data.put("lifecycleStatus", instance.getLifecycleStatus());
         data.put("stateVersion", 0);
-        data.put("openingText", bundle.get("openingText"));
+        data.put("openingText", openingText);
         data.put("communicationGoal", bundle.get("communicationGoal"));
         data.put("taskProgress", this.jsonSupport.toMap(taskProgressJson));
         data.put("facts", this.jsonSupport.toMap(factsJson));
         return data;
     }
 
-    public Map<String, Object> list(String status, int page) {
-        if (page < 1) {
-            throw new BusinessException("VALIDATION_ERROR", "页码必须为正整数");
-        }
+    /** The first line fits the chosen difficulty when the scenario has one for it. */
+    private String openingText(Map<String, Object> bundle, DialogueLevel level) {
+        return this.jsonSupport.readTree((String) bundle.get("rulesJson")).path("openings").path(level.band())
+                .asText(String.valueOf(bundle.get("openingText")));
+    }
+
+    public Map<String, Object> list(String status, Paging paging) {
         Long userId = SecurityUtils.currentUser().getUserId();
-        long offset = (page - 1L) * HISTORY_PAGE_SIZE;
-        List<Map<String, Object>> items = this.learningInstanceMapper.listByUser(
-                userId, status, HISTORY_PAGE_SIZE + 1, offset);
-        boolean hasMore = items.size() > HISTORY_PAGE_SIZE;
         return Map.of(
-                "items", hasMore ? List.copyOf(items.subList(0, HISTORY_PAGE_SIZE)) : items,
-                "hasMore", hasMore
+                "items", this.learningInstanceMapper.listByUser(userId, status, paging.size(), paging.offset()),
+                "total", this.learningInstanceMapper.countByUser(userId, status)
         );
     }
 
@@ -147,7 +152,9 @@ public class InstanceApplicationService {
         data.put("scenarioId", instance.getScenarioId());
         data.put("title", version == null ? null : version.get("title"));
         data.put("place", version == null ? null : version.get("place"));
+        data.put("level", instance.getLevel());
         data.put("lifecycleStatus", instance.getLifecycleStatus());
+        data.put("passed", instance.getPassed());
         data.put("stateVersion", state.getStateVersion());
         data.put("communicationGoal", version == null ? null : version.get("communicationGoal"));
         data.put("learnerRole", version == null ? null : version.get("learnerRole"));
@@ -256,7 +263,7 @@ public class InstanceApplicationService {
                 ? ""
                 : String.valueOf(version.get("communicationGoal"));
         try {
-            this.learningFeedbackService.generateAfterComplete(instanceId, title, goal, events);
+            this.learningFeedbackService.generateAfterComplete(instanceId, title, goal, instance.getLevel(), events);
         } catch (RuntimeException ex) {
             log.warn("Learning feedback generation failed after complete instanceId={}: {}", instanceId, ex.getMessage());
         }

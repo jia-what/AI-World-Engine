@@ -10,6 +10,8 @@ export type CalendarView = {
 
 export type Step = {
   number: number
+  /** Where the house stands on the map, 1 to 6 along the road */
+  plot: number
   scenarioId: number
   title: string
   goal: string
@@ -19,18 +21,31 @@ export type Step = {
   /** Building on the map */
   place: string
   tasks: { label: string; done: boolean }[]
+  /** Difficulty of the conversation in progress */
+  level: string | null
+  /** Difficulties this scenario was passed at */
+  passedLevels: string[]
 }
 
-export type StudyPath = {
-  id: string
-  title: string
-  difficulty: string
+export type Season = 'spring' | 'summer' | 'autumn' | 'winter'
+export type Island = { season: Season; title: string; steps: Step[] }
+/** One big map with an island for every season */
+export type Chapter = { id: number; title: string; islands: Island[] }
+
+/** The map as the administrator arranges it. `open` is false while a scenario is taken down. */
+export type PlacedHouse = { plot: number; scenarioId: number; title: string; place: string; open: boolean }
+export type WholeMap = {
+  /** Number of the last save. An arrangement made from an older map is refused. */
   revision: number
-  published: boolean
-  steps: Step[]
+  chapters: { id: number; title: string; islands: { season: Season; title: string; houses: PlacedHouse[] }[] }[]
+  /** Published scenarios that have no plot yet */
+  waiting: { scenarioId: number; title: string; place: string }[]
 }
-
-export type PathDraft = Omit<StudyPath, 'id' | 'steps'> & { scenarioIds: number[] }
+export type MapDraft = {
+  revision: number
+  /** `id` is null for a chapter that is opened now. A chapter that is missing is given up. */
+  chapters: { id: number | null; title: string; islands: { title: string; houses: { plot: number; scenarioId: number }[] }[] }[]
+}
 
 export async function attendance(submit = false) {
   return (await http.request<ApiEnvelope<CalendarView>>({
@@ -38,16 +53,19 @@ export async function attendance(submit = false) {
   })).data.data
 }
 
-export async function studyPaths(admin = false) {
-  return (await http.get<ApiEnvelope<StudyPath[]>>(admin ? '/admin/study-paths' : '/study-paths')).data.data
+export async function studyMap() {
+  return (await http.get<ApiEnvelope<Chapter[]>>('/study-map')).data.data
 }
 
-export async function enterStep(id: string, scenarioId: number) {
-  return (await http.post<ApiEnvelope<number>>(`/study-paths/${id}/steps/${scenarioId}`)).data.data
+/** Another level than that of the conversation in progress starts again. Without one a passed step opens its last conversation. */
+export async function enterStep(scenarioId: number, level?: string) {
+  return (await http.post<ApiEnvelope<number>>(`/study-map/${scenarioId}`, level && { level })).data.data
 }
 
-export async function savePath(id: string, data: PathDraft) {
-  return (await http.request<ApiEnvelope<string>>({
-    method: id ? 'PUT' : 'POST', url: '/admin/study-paths' + (id ? '/' + id : ''), data,
-  })).data.data
+export async function wholeMap() {
+  return (await http.get<ApiEnvelope<WholeMap>>('/admin/study-map')).data.data
+}
+
+export async function saveMap(draft: MapDraft) {
+  return (await http.put<ApiEnvelope<WholeMap>>('/admin/study-map', draft)).data.data
 }

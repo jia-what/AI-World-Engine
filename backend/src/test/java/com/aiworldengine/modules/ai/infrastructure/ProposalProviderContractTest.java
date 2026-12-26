@@ -1,5 +1,6 @@
 package com.aiworldengine.modules.ai.infrastructure;
 
+import com.aiworldengine.modules.runtime.domain.DialogueLevel;
 import com.aiworldengine.modules.runtime.domain.ProposalValidator;
 import com.aiworldengine.modules.runtime.domain.port.ProposalProvider;
 import com.aiworldengine.shared.error.BusinessException;
@@ -30,7 +31,7 @@ class ProposalProviderContractTest {
         server.expect(requestTo("https://model.example.test/chat/completions"))
                 .andRespond(withSuccess(json.write(Map.of("choices", List.of(Map.of("message", Map.of("content", output))))), MediaType.APPLICATION_JSON));
         var provider = new LlmProposalProvider(props, builder.build(), json);
-        var proposal = provider.propose(new ProposalProvider.ProposalContext(1L, "{}", "{}", "[]", "hi"));
+        var proposal = provider.propose(new ProposalProvider.ProposalContext(1L, "{}", "{}", "[]", "hi", DialogueLevel.A2));
         assertEquals("{}", proposal.lightweightHintsJson());
         assertEquals("PROPOSAL_REJECTED", assertThrows(BusinessException.class,
                 () -> validator.validate(proposal, "{}", "{}", "{}")).getCode());
@@ -46,7 +47,7 @@ class ProposalProviderContractTest {
         String status = "in_progress";
         for (String input : List.of("Hello, I want to check in.", "My name is Alice.", "Here is my passport.")) {
             String state = json.write(Map.of("taskProgress", json.readTree(progress), "facts", json.readTree(facts), "completionStatus", status));
-            var proposal = provider.propose(new ProposalProvider.ProposalContext(1L, "{}", state, "[]", input));
+            var proposal = provider.propose(new ProposalProvider.ProposalContext(1L, "{}", state, "[]", input, DialogueLevel.A2));
             var accepted = validator.validate(proposal, progress, facts, rules);
             progress = accepted.taskProgressJson();
             facts = accepted.factsJson();

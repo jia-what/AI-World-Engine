@@ -1,7 +1,7 @@
 <template>
   <div class="menu-box" @keydown.esc="open = false" @focusout="onBlur">
     <button type="button" class="toon-panel" :aria-expanded="open" aria-label="我的菜单" @click="open = !open">
-      <ToonIcon name="flag" :size="28" :weight="2" fill="#f6d987" /><strong>{{ auth.level || '我' }}</strong>
+      <img :src="stampPicture(auth.stamp)" alt="" /><strong>{{ auth.level || '我' }}</strong>
     </button>
     <nav v-if="open" class="toon-card menu" aria-label="我的菜单" @click="open = false">
       <p>{{ auth.username }}</p>
@@ -19,7 +19,7 @@
 import { ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
-import ToonIcon from './ToonIcon.vue'
+import { stampPicture } from './stamps'
 
 const auth = useAuthStore()
 const router = useRouter()
@@ -36,6 +36,8 @@ function logout() {
 
 <style scoped>
 .menu-box { position: relative; pointer-events: auto }
+.toon-panel { padding-left: 8px }
+.toon-panel img { width: 44px; height: 36px; object-fit: cover; border: 2.5px solid var(--ink); border-radius: 9px 8px 10px 7px }
 .menu { position: absolute; left: 0; top: 68px; z-index: 5; display: grid; min-width: 250px; padding: 14px }
 .menu p { margin: 0; padding: 2px 12px 8px; color: var(--soft); overflow-wrap: anywhere }
 .menu a, .menu button { padding: 8px 12px; font-size: 17px; font-weight: 900; text-align: left; border-radius: 12px }

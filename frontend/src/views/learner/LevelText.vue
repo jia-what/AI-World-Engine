@@ -4,7 +4,7 @@
       <template v-if="i % 2 === 0">{{ piece }}</template>
       <button v-else-if="now !== undefined" type="button" class="gap" :class="{ now: now === +piece - 1, filled: words[+piece - 1] }"
         :aria-label="`第 ${piece} 空，${words[+piece - 1] ?? '未填'}`" :aria-current="now === +piece - 1 || undefined" @click="$emit('pick', +piece - 1)">{{ words[+piece - 1] ?? piece }}</button>
-      <strong v-else>{{ words[+piece - 1] }}</strong>
+      <strong v-else>{{ words[+piece - 1] ?? `（${piece}）` }}</strong>
     </template>
   </p>
   <p v-else-if="kind === 'notice'" class="note" lang="en">{{ body }}</p>

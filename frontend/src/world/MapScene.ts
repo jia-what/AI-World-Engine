@@ -1,4 +1,4 @@
-import type { Land } from './lands'
+import type { Hour, Land } from './lands'
 import { ease, JOURNEY, SeasonWind } from './SeasonWind'
 
 type Parts = {
@@ -20,6 +20,8 @@ type Passage = { door: Door; into: boolean; start: number; seconds: number; done
 type Walk = { from: number; to: number; start: number; seconds: number }
 type Journey = {
   land: Land
+  /** The light in which he sets out */
+  from: Hour
   slot: number
   direction: 1 | -1
   start: number
@@ -114,7 +116,7 @@ export class MapScene {
       onArrive()
       return
     }
-    this.journey = { land, slot, direction, start: performance.now(), swapped: false, arrived: false, onSwap, onArrive }
+    this.journey = { land, from: this.land.hour, slot, direction, start: performance.now(), swapped: false, arrived: false, onSwap, onArrive }
   }
 
   /** One movement: while he walks to the house the camera already heads for the door, until its light fills the screen. */
@@ -299,8 +301,8 @@ export class MapScene {
     if (this.calm) return
     if (this.covered) this.wind.clear()
     else {
-      const gust = journey && { season: journey.land.wind, direction: journey.direction, seconds }
-      this.wind.draw(now, this.land.wind, gust, width, height)
+      const gust = journey && { to: journey.land, from: journey.from, direction: journey.direction, seconds }
+      this.wind.draw(now, this.land, gust, width, height)
       // The gust passes in front of the buttons, the drifting leaves behind them.
       this.parts.wind.style.zIndex = gust && seconds < 3 ? '350' : '250'
     }

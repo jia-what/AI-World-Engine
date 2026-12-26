@@ -26,16 +26,17 @@
                 <circle cx="44" cy="45" r="36" /><circle cx="44" cy="45" r="25" />
                 <path d="M84 27q9-7 18 0t18 0 18 0M86 39q9-7 18 0t18 0 18 0M86 51q9-7 18 0t18 0 18 0M84 63q9-7 18 0t18 0 18 0" />
               </svg>
-              <b class="grade">{{ difficulty }}</b>
+              <b class="grade">{{ auth.isAuthenticated ? difficulty : suggested }}</b>
               <span class="stamp"><img v-if="place" :src="picture(`p-${placeKey(place)}`)" alt="" draggable="false" /></span>
             </div>
             <dl v-if="detail">
               <div><dt>你的角色</dt><dd lang="en">{{ detail.learnerRole }}</dd></div>
               <div><dt>AI 角色</dt><dd lang="en">{{ detail.aiRole }}</dd></div>
-              <div><dt>难度和主题</dt><dd>{{ detail.difficulty }}，<span lang="en">{{ detail.topic }}</span></dd></div>
+              <div><dt>建议难度和主题</dt><dd>{{ detail.difficulty }}，<span lang="en">{{ detail.topic }}</span></dd></div>
             </dl>
             <div v-if="detail" class="keys">
-              <button v-if="hasPrep" type="button" class="toon-key is-go" :disabled="creating" @click="router.push(`/scenarios/${scenarioId}/prep`)">先预习</button>
+              <DifficultyPick v-if="auth.isAuthenticated" v-model="difficulty" :disabled="creating" />
+              <button v-if="hasPrep" type="button" class="toon-key is-go" :disabled="creating" @click="router.push(`/scenarios/${scenarioId}/prep?level=${difficulty}`)">先预习</button>
               <button type="button" class="toon-key" :class="{ 'is-go': !hasPrep }" :disabled="creating" @click="start">
                 {{ creating ? '正在进门…' : !auth.isAuthenticated ? '登录后开始练习' : hasPrep ? '直接开始练习' : '开始练习' }}
               </button>
@@ -54,11 +55,14 @@ import { computed, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { createInstance, getScenario, type ScenarioDetail, type ScenarioItem } from '../../api/learning'
+import { getLevelOverview } from '../../api/levelTest'
 import { getPrep } from '../../api/prep'
 import { useAuthStore } from '../../stores/auth'
+import { usualDifficulty } from '../../world/difficulty'
 import { loadPicture, picture } from '../../world/pictures'
 import { placeKey, roomOf } from '../../world/places'
 import ToonIcon from '../../world/ToonIcon.vue'
+import DifficultyPick from './DifficultyPick.vue'
 
 /** `item` is what the card on the line already shows; `origin` tells where that card hangs. */
 const props = defineProps<{ scenarioId: number; item?: ScenarioItem; origin: () => DOMRect | undefined }>()
@@ -74,7 +78,8 @@ const hasPrep = ref(false)
 const error = ref('')
 const creating = ref(false)
 const title = computed(() => detail.value?.title ?? props.item?.title ?? '')
-const difficulty = computed(() => detail.value?.difficulty ?? props.item?.difficulty ?? '')
+const suggested = computed(() => detail.value?.difficulty ?? props.item?.difficulty ?? '')
+const difficulty = computed({ get: () => usualDifficulty(suggested.value), set: (value) => { auth.practiceLevel = value } })
 const place = computed(() => detail.value?.place ?? props.item?.place ?? '')
 const sharp = ref(false)
 const photo = computed(() => picture(sharp.value ? roomOf(place.value) : roomOf(place.value).replace('room-', 'card-')))
@@ -83,10 +88,12 @@ async function load() {
   error.value = ''
   try {
     // Preparation is optional: practice stays available when it cannot be loaded.
-    const [res, prep] = await Promise.all([
+    const [res, prep, test] = await Promise.all([
       getScenario(String(props.scenarioId)), auth.isAuthenticated ? getPrep(String(props.scenarioId)).catch(() => null) : null,
+      auth.isAuthenticated && !auth.level ? getLevelOverview().catch(() => null) : null,
     ])
     hasPrep.value = Boolean(prep?.items.length)
+    if (test?.latest) auth.level = test.latest.level
     detail.value = res.data
     // The large picture is the room behind the conversation, so practice can begin inside the photograph.
     loadPicture(roomOf(res.data.place)).then(() => { sharp.value = true }, () => {})
@@ -142,7 +149,7 @@ async function start() {
   if (!auth.isAuthenticated) return void router.push({ name: 'login', query: { redirect: route.fullPath } })
   creating.value = true
   try {
-    const { data } = await createInstance(props.scenarioId)
+    const { data } = await createInstance(props.scenarioId, difficulty.value)
     import('./InteractionView.vue').catch(() => {})
     if (!calm) await walkIn()
     await router.push(`/instances/${data.instanceId}`)

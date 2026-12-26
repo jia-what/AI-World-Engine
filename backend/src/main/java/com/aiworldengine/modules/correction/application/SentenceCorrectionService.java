@@ -9,6 +9,7 @@ import com.aiworldengine.modules.review.application.ReviewService;
 import com.aiworldengine.modules.review.domain.AnswerText;
 import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.json.JsonSupport;
+import com.aiworldengine.shared.web.Paging;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
 import java.util.regex.Pattern;
@@ -18,7 +19,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 @Service
 public class SentenceCorrectionService {
-    private static final int PAGE_SIZE = 20;
     private static final int MAX_RESULT_LENGTH = 1000;
     private static final Pattern ENGLISH_LETTER = Pattern.compile("[a-zA-Z]");
     private static final String SYSTEM_PROMPT = """
@@ -106,16 +106,8 @@ public class SentenceCorrectionService {
         reviews.remove(userId, ReviewService.CORRECTION, id);
     }
 
-    public HistoryPage list(Long userId, Long beforeId) {
-        if (beforeId != null && beforeId <= 0) {
-            throw new BusinessException("VALIDATION_ERROR", "历史记录游标无效");
-        }
-        List<SentenceCorrection> records = mapper.list(userId, beforeId, PAGE_SIZE + 1);
-        if (records.size() <= PAGE_SIZE) {
-            return new HistoryPage(records, null);
-        }
-        List<SentenceCorrection> page = List.copyOf(records.subList(0, PAGE_SIZE));
-        return new HistoryPage(page, page.get(PAGE_SIZE - 1).id());
+    public HistoryPage list(Long userId, Paging paging) {
+        return new HistoryPage(mapper.list(userId, paging.size(), paging.offset()), mapper.count(userId));
     }
 
     private Draft askModel(String original, String precedingLine) {
@@ -145,6 +137,6 @@ public class SentenceCorrectionService {
     private record Draft(String correctedText, String explanation, String source) {
     }
 
-    public record HistoryPage(List<SentenceCorrection> items, Long nextBeforeId) {
+    public record HistoryPage(List<SentenceCorrection> items, int total) {
     }
 }

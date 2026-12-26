@@ -6,7 +6,7 @@ public interface InstanceTruthRepository {
     CommitResult complete(CompletionCommand command);
 
     record CompletionCommand(Long instanceId, int expectedStateVersion, String taskProgressJson,
-                             String factsJson, String acceptedEffectsJson) {
+                             String factsJson, String acceptedEffectsJson, boolean passed) {
     }
 
     public record CommitResult(Long eventId, int sequenceNo, int stateVersion) {

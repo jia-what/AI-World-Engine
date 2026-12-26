@@ -1,8 +1,9 @@
 // The places a scenario can happen in. Fronts face +z; each stands on about 9 x 8 units.
 import * as T from 'three'
-import { K, rnd, reseed, group, mesh, many, box, cyl, ball, plate, sweep, cloth, leaves, treeShape, pineShape, bushShape, plant, shrub, rockGeo, stoneWall, terrace, gable, chimney, win, door, awning, timber, quoins, house, BUSH, lantern, barrel, crate, pot, chair, table, bench, fence, board, ivy, blooms, GREEN, OLIVE, DEEP, RED, GOLD } from './kit.js'
+import { K, rnd, reseed, group, mesh, many, box, cyl, ball, plate, sweep, cloth, leaves, treeShape, pineShape, bushShape, plant, shrub, rockGeo, stoneWall, terrace, gable, chimney, win, door, awning, timber, quoins, house, BUSH, lantern, lamp, barrel, crate, pot, chair, table, bench, fence, board, ivy, blooms, GREEN, OLIVE, DEEP, RED, GOLD } from './kit.js'
 import { mix, noise } from './engine.js'
 import { homes } from './homes.js'
+import { hour } from './hours.js'
 const ring = (R, r, c, kind, x, y, z, arc = 6.2832) => mesh(new T.TorusGeometry(R, r, 10, 36, arc), c, kind, x, y, z)
 const stroke = (pts, r, c, kind = K.WOOD) => mesh(sweep(pts, () => r, { seg: 10, steps: 30 }), c, kind)
 const TREE = treeShape(41, { n: 4200, size: 0.4 }), TREE2 = treeShape(57, { n: 4200, size: 0.4, pal: OLIVE, wide: 0.85 }), PINE = pineShape(23)
@@ -115,6 +116,7 @@ export const places = {
   },
   /** An empty plot: where the next scenario will be built. */
   plot() {
+    if (hour.v !== 'day') { lantern(1.45, 1.6, 0.9, 1.3, 1.25); lamp(0, 1.8, 1.8, 5.5, 0.6) }
     terrace(-1.0, 1.0, 2.4, 4.2); fence([[-3.2, 2.2], [-3.2, -1.8], [3.2, -1.8], [3.2, 2.2]]); fence([[-3.2, 2.2], [-1.1, 2.2]]); fence([[1.1, 2.2], [3.2, 2.2]]); group(() => { for (const s of [-1, 1]) cyl(s * 0.75, 0, 0, 0.07, 0.09, 2.0, '#74492f', K.WOOD, 10); box(0, 0.95, 0.06, 1.9, 1.0, 0.1, '#b98a5c'); for (const y of [1.27, 1.6]) box(0, y, 0.12, 1.88, 0.02, 0.02, '#8c6240'); box(0, 1.17, 0.14, 0.14, 0.55, 0.05, CREAM, K.WOOD, 0.02); box(0, 1.375, 0.14, 0.55, 0.14, 0.05, CREAM, K.WOOD, 0.02) }, 0, 0, 0.3); crate(-1.9, -0.3, 0.7, 0.3); crate(-1.2, -0.75, 0.55, -0.3); { const l = []; for (let r = 0; r < 3; r++) for (let i = 0; i < 5 - r; i++) l.push({ x: 1.4 + i * 0.34 + r * 0.17, y: 0.16 + r * 0.28, z: -0.6, rx: Math.PI / 2, sx: 0.16, sy: 1.7, sz: 0.16, c: mix('#b98a5c', '#8c6240', rnd()) }); many(new T.CylinderGeometry(1, 1, 1, 14), l, K.WOOD) } shrub(BUSH[1], -3.6, 0, 2.6, 0.6); shrub(BUSH[0], 3.6, 0, 2.6, 0.6); barrel(2.4, 1.2, 0.9)
   },
   ...homes,

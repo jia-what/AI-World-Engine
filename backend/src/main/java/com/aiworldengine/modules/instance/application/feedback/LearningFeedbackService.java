@@ -44,6 +44,7 @@ public class LearningFeedbackService {
             Long instanceId,
             String title,
             String communicationGoal,
+            String level,
             List<CommittedEventEntity> events
     ) {
         this.learningFeedbackMapper.ensurePending(instanceId);
@@ -51,7 +52,7 @@ public class LearningFeedbackService {
         int lease = (int) Math.min(Integer.MAX_VALUE, Math.max(180L, (long) this.aiProperties.getTimeoutMs() / 1000 * 2 + 30));
         if (this.learningFeedbackMapper.claimGeneration(instanceId, token, lease) != 1) return;
         try {
-            generateClaimed(instanceId, title, communicationGoal, events, token);
+            generateClaimed(instanceId, title, communicationGoal, level, events, token);
         } catch (RuntimeException ex) {
             try {
                 this.learningFeedbackMapper.markGenerationFailed(instanceId, token);
@@ -62,7 +63,7 @@ public class LearningFeedbackService {
         }
     }
 
-    private void generateClaimed(Long instanceId, String title, String communicationGoal,
+    private void generateClaimed(Long instanceId, String title, String communicationGoal, String level,
                                  List<CommittedEventEntity> events, String token) {
         List<String> learnerLines = extractLearnerLines(events);
         LearningFeedbackDraft fallback = RuleBasedLearningFeedback.fromTranscript(title, communicationGoal, learnerLines);
@@ -70,7 +71,7 @@ public class LearningFeedbackService {
         if ("llm".equalsIgnoreCase(this.aiProperties.getProvider())) {
             long started = System.currentTimeMillis();
             try {
-                LearningFeedbackDraft fromModel = this.askModel(title, communicationGoal, events, learnerLines);
+                LearningFeedbackDraft fromModel = this.askModel(title, communicationGoal, level, events, learnerLines);
                 LearningFeedbackDraft sanitized = LearningFeedbackSanitizer.retainQuotedLearnerLines(fromModel, learnerLines);
                 if (sanitized != null && !sanitized.improvements().isEmpty()) {
                     draft = sanitized;
@@ -114,10 +115,11 @@ public class LearningFeedbackService {
     private LearningFeedbackDraft askModel(
             String title,
             String communicationGoal,
+            String level,
             List<CommittedEventEntity> events,
             List<String> learnerLines
     ) {
-        String raw = this.chatClient.completeJson(systemPrompt(), userPrompt(title, communicationGoal, events, learnerLines));
+        String raw = this.chatClient.completeJson(systemPrompt(level), userPrompt(title, communicationGoal, events, learnerLines));
         String json = extractJson(raw);
         JsonNode root = this.jsonSupport.readTree(json);
         String summary = root.path("goalCompletionSummary").asText("");
@@ -177,9 +179,10 @@ public class LearningFeedbackService {
                 .toList();
     }
 
-    private static String systemPrompt() {
+    private static String systemPrompt(String level) {
         return """
-                You are an English tutor for A2-B1 learners reviewing a finished role-play.
+                You are an English tutor reviewing a finished role-play of a learner at CEFR level %s.
+                Suggest alternatives this learner can use, at most one level higher.
                 Output a single JSON object only, no markdown.
                 Shape:
                 {
@@ -198,7 +201,7 @@ public class LearningFeedbackService {
                 - Focus on politeness, clarity, and task-related English
                 - Do not mention pronunciation
                 - This is practice advice, not a test score
-                """;
+                """.formatted(level);
     }
 
     private static String userPrompt(

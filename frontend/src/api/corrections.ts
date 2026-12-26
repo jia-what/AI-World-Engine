@@ -19,10 +19,8 @@ export async function setCorrectionReview(id: number, inReview: boolean) {
   await http.request({ method: inReview ? 'POST' : 'DELETE', url: `/corrections/${id}/review` })
 }
 
-export async function listCorrections(beforeId: number | null) {
-  const { data } = await http.get<ApiEnvelope<{
-    items: SentenceCorrection[]
-    nextBeforeId: number | null
-  }>>('/corrections', { params: beforeId === null ? undefined : { beforeId } })
-  return data
+export async function listCorrections(page: number, size: number) {
+  return (await http.get<ApiEnvelope<{ items: SentenceCorrection[]; total: number }>>('/corrections', {
+    params: { page, size },
+  })).data.data
 }

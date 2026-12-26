@@ -2,37 +2,37 @@
   <div ref="view" class="view" @wheel.passive="onWheel" @pointerdown="onDown" @pointermove="onMove"
     @pointerup="held = null" @pointercancel="held = null">
     <div ref="pano" class="pano">
-      <div v-for="m in mounted" :key="m" class="set" :class="{ hidden: m !== map }" :inert="m !== map">
-        <img class="land" :src="picture(landOf(m).picture)" :alt="`${mapName(m)}，情景沿小路排开`" decoding="sync" draggable="false" />
+      <div v-for="m in mounted" :key="m" class="set" :class="[landOf(m).hour, { hidden: m !== map }]" :inert="m !== map">
+        <img class="land" :src="picture(landOf(m).picture)" :alt="`${nameOf(m)}，情景沿小路排开`" decoding="sync" draggable="false" />
 
         <template v-for="level in levelsOn(m)" :key="level.key">
           <!-- The house is only a larger target for the mouse; the sign is the real button. -->
           <div class="place" :class="[level.state, { on: level.index === selected }]" :style="houseStyle(level)">
-            <img :src="picture(`p-${placeKey(level.step.place)}`)" alt="" draggable="false" />
+            <img :src="picture(houseOf(level))" alt="" draggable="false" />
             <i @click="pick(level)" />
           </div>
           <button type="button" class="spot" :class="[level.state, { on: level.index === selected }]" :style="signStyle(level)"
             :aria-pressed="level.index === selected" :aria-label="`${level.step.title}，${STATES[level.state]}`"
             @click="pick(level)">
-            <span class="sign" :class="{ bob: level.state === 'next' }">
+            <span class="sign" :class="{ bob: level.index === selected }">
               <ToonIcon :name="ICONS[level.state]" :size="17" :weight="3.6" />{{ level.step.title }}
             </span>
           </button>
         </template>
 
         <template v-if="siteOn(m) !== null">
-          <div class="place site" :style="box(m, siteOn(m)!)"><img :src="picture('p-plot')" alt="" draggable="false" /></div>
+          <div class="place site" :style="box(m, siteOn(m)!)"><img :src="picture(lit('p-plot', m))" alt="" draggable="false" /></div>
           <div class="spot site" :style="signAt(m, siteOn(m)!, SITE_TOP)"><span class="sign">新情景准备中</span></div>
         </template>
 
-        <button v-if="m + 1 < maps" type="button" class="post" :aria-label="`沿路走去${mapName(m + 1)}`" @click="follow(m + 1)">
-          <img :src="picture('post')" alt="" draggable="false" /><span>{{ mapName(m + 1) }}</span>
+        <button v-if="m + 1 < maps" type="button" class="post" :aria-label="`沿路走去${signTo(m, m + 1)}`" @click="follow(m + 1)">
+          <img :src="picture(lit('post', m))" alt="" draggable="false" /><span :style="{ '--letters': signTo(m, m + 1).length }">{{ signTo(m, m + 1) }}</span>
         </button>
-        <button v-if="m > 0" type="button" class="post back" :aria-label="`沿路走回${mapName(m - 1)}`" @click="follow(m - 1)">
-          <img :src="picture('post')" alt="" draggable="false" /><span>{{ mapName(m - 1) }}</span>
+        <button v-if="m > 0" type="button" class="post back" :aria-label="`沿路走回${signTo(m, m - 1)}`" @click="follow(m - 1)">
+          <img :src="picture(lit('post', m))" alt="" draggable="false" /><span :style="{ '--letters': signTo(m, m - 1).length }">{{ signTo(m, m - 1) }}</span>
         </button>
       </div>
-      <div ref="hero" class="hero" aria-hidden="true">
+      <div ref="hero" class="hero" :class="landOf(map).hour" aria-hidden="true">
         <img class="still" :src="picture('wait')" alt="" draggable="false" />
         <img :src="picture('walk-r')" alt="" draggable="false" />
         <img :src="picture('walk-l')" alt="" draggable="false" />
@@ -41,13 +41,14 @@
   </div>
   <canvas ref="wind" class="wind" aria-hidden="true" />
   <i ref="light" class="light" aria-hidden="true" />
-  <p ref="title" class="arrive" aria-hidden="true">{{ mapName(map) }}</p>
+  <p ref="title" class="arrive" aria-hidden="true">{{ arrival }}</p>
   <button v-if="moving" type="button" class="skip" @click="scene?.skip()"><span>点一下跳过</span></button>
 </template>
 
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
-import { landOf, LEVELS_PER_MAP, mapCount, mapName } from './lands'
+import type { Chapter } from '../api/study'
+import { chapterNumber, chapterOf, hourOf, inLight, ISLANDS, islandAt, landOf, PLOTS } from './lands'
 import { firstStop, type Level } from './levels'
 import { MapScene, type Door } from './MapScene'
 import { loadPictures, picture } from './pictures'
@@ -55,6 +56,7 @@ import { placeKey, PLACES, SITE_TOP } from './places'
 import ToonIcon from './ToonIcon.vue'
 
 const props = defineProps<{
+  chapters: Chapter[]
   levels: Level[]
   start: number
   covered: boolean
@@ -76,18 +78,28 @@ const scene = shallowRef<MapScene>()
 
 /** Index of the selected level, or -1 on a map without levels. */
 const selected = ref(props.levels.length ? props.start : -1)
-const map = ref(Math.max(0, Math.floor(selected.value / LEVELS_PER_MAP)))
+const map = ref(props.levels[selected.value]?.map ?? 0)
 /** Visited maps stay in the page, so going back to one is instant. */
 const mounted = ref([map.value])
 const moving = ref(false)
-const maps = computed(() => mapCount(props.levels.length))
+const maps = computed(() => props.chapters.length * ISLANDS)
+
+const nameOf = (m: number) => islandAt(props.chapters, m).title
+const chapterName = (m: number) => `${chapterNumber(chapterOf(m))} ${props.chapters[chapterOf(m)].title}`
+/** What the signpost says: the next island, or the next chapter. */
+const signTo = (from: number, to: number) => (chapterOf(from) === chapterOf(to) ? nameOf(to) : chapterNumber(chapterOf(to)))
+/** The large letters when he arrives */
+const arrival = ref('')
 
 const levelsOn = (m: number) => props.levels.filter((level) => level.map === m)
 
-/** The next free place is shown as a building site, and an empty map gets one as well. */
+/** The free plot after the last house is shown as a building site, and an empty map gets one as well. */
 function siteOn(m: number) {
-  const count = levelsOn(m).length
-  return count < LEVELS_PER_MAP ? count : null
+  const taken = levelsOn(m).map((level) => level.slot)
+  const after = Math.max(-1, ...taken) + 1
+  if (after < PLOTS) return after
+  const gap = taken.findIndex((slot, i) => slot !== i)
+  return gap < 0 ? null : gap
 }
 
 function box(m: number, slot: number) {
@@ -102,9 +114,11 @@ function signAt(m: number, slot: number, top: number) {
 const houseStyle = (level: Level) => box(level.map, level.slot)
 const signStyle = (level: Level) => signAt(level.map, level.slot, PLACES[placeKey(level.step.place)].top)
 
+const lit = (name: string, m: number) => inLight(name, hourOf(chapterOf(m)))
+const houseOf = (level: Level) => lit(`p-${placeKey(level.step.place)}`, level.map)
 function picturesOf(m: number) {
-  const houses = levelsOn(m).map((level) => `p-${placeKey(level.step.place)}`)
-  return [landOf(m).picture, ...(siteOn(m) === null ? houses : [...houses, 'p-plot']), 'post']
+  const houses = levelsOn(m).map(houseOf)
+  return [landOf(m).picture, ...(siteOn(m) === null ? houses : [...houses, lit('p-plot', m)]), lit('post', m)]
 }
 const mount = (m: number) => { if (!mounted.value.includes(m)) mounted.value.push(m) }
 
@@ -158,6 +172,7 @@ async function travel(to: number, level = firstStop(props.levels, to)) {
   mount(to)
   if (!scene.value) return
   await new Promise<void>((arrived) => scene.value!.travel(landOf(to), level?.slot ?? 0, to > map.value ? 1 : -1, () => {
+    arrival.value = chapterOf(to) === chapterOf(map.value) ? nameOf(to) : chapterName(to)
     map.value = to
     selected.value = level?.index ?? -1
   }, arrived))
@@ -201,7 +216,7 @@ onMounted(async () => {
   if (!view.value) return
   scene.value = new MapScene({
     view: view.value, pano: pano.value!, hero: hero.value!, title: title.value!, light: light.value!, wind: wind.value!,
-  }, landOf(map.value), Math.max(0, selected.value) % LEVELS_PER_MAP)
+  }, landOf(map.value), props.levels[selected.value]?.slot ?? 0)
   scene.value.covered = props.covered
   if (props.emerging) void comeOut()
   emit('ready')
@@ -261,10 +276,11 @@ defineExpose({
 .sign svg { flex: none }
 .sign::after { content: ''; position: absolute; left: 50%; top: 100%; width: 3px; height: 11px; margin-left: -1px; background: var(--ink) }
 .done .sign { background-color: #cfe3a4 }
-.next .sign { background-color: var(--red); color: #fff8e6; font-size: 18px }
+.next .sign { background-color: #f6d06a }
 .locked .sign { background-color: #d6cdb6; color: #584d40 }
 .site .sign { background-color: #f6e3ae; font-size: 14px; font-weight: 700 }
-.on .sign { outline: 3px solid #fff; outline-offset: 2px }
+/* Red always marks the level that was picked, whatever its state. */
+.on .sign { background-color: var(--red); color: #fff8e6; font-size: 18px; outline: 3px solid #fff; outline-offset: 2px }
 .bob { animation: bob 1.6s ease-in-out infinite }
 @keyframes bob { 50% { transform: translateY(-6px) } }
 
@@ -283,7 +299,7 @@ defineExpose({
   transition: opacity 0.2s;
 }
 .post img { display: block; width: 100%; height: 100%; transform-origin: 50% 78%; transition: transform 0.4s cubic-bezier(0.2, 2.2, 0.4, 1) }
-.post span { position: absolute; left: 0; right: 6%; top: 35%; transform: translateY(-50%) rotate(1deg); text-align: center; white-space: nowrap }
+.post span { position: absolute; left: 0; right: 6%; top: 35%; font-size: min(1em, calc(5em / var(--letters))); transform: translateY(-50%) rotate(1deg); text-align: center; white-space: nowrap }
 .post.back { left: 6.4%; top: 86%; z-index: 86 }
 .post.back img { transform: scaleX(-1) }
 .post.back span { left: 6%; right: 0; transform: translateY(-50%) rotate(-1deg) }
@@ -294,6 +310,10 @@ defineExpose({
 .hero { position: absolute; aspect-ratio: 1; overflow: hidden; transform-origin: 50% 78%; pointer-events: none }
 .hero img { position: absolute; left: 0; top: 0; width: 1700%; max-width: none; height: 100%; visibility: hidden }
 .hero .still { width: 100% }
+/* He is painted by day. In the evening the light on him changes, and at night the lamps leave a glow around him. */
+.hero.dusk img { filter: sepia(0.35) saturate(1.35) brightness(0.95) }
+.hero.night { background: radial-gradient(closest-side at 50% 72%, #ffcf7a5c, #ffcf7a00) }
+.hero.night img { filter: brightness(0.74) saturate(0.82) }
 
 .wind { position: absolute; inset: 0; z-index: 250; width: 100%; height: 100%; pointer-events: none }
 .arrive {

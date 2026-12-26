@@ -48,8 +48,8 @@ class ReviewFlowTest {
         today = LocalDate.now(ZoneId.of("Asia/Shanghai"));
         db.execute("DROP ALL OBJECTS");
         db.execute("""
-                CREATE TABLE users(id BIGINT PRIMARY KEY, status VARCHAR(16));
-                INSERT INTO users VALUES(7,'active'),(8,'active'),(1,'active'),(2,'active');
+                CREATE TABLE users(id BIGINT PRIMARY KEY, status VARCHAR(16), token_version INT DEFAULT 0);
+                INSERT INTO users(id, status) VALUES(7,'active'),(8,'active'),(1,'active'),(2,'active');
                 CREATE TABLE sentence_corrections(id BIGINT PRIMARY KEY AUTO_INCREMENT, user_id BIGINT NOT NULL,
                     client_request_id CHAR(36) NOT NULL, original_text VARCHAR(500) NOT NULL,
                     corrected_text VARCHAR(1000) NOT NULL, explanation VARCHAR(1000) NOT NULL, source VARCHAR(8) NOT NULL,
@@ -106,13 +106,41 @@ class ReviewFlowTest {
     }
 
     @Test
+    void theSummaryCountsWordsAndSentencesApartAndNamesTheNextDay() throws Exception {
+        call(OWNER, HttpMethod.GET, "/reviews/summary", null)
+                .andExpect(jsonPath("$.data.words").value(0)).andExpect(jsonPath("$.data.sentences").value(0))
+                .andExpect(jsonPath("$.data.nextDate").isEmpty());
+        call(OWNER, HttpMethod.POST, "/corrections", Map.of("clientRequestId", UUID.randomUUID().toString(),
+                "text", "I has a reservation."));
+        long reserve = saveWord(OWNER, "reserve", "预订");
+        saveWord(OWNER, "check in", "办理入住");
+        long later = saveWord(OWNER, "receipt", "收据");
+        db.update("UPDATE review_cards SET due_date=? WHERE item_type='word' AND item_id=?", today.plusDays(4), later);
+        saveWord(STRANGER, "receipt", "收据");
+        call(OWNER, HttpMethod.GET, "/reviews/summary", null)
+                .andExpect(jsonPath("$.data.words").value(2)).andExpect(jsonPath("$.data.sentences").value(1))
+                .andExpect(jsonPath("$.data.reviewedCount").value(0))
+                .andExpect(jsonPath("$.data.nextDate").value(today.plusDays(4).toString()));
+
+        // One word is left, however many sentences wait.
+        long card = db.queryForObject("SELECT id FROM review_cards WHERE item_type='word' AND item_id=?", Long.class, reserve);
+        rate(card, "again", 0).andExpect(jsonPath("$.data.dueCount").value(1));
+        call(OWNER, HttpMethod.GET, "/reviews/summary", null)
+                .andExpect(jsonPath("$.data.words").value(1)).andExpect(jsonPath("$.data.sentences").value(1))
+                .andExpect(jsonPath("$.data.reviewedCount").value(1))
+                .andExpect(jsonPath("$.data.nextDate").value(today.plusDays(1).toString()));
+    }
+
+    @Test
     void outdatedSubmissionCannotScheduleTheSameCardTwice() throws Exception {
         long word = saveWord(OWNER, "reserve", "预订");
         long card = db.queryForObject("SELECT id FROM review_cards WHERE item_id=?", Long.class, word);
         db.update("UPDATE review_cards SET review_count=3, stability=5, difficulty=5, last_review_date=?", today.minusDays(5));
+        call(OWNER, HttpMethod.GET, "/reviews/today", null).andExpect(jsonPath("$.data.items[0].stage").value(1));
         rate(card, "again", 2).andExpect(jsonPath("$.error.code").value("REVIEW_ALREADY_DONE"));
         assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM review_logs", Integer.class));
-        rate(card, "again", 3).andExpect(jsonPath("$.data.nextDate").value(today.plusDays(1).toString()));
+        rate(card, "again", 3).andExpect(jsonPath("$.data.nextDate").value(today.plusDays(1).toString()))
+                .andExpect(jsonPath("$.data.stage").value(0));
         assertEquals(1, db.queryForObject("SELECT lapse_count FROM review_cards", Integer.class));
         rate(card, "perfect", 4).andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
     }
@@ -167,6 +195,46 @@ class ReviewFlowTest {
     }
 
     @Test
+    void wordsAreWateredAloneAndListedByHowFarTheyHaveGrown() throws Exception {
+        call(OWNER, HttpMethod.POST, "/corrections", Map.of("clientRequestId", UUID.randomUUID().toString(),
+                "text", "I has a reservation."));
+        // Forty reviews do not help a word that is still forgotten after two days.
+        Double[] days = {null, 2.9, 3.0, 9.9, 10.0, 29.9, 30.0};
+        for (int i = 0; i < days.length; i++) {
+            long id = saveWord(OWNER, "word " + (char) ('a' + i), "词" + i);
+            db.update("UPDATE review_cards SET review_count=40, stability=?, due_date=? WHERE item_type='word' AND item_id=?",
+                    days[i], i < 2 ? today : today.plusDays(1), id);
+        }
+        saveWord(STRANGER, "word z", "别人的词");
+
+        call(OWNER, HttpMethod.GET, "/reviews/today?type=word", null)
+                .andExpect(jsonPath("$.data.dueCount").value(2)).andExpect(jsonPath("$.data.items", hasSize(2)))
+                .andExpect(jsonPath("$.data.items[0].type").value("word"));
+        call(OWNER, HttpMethod.GET, "/reviews/today?type=correction", null)
+                .andExpect(jsonPath("$.data.dueCount").value(1)).andExpect(jsonPath("$.data.items", hasSize(1)));
+        call(OWNER, HttpMethod.GET, "/reviews/today", null).andExpect(jsonPath("$.data.dueCount").value(3));
+        call(OWNER, HttpMethod.GET, "/reviews/today?type=other", null)
+                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+
+        call(OWNER, HttpMethod.GET, "/vocabulary?page=2&size=5", null).andExpect(jsonPath("$.data.items", hasSize(2)))
+                .andExpect(jsonPath("$.data.counts.all").value(7)).andExpect(jsonPath("$.data.counts.due").value(2))
+                .andExpect(jsonPath("$.data.counts.sprout").value(2)).andExpect(jsonPath("$.data.counts.leaf").value(2))
+                .andExpect(jsonPath("$.data.counts.bud").value(2)).andExpect(jsonPath("$.data.counts.bloom").value(1))
+                .andExpect(jsonPath("$.data.items[0].stage").value(0));
+        for (var expected : Map.of("due", 2, "sprout", 2, "leaf", 2, "bud", 2, "bloom", 1).entrySet()) {
+            call(OWNER, HttpMethod.GET, "/vocabulary?filter=" + expected.getKey(), null)
+                    .andExpect(jsonPath("$.data.items", hasSize(expected.getValue())));
+        }
+        call(OWNER, HttpMethod.GET, "/vocabulary?keyword=c&filter=leaf", null)
+                .andExpect(jsonPath("$.data.items", hasSize(1))).andExpect(jsonPath("$.data.counts.all").value(1))
+                .andExpect(jsonPath("$.data.items[0].stage").value(1));
+        for (String bad : new String[]{"filter=tree", "size=21", "size=0", "page=0", "page=x"}) {
+            call(OWNER, HttpMethod.GET, "/vocabulary?" + bad, null)
+                    .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+        }
+    }
+
+    @Test
     void expiredSessionsAreToldToSignInWhileLearnersAreStillKeptOutOfAdmin() throws Exception {
         mvc.perform(request(HttpMethod.GET, "/api/v1/reviews/today").header("Authorization", "Bearer expired"))
                 .andExpect(status().isUnauthorized()).andExpect(jsonPath("$.error.code").value("UNAUTHORIZED"));
@@ -195,7 +263,7 @@ class ReviewFlowTest {
 
     private ResultActions call(long user, HttpMethod method, String path, Object body) throws Exception {
         var builder = request(method, "/api/v1" + path)
-                .header("Authorization", "Bearer " + tokens.createToken(user, "user" + user, "learner"));
+                .header("Authorization", "Bearer " + tokens.createToken(user, "user" + user, "learner", 0));
         return mvc.perform(body == null ? builder
                 : builder.contentType("application/json").content(json.writeValueAsString(body)));
     }

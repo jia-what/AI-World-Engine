@@ -1,6 +1,7 @@
 package com.aiworldengine.modules.review;
 
 import com.aiworldengine.modules.review.domain.AnswerText;
+import com.aiworldengine.modules.review.domain.Growth;
 import com.aiworldengine.modules.review.domain.ReviewSchedule;
 import io.github.openspacedrepetition.Rating;
 import java.time.LocalDate;
@@ -71,6 +72,27 @@ class ReviewRulesTest {
             long interval = ChronoUnit.DAYS.between(day, card.due());
             assertTrue(interval > previous, interval + " should exceed " + previous);
             previous = interval;
+        }
+    }
+
+    @Test
+    void rememberedWordsGrowAndForgottenOnesShrink() {
+        ReviewSchedule card = ReviewSchedule.first(TODAY);
+        assertEquals(0, Growth.stage(card.stability()));
+        for (Rating poor : new Rating[]{Rating.AGAIN, Rating.HARD}) {
+            assertEquals(0, Growth.stage(card.review(poor, TODAY).stability()));
+        }
+        assertEquals(2, Growth.stage(card.review(Rating.EASY, TODAY).stability()));
+        for (int stage = 1; stage <= 3; stage++) {
+            card = card.review(Rating.GOOD, card.due());
+            assertEquals(stage, Growth.stage(card.stability()), "stability " + card.stability());
+        }
+        assertTrue(Growth.stage(card.review(Rating.AGAIN, card.due()).stability()) < 3);
+
+        ReviewSchedule forgotten = ReviewSchedule.first(TODAY);
+        for (int i = 0; i < 10; i++) {
+            forgotten = forgotten.review(Rating.AGAIN, forgotten.due());
+            assertEquals(0, Growth.stage(forgotten.stability()));
         }
     }
 

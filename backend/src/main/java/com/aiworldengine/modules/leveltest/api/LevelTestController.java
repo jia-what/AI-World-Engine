@@ -8,6 +8,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Size;
 import java.util.List;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -32,6 +33,12 @@ public class LevelTestController {
     @PostMapping
     public ApiResponse<LevelTestService.Paper> start(HttpServletRequest request) {
         return ApiResponse.ok(service.start(user()), requestId(request));
+    }
+
+    @DeleteMapping("/unfinished")
+    public ApiResponse<Void> abandon(HttpServletRequest request) {
+        service.abandon(user());
+        return ApiResponse.ok(null, requestId(request));
     }
 
     /** Hands in one stage and returns the next one, or the result after the last. */

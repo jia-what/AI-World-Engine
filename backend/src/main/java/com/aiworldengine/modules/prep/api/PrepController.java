@@ -7,6 +7,7 @@ import com.aiworldengine.shared.web.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.PositiveOrZero;
 import jakarta.validation.constraints.Size;
 import java.util.List;
@@ -15,6 +16,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -35,8 +37,11 @@ public class PrepController {
     }
 
     @GetMapping("/scenarios/{id}/prep")
-    public ApiResponse<PrepService.LearnerView> read(@PathVariable long id, HttpServletRequest request) {
-        return ApiResponse.ok(service.forLearner(SecurityUtils.currentUser().getUserId(), id), requestId(request));
+    public ApiResponse<PrepService.LearnerView> read(
+            @PathVariable long id,
+            @RequestParam(required = false) @Pattern(regexp = "A1|A2|B1|B2|C1", message = "难度无效") String level,
+            HttpServletRequest request) {
+        return ApiResponse.ok(service.forLearner(SecurityUtils.currentUser().getUserId(), id, level), requestId(request));
     }
 
     @GetMapping("/admin/scenarios/{id}/prep")

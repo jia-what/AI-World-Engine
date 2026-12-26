@@ -3,6 +3,31 @@ export type WordPart = { text: string; same: boolean }
 // Matches the server rule: case and punctuation are not differences.
 const normalize = (word: string) => word.replace(/[’‘]/g, "'").toLowerCase().replace(/[^\p{L}\p{N}']/gu, '')
 
+export type Mark = { kept: string } | { removed: string; added: string }
+
+/** One line with the changes in place, the way a teacher marks a sheet. Case and punctuation count here. */
+export function markChanges(original: string, corrected: string): Mark[] {
+  const { answer: left, expected: right } = compareWords(original, corrected)
+  const marks: Mark[] = []
+  let i = 0
+  let j = 0
+  while (i < left.length || j < right.length) {
+    const removed: string[] = []
+    const added: string[] = []
+    while (i < left.length && (!left[i].same || !normalize(left[i].text))) removed.push(left[i++].text)
+    while (j < right.length && (!right[j].same || !normalize(right[j].text))) added.push(right[j++].text)
+    if (removed.join(' ') === added.join(' ')) {
+      if (removed.length) marks.push({ kept: removed.join(' ') })
+    } else marks.push({ removed: removed.join(' '), added: added.join(' ') })
+    if (i < left.length && j < right.length) {
+      const from = left[i++].text
+      const to = right[j++].text
+      marks.push(from === to ? { kept: from } : { removed: from, added: to })
+    }
+  }
+  return marks
+}
+
 /** Marks which words two sentences share, in order (longest common subsequence). */
 export function compareWords(answer: string, expected: string): { answer: WordPart[]; expected: WordPart[] } {
   // Hyphens separate words on the server too, so "check-in" equals "check in".

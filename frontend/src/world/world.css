@@ -182,6 +182,41 @@ a.toon-panel:active {
   border-color: transparent;
 }
 
+.toon-field {
+  display: block;
+  width: 100%;
+  height: 48px;
+  padding: 0 16px;
+  font: inherit;
+  font-size: 18px;
+  color: var(--ink);
+  background: #fffaf0;
+  border: 3px solid var(--ink);
+  border-radius: 16px 14px 17px 13px;
+  box-shadow: inset 0 3px 0 #2b1f181a;
+}
+
+textarea.toon-field {
+  height: auto;
+  padding: 10px 16px;
+  resize: vertical;
+}
+
+.toon-field::placeholder {
+  color: #7d6b58;
+  opacity: 1;
+}
+
+.toon .toon-field:focus {
+  outline: 3px solid var(--blue);
+  outline-offset: 1px;
+}
+
+/* On paper a white outline would not show. */
+.toon-card :focus-visible {
+  outline-color: var(--blue);
+}
+
 /* Task and level progress */
 .toon-bar {
   display: flex;

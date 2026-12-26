@@ -29,6 +29,12 @@ public class CoachController {
         return ApiResponse.ok(service.hint(user(), instanceId), requestId(request));
     }
 
+    /** Shows the full model answer. It counts towards the limit for passing the level. */
+    @PostMapping("/hints/example")
+    public ApiResponse<CoachService.Hint> example(@PathVariable long instanceId, HttpServletRequest request) {
+        return ApiResponse.ok(service.example(user(), instanceId), requestId(request));
+    }
+
     @PostMapping("/events/{sequenceNo}/comment")
     public ApiResponse<CoachService.Comment> comment(
             @PathVariable long instanceId, @PathVariable int sequenceNo, HttpServletRequest request) {

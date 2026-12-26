@@ -11,12 +11,15 @@ export type ScenarioStats = {
   abandoned: number
   turns: number
   hints: number
+  place: string
+  /** The highest difficulty it was passed at */
+  passedLevel: string | null
 }
 
 export type LearnerReport = {
   totals: {
     completedPractices: number
-    completedScenarios: number
+    passedScenarios: number
     turns: number
     hints: number
     words: number
@@ -29,6 +32,19 @@ export type LearnerReport = {
   weakItems: { type: 'word' | 'correction'; text: string; detail: string; forgotten: number; reviews: number }[]
 }
 
+/** How far the learner is with the goals of the day. */
+export type Today = { turns: number; turnGoal: number; reviews: number; reviewGoal: number; dueReviews: number; studyDays: number }
+
+/** What is missing. With nothing left to review the goal counts as reached. */
+export const missing = (today: Today) => ({
+  turns: Math.max(0, today.turnGoal - today.turns),
+  reviews: Math.max(0, Math.min(today.dueReviews, today.reviewGoal - today.reviews)),
+})
+
+export async function getToday() {
+  return (await http.get<ApiEnvelope<Today>>('/analytics/today')).data.data
+}
+
 export type SiteReport = {
   totals: {
     users: number
@@ -36,6 +52,7 @@ export type SiteReport = {
     newUsers: number
     activeUsers: number
     publishedScenarios: number
+    draftScenarios: number
     practices: number
     completedPractices: number
   }

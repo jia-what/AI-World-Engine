@@ -32,7 +32,7 @@ implements InstanceTruthRepository {
         if (instance == null || !"active".equals(instance.getLifecycleStatus())) {
             throw new BusinessException("INSTANCE_NOT_ACTIVE", "当前实例不可互动");
         }
-        return this.writeCommit(command, false);
+        return this.writeCommit(command, null);
     }
 
     @Override
@@ -46,11 +46,12 @@ implements InstanceTruthRepository {
         return this.writeCommit(new InstanceTruthRepository.CommitCommand(command.instanceId(), null,
                 command.expectedStateVersion(), command.expectedStateVersion() + 1,
                 command.taskProgressJson(), command.factsJson(), "completed", "INSTANCE_COMPLETED",
-                null, "", command.acceptedEffectsJson(), null), true);
+                null, "", command.acceptedEffectsJson(), null), command.passed());
     }
 
+    /** @param passed the result of a practice that ends here, or null for a turn */
     private InstanceTruthRepository.CommitResult writeCommit(InstanceTruthRepository.CommitCommand command,
-                                                            boolean completing) {
+                                                            Boolean passed) {
         int updated = this.instanceStateMapper.updateIfVersionMatch(command.instanceId(), command.expectedStateVersion(), command.newStateVersion(), command.taskProgressJson(), command.factsJson(), command.completionStatus());
         if (updated != 1) {
             throw new BusinessException("CONFLICT", "\u72b6\u6001\u7248\u672c\u51b2\u7a81\uff0c\u8bf7\u5237\u65b0\u540e\u91cd\u8bd5");
@@ -68,8 +69,8 @@ implements InstanceTruthRepository {
         if (this.committedEventMapper.insert(event) != 1) {
             throw new BusinessException("CONFLICT", "事件保存失败");
         }
-        if (completing) {
-            if (this.learningInstanceMapper.markCompleted(command.instanceId()) != 1) {
+        if (passed != null) {
+            if (this.learningInstanceMapper.markCompleted(command.instanceId(), passed) != 1) {
                 throw new BusinessException("CONFLICT", "实例完成失败");
             }
         } else {

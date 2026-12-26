@@ -38,9 +38,13 @@ extends OncePerRequestFilter {
                 Long userId = ((Number)claims.get("uid", Number.class)).longValue();
                 String username = (String)claims.get("username", String.class);
                 String role = (String)claims.get("role", String.class);
-                // A token stays valid for a day, so a disabled account has to be stopped here.
-                if (!"active".equals(this.users.findStatus(userId))) {
-                    throw new IllegalStateException("Account is not active");
+                // A token stays valid for a day, so a disabled account or an old password has to be stopped here.
+                // Tokens from before there were versions count as the first one.
+                Integer version = claims.get("ver", Integer.class);
+                UserMapper.Access access = this.users.findAccess(userId);
+                if (access == null || !"active".equals(access.status())
+                        || access.tokenVersion() != (version == null ? 0 : version)) {
+                    throw new IllegalStateException("Token is no longer accepted");
                 }
                 AuthUserPrincipal principal = new AuthUserPrincipal(userId, username, role, "", true);
                 UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken((Object)principal, null, principal.getAuthorities());

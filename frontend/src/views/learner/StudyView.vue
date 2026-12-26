@@ -1,6 +1,6 @@
 <template>
   <div class="toon study" :class="{ away: map?.moving }">
-    <WorldMap v-if="paths" :key="mapKey" ref="map" :levels="levels" :start="start" :covered="atlasOpen || bookOpen" :emerging="emerging" @ready="onReady" />
+    <WorldMap v-if="chapters" :key="mapKey" ref="map" :chapters="chapters" :levels="levels" :start="start" :covered="atlasOpen || bookOpen" :emerging="emerging" @ready="onReady" />
     <div v-if="!ready" class="cover" :class="{ lit: emerging }">
       <section v-if="error" class="toon-card message">
         <h1>地图没有打开</h1>
@@ -18,8 +18,8 @@
           <button type="button" class="turn" :disabled="map.map === 0" aria-label="上一张地图" @click="map.travel(map.map - 1)">
             <ToonIcon name="left" :size="20" :weight="3.4" />
           </button>
-          <button type="button" class="name" :aria-label="`${mapName(map.map)}，打开地图总览`" @click="atlasOpen = true">
-            <b>{{ mapName(map.map) }}</b><ToonIcon name="map" :size="20" :weight="2.2" />
+          <button type="button" class="name" :aria-label="`${place}，打开大地图`" @click="atlasOpen = true">
+            <b>{{ place }}</b><ToonIcon name="map" :size="20" :weight="2.2" />
           </button>
           <button type="button" class="turn" :disabled="map.map === map.maps - 1" aria-label="下一张地图" @click="map.travel(map.map + 1)">
             <ToonIcon name="right" :size="20" :weight="3.4" />
@@ -30,10 +30,15 @@
             <ToonIcon name="flame" :size="26" :weight="1.8" fill="#e8742c" /><strong>{{ calendar?.streak ?? '–' }}</strong>
             <span class="wide">{{ calendar?.checked ? '天，已打卡' : '天，去打卡' }}</span>
           </button>
-          <RouterLink v-if="dueCount !== null" to="/review" class="toon-panel" :aria-label="`${dueCount} 项待复习`">
-            <ToonIcon name="cards" :size="26" :weight="1.8" fill="#58a9c4" /><strong>{{ dueCount }}</strong><span class="wide">待复习</span>
-          </RouterLink>
-          <RouterLink to="/my-learning" class="toon-panel" :aria-label="`已通过 ${won} 关，共 ${levels.length} 关`">
+          <template v-if="today && left">
+            <RouterLink to="/profile" class="toon-panel" title="改每天的目标" :aria-label="`今天对话 ${today.turns} 轮，目标 ${today.turnGoal} 轮`">
+              <ToonIcon :name="left.turns ? 'talk' : 'check'" :size="26" :weight="left.turns ? 1.8 : 3.4" :fill="left.turns ? '#a9cb7f' : 'none'" /><strong>{{ today.turns }}<small>/{{ today.turnGoal }}</small></strong><span class="wide">轮对话</span>
+            </RouterLink>
+            <RouterLink to="/review" class="toon-panel" :aria-label="`今天复习 ${today.reviews} 项，目标 ${today.reviewGoal} 项，还有 ${today.dueReviews} 项待复习`">
+              <ToonIcon :name="left.reviews ? 'cards' : 'check'" :size="26" :weight="left.reviews ? 1.8 : 3.4" :fill="left.reviews ? '#58a9c4' : 'none'" /><strong>{{ today.reviews }}<small>/{{ today.reviewGoal }}</small></strong><span class="wide">项复习</span>
+            </RouterLink>
+          </template>
+          <RouterLink to="/my-learning" class="toon-panel won" :aria-label="`已通过 ${won} 关，共 ${levels.length} 关`">
             <ToonIcon name="cup" :size="26" :weight="1.8" fill="#eab53d" /><strong>{{ won }}</strong><span class="wide">/ {{ levels.length }} 关</span>
           </RouterLink>
         </div>
@@ -43,11 +48,12 @@
         <main class="toon-card level">
           <template v-if="current">
             <div class="info">
-              <p class="path"><em v-if="recommended.includes(current.path.id)">推荐</em>{{ current.path.title }}，第 {{ current.step.number }} 关</p>
+              <p class="path">{{ island?.title }}，第 {{ current.step.number }} 关</p>
               <h1>{{ current.step.title }}</h1>
               <p role="status">
                 <template v-if="notice">{{ notice }}</template>
                 <template v-else-if="current.state === 'locked'">先通过“{{ previousTitle }}”，再来这一关。</template>
+                <template v-else-if="restarts">换难度会重新开始。现在的 {{ current.step.level }} 对话会结束，记录还能查看。</template>
                 <span v-else lang="en">{{ current.step.goal }}</span>
               </p>
               <ul v-if="current.step.tasks.length" class="toon-bar" aria-label="对话任务">
@@ -57,6 +63,7 @@
                   <span class="sr">{{ task.done ? '已完成' : '待完成' }}</span>
                 </li>
               </ul>
+              <DifficultyPick v-if="current.state !== 'locked'" v-model="difficulty" :passed="current.step.passedLevels" :disabled="busy" />
             </div>
             <div class="acts">
               <button type="button" class="toon-key is-go" :disabled="current.state === 'locked' || busy" @click="enter">{{ actionText }}</button>
@@ -66,7 +73,7 @@
           </template>
           <template v-else>
             <div class="info">
-              <h1>{{ levels.length ? '这里还没有情景' : '还没有开放的路线' }}</h1>
+              <h1>{{ levels.length ? '这座岛还没有情景' : '还没有开放的情景' }}</h1>
               <p>{{ levels.length ? '新的情景上架后，会沿着这条路排开。' : '可以先到情景列表自由练习。' }}</p>
             </div>
             <div class="acts">
@@ -79,9 +86,9 @@
       </div>
     </div>
 
-    <MapAtlas v-if="atlasOpen && map" :levels="levels" :current="map.map" @close="atlasOpen = false" @go="goToMap" />
+    <MapAtlas v-if="atlasOpen && map" :chapters="chapters!" :levels="levels" :current="map.map" @close="atlasOpen = false" @go="goToMap" @visit="visit" />
     <Transition name="book">
-      <PrepBook v-if="bookLevel" :scenario-id="bookLevel.step.scenarioId" :tasks="bookLevel.step.tasks.map((task) => task.label)"
+      <PrepBook v-if="bookLevel" :scenario-id="bookLevel.step.scenarioId" :level="difficulty" :tasks="bookLevel.step.tasks.map((task) => task.label)"
         :start-text="actionText" :start-disabled="bookLevel.state === 'locked' || busy" back-text="回地图"
         @close="closeBook" @start="startFromBook" />
     </Transition>
@@ -96,12 +103,12 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
-import { createInstance } from '../../api/learning'
 import { getLevelOverview } from '../../api/levelTest'
-import { reviewToday } from '../../api/review'
-import { attendance, enterStep, studyPaths, type CalendarView, type StudyPath } from '../../api/study'
+import { getToday, missing, type Today } from '../../api/analytics'
+import { attendance, enterStep, studyMap, type CalendarView, type Chapter } from '../../api/study'
 import { useAuthStore } from '../../stores/auth'
-import { mapName } from '../../world/lands'
+import { usualDifficulty } from '../../world/difficulty'
+import { chapterNumber, chapterOf, islandAt } from '../../world/lands'
 import { toLevels, type Level } from '../../world/levels'
 import MainDock from '../../world/MainDock.vue'
 import MapAtlas from '../../world/MapAtlas.vue'
@@ -113,6 +120,7 @@ import { useToonStyle } from '../../world/toon'
 import ToonIcon from '../../world/ToonIcon.vue'
 import WorldMap from '../../world/WorldMap.vue'
 import CheckinCalendar from './CheckinCalendar.vue'
+import DifficultyPick from './DifficultyPick.vue'
 import PrepBook from './PrepBook.vue'
 
 useToonStyle()
@@ -122,9 +130,9 @@ const auth = useAuthStore()
 
 const map = ref<InstanceType<typeof WorldMap>>()
 const mapKey = ref(0)
-const paths = ref<StudyPath[] | null>(null)
-const recommended = ref<string[]>([])
-const dueCount = ref<number | null>(null)
+const chapters = ref<Chapter[] | null>(null)
+const today = ref<Today | null>(null)
+const left = computed(() => today.value && missing(today.value))
 const error = ref('')
 /** The pictures of the first map are there. */
 const ready = ref(false)
@@ -138,15 +146,26 @@ passage.lit = false
 const notice = ref('')
 const atlasOpen = ref(false)
 
-const levels = computed(() => toLevels(paths.value ?? [], recommended.value))
+const levels = computed(() => toLevels(chapters.value ?? []))
+const island = computed(() => (map.value && chapters.value ? islandAt(chapters.value, map.value.map) : undefined))
+const place = computed(() => (map.value ? `${chapterNumber(chapterOf(map.value.map))} · ${island.value?.title}` : ''))
 const won = computed(() => levels.value.filter((item) => item.state === 'done').length)
 const next = computed(() => levels.value.find((item) => item.state === 'next'))
 const current = computed<Level | undefined>(() => levels.value[map.value?.selected ?? -1])
 const previousTitle = computed(() => levels.value[(current.value?.index ?? 0) - 1]?.step.title)
+/** Chosen on this card. A conversation in progress keeps its own difficulty until the learner asks for another. */
+const picked = ref('')
+const difficulty = computed({
+  get: () => picked.value || current.value?.step.level || usualDifficulty('A1'),
+  set: (value) => { picked.value = auth.practiceLevel = value },
+})
+const restarts = computed(() => Boolean(current.value?.step.level) && current.value!.step.level !== difficulty.value)
+watch(() => current.value?.key, () => { picked.value = '' })
 const actionText = computed(() => {
   if (current.value?.state === 'locked') return '还没解锁'
-  if (current.value?.state === 'done') return '再练一次'
-  return current.value?.step.status === 'started' ? '继续闯关' : '开始闯关'
+  if (restarts.value) return '重新开始'
+  if (current.value?.step.level) return '继续闯关'
+  return current.value?.state === 'done' ? '再练一次' : '开始闯关'
 })
 
 const timers: number[] = []
@@ -171,11 +190,14 @@ async function load() {
   error.value = ''
   ready.value = false
   try {
-    // The level test only marks recommended paths; the map works without it.
-    const [list, overview] = await Promise.all([studyPaths(), getLevelOverview().catch(() => null)])
+    // The level test only suggests a difficulty; the map works without it.
+    const [list, overview] = await Promise.all([studyMap(), getLevelOverview().catch(() => null)])
     auth.level = overview?.latest?.level ?? ''
-    recommended.value = overview?.latest?.paths.map((path) => path.id) ?? []
-    paths.value = list
+    if (!list.length) {
+      error.value = '还没有开放的章节，可以先到情景列表自由练习。'
+      return
+    }
+    chapters.value = list
   } catch (e) {
     error.value = e instanceof Error ? e.message : '请稍后重试'
     return
@@ -187,7 +209,7 @@ async function load() {
   walkOn = undefined
   if (before?.state === 'done' && !spot?.passed) {
     const following = levels.value[before.index + 1]
-    walkOn = following?.path === before.path ? following : next.value
+    walkOn = following?.map === before.map ? following : next.value
     notice.value = `“${before.step.title}”通过了，${walkOn ? `下一站：${walkOn.step.title}。` : '全部关卡都已完成！'}`
   }
   mapKey.value++
@@ -211,6 +233,10 @@ function goToMap(to: number) {
   atlasOpen.value = false
   void map.value?.travel(to)
 }
+function visit(level: Level) {
+  atlasOpen.value = false
+  void map.value?.goTo(levels.value[level.index])
+}
 
 // ---- going into a house
 async function open(request: () => Promise<number>) {
@@ -231,22 +257,25 @@ async function open(request: () => Promise<number>) {
     waiting.value = false
     void map.value?.comeOut()
     ElMessage.error(e instanceof Error ? e.message : '请稍后重试')
-    // An administrator may have changed the path in the meantime.
-    paths.value = await studyPaths().catch(() => paths.value)
+    // An administrator may have moved the house in the meantime.
+    const list = await studyMap().catch(() => null)
+    if (list?.length && JSON.stringify(list) !== JSON.stringify(chapters.value)) {
+      chapters.value = list
+      start.value = next.value?.index ?? 0
+      mapKey.value++
+    }
   } finally {
     busy.value = false
     waiting.value = false
   }
 }
 function enter() {
-  const { path, step, state } = current.value!
-  return open(async () => (state === 'done'
-    ? (await createInstance(step.scenarioId)).data.instanceId
-    : enterStep(path.id, step.scenarioId)))
+  const { scenarioId } = current.value!.step
+  return open(() => enterStep(scenarioId, difficulty.value))
 }
 function lookBack() {
-  const { path, step } = current.value!
-  return open(() => enterStep(path.id, step.scenarioId))
+  const { scenarioId } = current.value!.step
+  return open(() => enterStep(scenarioId))
 }
 
 // ---- the preparation book has its own address, so the browser's back button closes it
@@ -270,7 +299,7 @@ watch(bookOpen, (isOpen) => {
   if (isOpen) return
   openedHere = false
   // Words saved in the book are due today.
-  void loadReview()
+  void loadToday()
 })
 async function startFromBook() {
   await router.replace({ query: {} })
@@ -302,14 +331,17 @@ async function attend(submit = false) {
 }
 function onNewDay() {
   const beijing = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)
-  if (!document.hidden && calendar.value && beijing !== calendar.value.today) void attend()
+  if (!document.hidden && calendar.value && beijing !== calendar.value.today) {
+    void attend()
+    void loadToday()
+  }
 }
-const loadReview = () => reviewToday().then((today) => { dueCount.value = today.dueCount }, () => {})
+const loadToday = () => getToday().then((data) => { today.value = data }, () => {})
 
 let clock: number | undefined
 onMounted(() => {
   void load()
-  void loadReview()
+  void loadToday()
   void attend()
   clock = window.setInterval(onNewDay, 30000)
   document.addEventListener('visibilitychange', onNewDay)
@@ -336,6 +368,7 @@ onUnmounted(() => {
 .hud header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px }
 .hud .toon-panel, .hud .toon-card { pointer-events: auto }
 .stats { display: flex; gap: 10px }
+.stats small { font-size: 0.8em; color: var(--soft) }
 
 .where { gap: 10px; padding: 0 7px }
 .name { display: flex; align-items: center; gap: 8px; padding: 4px 8px; border-radius: 12px }
@@ -349,11 +382,11 @@ onUnmounted(() => {
 .info { flex: 1 1 290px; min-width: 0 }
 .info p { margin: 0; font-weight: 600 }
 .info .path { font-size: 15px; font-weight: 700; color: var(--soft) }
-.info em { margin-right: 8px; padding: 1px 8px; font-style: normal; font-size: 14px; color: #fff; background: #4d7a31; border-radius: 8px }
 .level h1 { margin: 0; font-size: 30px; line-height: 1.25; font-weight: 900; letter-spacing: 0.05em; overflow-wrap: anywhere }
 .info ul { margin: 8px 0 0; padding: 0; list-style: none }
 .info li { font-size: 13px; line-height: 1.35; color: var(--soft) }
 .info li i { margin-bottom: 3px }
+.info .pick { margin-top: 14px }
 .acts { flex: 1 0 178px; display: flex; flex-direction: column; align-items: center; gap: 14px }
 
 .shade { position: absolute; inset: 0; z-index: 380; display: grid; place-items: center; padding: 16px; overflow: auto; background: #2b1f1899 }
@@ -368,6 +401,11 @@ onUnmounted(() => {
 }
 @media (max-width: 760px) {
   .hud { padding: 14px 12px }
+  .stats { gap: 6px }
+  .stats .toon-panel { gap: 3px; padding: 0 6px }
+  .stats strong { font-size: 18px }
+  .stats svg { width: 19px; height: 19px }
+  .won { display: none }
   .where { order: 3; margin: 0 auto; height: 48px; gap: 9px; padding: 0 5px }
   .turn { width: 34px; height: 34px }
   .foot { flex-direction: column; align-items: center; gap: 16px }
@@ -380,7 +418,9 @@ onUnmounted(() => {
 @media (max-width: 760px) and (max-height: 740px) {
   .level { padding: 10px 16px 14px; row-gap: 8px }
   .level h1 { font-size: 23px }
-  .info p:not(.path) { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
+  /* The conversation shows the goal again; here the house needs the room. */
+  .info p:has(> [lang='en']) { display: none }
+  .info .pick { margin-top: 10px }
   .info li { overflow: hidden; white-space: nowrap; text-overflow: ellipsis }
   .acts { gap: 8px 12px }
   .foot { gap: 12px }

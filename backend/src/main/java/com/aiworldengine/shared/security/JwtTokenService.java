@@ -22,9 +22,10 @@ public class JwtTokenService {
         this.expireSeconds = expireSeconds;
     }
 
-    public String createToken(Long userId, String username, String role) {
+    /** @param version of the account; a new password raises it, which makes older tokens useless */
+    public String createToken(Long userId, String username, String role, int version) {
         Instant now = Instant.now();
-        return Jwts.builder().claims(Map.of("uid", userId, "username", username, "role", role)).subject(String.valueOf(userId)).issuedAt(Date.from(now)).expiration(Date.from(now.plusSeconds(this.expireSeconds))).signWith((Key)this.key).compact();
+        return Jwts.builder().claims(Map.of("uid", userId, "username", username, "role", role, "ver", version)).subject(String.valueOf(userId)).issuedAt(Date.from(now)).expiration(Date.from(now.plusSeconds(this.expireSeconds))).signWith((Key)this.key).compact();
     }
 
     public Claims parse(String token) {

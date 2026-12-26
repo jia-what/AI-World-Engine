@@ -3,7 +3,7 @@
 import * as T from 'three'
 import * as E from './engine.js'
 import { K, rnd, reseed, group, mesh, many, box, cyl, ball, plate, sweep, cloth, treeShape, pineShape, plant, shrub, bushShape, rockGeo, join, grass, blooms, win,
- door, house, gable, chimney, lantern, bench, fence, crate, barrel, facing, ivy, BUSH, GREEN, OLIVE, RED, GOLD, RUST } from './kit.js'
+ door, house, gable, chimney, lantern, bench, fence, crate, barrel, facing, ivy, BUSH, GREEN, OLIVE, RED, GOLD, RUST, lamp } from './kit.js'
 import { places } from './places.js'
 import { shot } from './world.js'
 import { snowy } from './pass.js'
@@ -15,7 +15,7 @@ const lathe = (pts, c, kind, x = 0, y = 0, z = 0, n = 44) => mesh(new T.LatheGeo
 const turned = (pts, c, kind) => lathe(new T.CatmullRomCurve3(pts.map(([a, b]) => V(a, b, 0)), false, 'centripetal').getPoints(60).map((p) => [Math.max(0.001, p.x), p.y]), c, kind)
 
 /** Something in the air, without a shadow on the ground. F units high, centred on height `mid`. */
-const aloft = (make, F, mid, pitch, more = {}) => (W, H) => {
+export const aloft = (make, F, mid, pitch, more = {}) => (W, H) => {
   const scene = new T.Scene(); reseed(more.seed ?? 77); facing.v = [0.2, 0.7, 1]; scene.add(group(make))
   const D = 70, cam = new T.PerspectiveCamera(2 * Math.atan(F / 2 / D) * 57.2958, W / H, 5, 200), f = V(0, -Math.sin(pitch), -Math.cos(pitch)), at = V(0, mid, 0)
   cam.position.copy(at).addScaledVector(f, -D); cam.lookAt(at); cam.updateMatrixWorld()
@@ -87,23 +87,24 @@ export const isleStar = aloft(() => {
   lantern(-2.6, 1.9, 3.7, 1.25, 1.75); lantern(2.7, 1.9, 3.4, 1.25, 1.75); bench(3.9, 1.7, -0.7)
 }, 20, 1.5, 0.2, { seed: 714,
  uniforms: { lit: V(0.96, 0.98, 1.10), dim: V(0.40, 0.45, 0.72) } })
+/** A lighthouse with a stripe that winds up the tower. */
+export function lighthouse() {
+  const H = 6.6, R = (v) => 1.62 - 0.66 * v ** 0.8
+  cyl(0, 0, 0, 2.05, 2.2, 0.4, '#9aa0bd', K.STONE, 60); ring(1.78, 0.12, '#8a90b0', K.STONE, 0, 0.46, 0)
+  mesh(cloth((u, v) => [Math.sin(u * 6.2832) * R(v), 0.4 + v * H, Math.cos(u * 6.2832) * R(v)], 300, 260, (u, v) => ((v * 2.6 - u + 9) % 1 < 0.46 ? '#cf4a32' : '#fbf0dc')), '#fff', K.PLASTER, 0, 0, 0, { vc: true })
+  const top = H + 0.4; lathe([[0.9, -0.5], [1.05, -0.3], [1.42, -0.06], [1.5, 0], [1.5, 0.16], [0.001, 0.16]], '#6d5a72', K.STONE, 0, top, 0)
+  for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.2832; cyl(Math.sin(a) * 1.4, top + 0.14, Math.cos(a) * 1.4, 0.028, 0.028, 0.62, INK, K.METAL, 8) } for (const y of [0.44, 0.76]) ring(1.4, 0.034, INK, K.METAL, 0, top + y, 0)
+  lamp(0, top + 1, 0, 9, 1.1); cyl(0, top + 0.16, 0, 0.82, 0.86, 0.3, '#fbf0dc', K.PLASTER, 40); cyl(0, top + 0.46, 0, 0.7, 0.7, 1.05, '#ffe9a0', K.GLASS, 40).userData.emit = 1
+  for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.2832 + 0.39; cyl(Math.sin(a) * 0.74, top + 0.46, Math.cos(a) * 0.74, 0.04, 0.04, 1.05, BRASS, K.METAL, 8) } ring(0.76, 0.07, BRASS, K.METAL, 0, top + 0.48, 0)
+  lathe([[1.06, 0], [1.02, 0.12], [0.78, 0.46], [0.42, 0.76], [0.16, 0.92], [0.001, 0.95]], '#3f8f8a', K.METAL, 0, top + 1.5, 0); ring(1.04, 0.07, BRASS, K.METAL, 0, top + 1.52, 0); ball(0, top + 2.55, 0, 0.15, BRASS, K.METAL); cyl(0, top + 2.6, 0, 0.022, 0.03, 0.6, INK, K.METAL, 8)
+  door(0, 1.62, { c: '#24506e', glass: true, h: 1.55, y: 0.35, w: 0.9 }); for (const [y, a] of [[2.75, 0.12], [4.2, -0.5], [5.4, 0.35]]) group(() => win(0, 0, R((y - 0.4) / H) + 0.03, 0.4, 0.66, { arch: true, lit: 1, frame: '#6b4a3a', cols: 1 }), 0, y, 0, a)
+  lantern(-0.82, 1.55, 1.75, 0.95)
+}
 export const isleAurora = aloft(() => {
   const near = (x, z) => Math.hypot(x + 0.9, z + 0.4) < 2.3 || (x > 0.6 && x < 4.4 && z > -2.3 && z < 1.5) || (Math.abs(x + 0.5) < 0.6 && z > 0)
   const h = island(7.0, { g: ['#54508c', '#8474b4', '#a9a0d6'], rock: ['#7f8bb4', '#4e5788'], sd: 210, blades: 15000, dots: ['#f0cdfa', '#a8f2dc', '#fff2b8'], bare: near }), pal = ['#25406a', '#3f7391', '#97d3cf'], shapes = [pineShape(81, { pal, n: 3600 }), pineShape(82, { pal: ['#33356f', '#5a62a4', '#b0bbea'], n: 3600 })]
   wood([[-5.1, -0.2, 0.6], [2.2, -5.2, 0.72], [4.5, -3.7, 0.76], [-4.2, -3.3, 0.8], [-1.9, -5.1, 0.64], [5.5, -0.8, 0.52]], shapes, h)
-  // The lighthouse, with a stripe that winds up the tower
-  group(() => {
-    const H = 6.6, R = (v) => 1.62 - 0.66 * v ** 0.8
-    cyl(0, 0, 0, 2.05, 2.2, 0.4, '#9aa0bd', K.STONE, 60); ring(1.78, 0.12, '#8a90b0', K.STONE, 0, 0.46, 0)
-    mesh(cloth((u, v) => [Math.sin(u * 6.2832) * R(v), 0.4 + v * H, Math.cos(u * 6.2832) * R(v)], 300, 260, (u, v) => ((v * 2.6 - u + 9) % 1 < 0.46 ? '#cf4a32' : '#fbf0dc')), '#fff', K.PLASTER, 0, 0, 0, { vc: true })
-    const top = H + 0.4; lathe([[0.9, -0.5], [1.05, -0.3], [1.42, -0.06], [1.5, 0], [1.5, 0.16], [0.001, 0.16]], '#6d5a72', K.STONE, 0, top, 0)
-    for (let i = 0; i < 16; i++) { const a = (i / 16) * 6.2832; cyl(Math.sin(a) * 1.4, top + 0.14, Math.cos(a) * 1.4, 0.028, 0.028, 0.62, INK, K.METAL, 8) } for (const y of [0.44, 0.76]) ring(1.4, 0.034, INK, K.METAL, 0, top + y, 0)
-    cyl(0, top + 0.16, 0, 0.82, 0.86, 0.3, '#fbf0dc', K.PLASTER, 40); cyl(0, top + 0.46, 0, 0.7, 0.7, 1.05, '#ffe9a0', K.GLASS, 40).userData.emit = 1
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * 6.2832 + 0.39; cyl(Math.sin(a) * 0.74, top + 0.46, Math.cos(a) * 0.74, 0.04, 0.04, 1.05, BRASS, K.METAL, 8) } ring(0.76, 0.07, BRASS, K.METAL, 0, top + 0.48, 0)
-    lathe([[1.06, 0], [1.02, 0.12], [0.78, 0.46], [0.42, 0.76], [0.16, 0.92], [0.001, 0.95]], '#3f8f8a', K.METAL, 0, top + 1.5, 0); ring(1.04, 0.07, BRASS, K.METAL, 0, top + 1.52, 0); ball(0, top + 2.55, 0, 0.15, BRASS, K.METAL); cyl(0, top + 2.6, 0, 0.022, 0.03, 0.6, INK, K.METAL, 8)
-    door(0, 1.62, { c: '#24506e', glass: true, h: 1.55, y: 0.35, w: 0.9 }); for (const [y, a] of [[2.75, 0.12], [4.2, -0.5], [5.4, 0.35]]) group(() => win(0, 0, R((y - 0.4) / H) + 0.03, 0.4, 0.66, { arch: true, lit: 1, frame: '#6b4a3a', cols: 1 }), 0, y, 0, a)
-    lantern(-0.82, 1.55, 1.75, 0.95)
-  }, -0.9, 0.05, -0.4, 0.12)
+  group(lighthouse, -0.9, 0.05, -0.4, 0.12)
   // The keeper's cottage leans against it
   group(() => { house(0, 0, 2.7, 1.9, 2.1, '#f3e6d2'); gable(0, 1.9, 0, 2.7, 2.1, 1.1, '#3a5f86'); chimney(0.85, 2.2, -0.45, 1.1); win(-0.62, 0.78, 1.08, 0.62, 0.7, { lit: 1, frame: '#6b4a3a' }); win(0.62, 0.78, 1.08, 0.62, 0.7, { lit: 1, frame: '#6b4a3a' }) }, 2.4, 0.05, -0.5, -0.16)
   // Crystals that hold the light of the sky

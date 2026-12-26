@@ -118,6 +118,8 @@ import { warmUp, type Question } from './warmUp'
 
 const props = defineProps<{
   scenarioId: number
+  /** Chosen difficulty: the book only holds what suits it. */
+  level: string
   tasks?: string[]
   startText: string
   startDisabled?: boolean
@@ -238,7 +240,7 @@ async function load() {
   loading.value = true
   error.value = ''
   try {
-    prep.value = await getPrep(props.scenarioId)
+    prep.value = await getPrep(props.scenarioId, props.level)
     const first = tabs.value[0]?.key
     if (first === 'quiz') open(first)
     else tab.value = first ?? 'word'

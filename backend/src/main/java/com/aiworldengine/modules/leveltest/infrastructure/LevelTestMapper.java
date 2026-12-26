@@ -25,12 +25,6 @@ public interface LevelTestMapper {
     record Stock(String level, String kind, int amount) {
     }
 
-    record PathLink(String id, String title, String difficulty) {
-    }
-
-    record ScenarioLink(long id, String title, String difficulty) {
-    }
-
     @Select("SELECT id FROM users WHERE id = #{user} FOR UPDATE")
     Long lockUser(long user);
 
@@ -106,6 +100,12 @@ public interface LevelTestMapper {
     @Delete("DELETE FROM level_test_answers WHERE test_id = #{test} AND position = #{position}")
     void removeQuestion(@Param("test") long test, @Param("position") int position);
 
+    @Delete("DELETE FROM level_test_answers WHERE test_id = #{test}")
+    void deleteAnswers(long test);
+
+    @Delete("DELETE FROM level_tests WHERE id = #{id}")
+    void deleteTest(long id);
+
     @Update("UPDATE level_tests SET listening = FALSE WHERE id = #{id}")
     void skipListening(long id);
 
@@ -114,22 +114,4 @@ public interface LevelTestMapper {
 
     @Update("UPDATE level_tests SET result_level = #{level}, finished_at = CURRENT_TIMESTAMP WHERE id = #{id}")
     void finish(@Param("id") long id, @Param("level") String level);
-
-    /** Paths of the closest level that is not above the result. */
-    @Select("""
-            SELECT id, title, difficulty FROM study_paths
-            WHERE published = TRUE AND difficulty = (
-                SELECT MAX(difficulty) FROM study_paths WHERE published = TRUE AND difficulty <= #{level})
-            ORDER BY id
-            """)
-    List<PathLink> paths(String level);
-
-    @Select("""
-            SELECT id, title, difficulty FROM scenarios
-            WHERE publish_status = 'published' AND current_version_id IS NOT NULL AND difficulty = (
-                SELECT MAX(difficulty) FROM scenarios
-                WHERE publish_status = 'published' AND current_version_id IS NOT NULL AND difficulty <= #{level})
-            ORDER BY id LIMIT 6
-            """)
-    List<ScenarioLink> scenarios(String level);
 }

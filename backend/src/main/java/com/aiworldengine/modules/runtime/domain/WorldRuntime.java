@@ -18,6 +18,7 @@ import com.aiworldengine.modules.runtime.domain.port.ProposalProvider;
 import com.aiworldengine.modules.scenario.infrastructure.ScenarioMapper;
 import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.json.JsonSupport;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -107,13 +108,18 @@ public class WorldRuntime {
         }
     }
 
-    private String buildScenarioContext(Map<String, Object> version, String completionRules) {
+    private String buildScenarioContext(Map<String, Object> version, String completionRules, LearningInstanceEntity instance) {
         var context = jsonSupport.objectNode();
         var savedRules = jsonSupport.readTree((String) version.get("rulesJson"));
         if (savedRules != null && savedRules.isObject()) {
             savedRules.fields().forEachRemaining(rule -> context.set(rule.getKey(), rule.getValue()));
-            // Display names and hint examples are for learners, not instructions for the model.
-            context.remove(java.util.List.of("taskLabels", "taskExamples"));
+            // Display names, opening lines and hint examples are for learners, not instructions for the model.
+            context.remove(java.util.List.of("taskLabels", "taskExamples", "openings", "surprises"));
+            // One incident per practice, the same in every turn. Beginners have enough to do without.
+            var surprises = savedRules.path("surprises");
+            if (!surprises.isEmpty() && DialogueLevel.of(instance.getLevel()).compareTo(DialogueLevel.B1) >= 0) {
+                context.set("surprise", surprises.get((int) (instance.getId() % surprises.size())));
+            }
         }
         context.put("background", (String) version.get("background"));
         context.put("learnerRole", (String) version.get("learnerRole"));
@@ -137,8 +143,8 @@ public class WorldRuntime {
         long started = System.currentTimeMillis();
         try {
             proposal = this.proposalProvider.propose(new ProposalProvider.ProposalContext(command.instanceId(),
-                    buildScenarioContext(version, rules), buildCurrentStateJson(state),
-                    buildRecentEventsJson(command.instanceId()), command.inputText()));
+                    buildScenarioContext(version, rules, instance), buildCurrentStateJson(state),
+                    buildRecentEventsJson(command.instanceId()), command.inputText(), DialogueLevel.of(instance.getLevel())));
             logAiAttempt(turn, started, "success", null);
         } catch (RuntimeException ex) {
             logAiAttempt(turn, started, "failed", ex instanceof BusinessException b ? b.getCode() : "AI_UNAVAILABLE");
@@ -194,12 +200,16 @@ public class WorldRuntime {
             throw new BusinessException("CONFLICT", "任务尚未满足完成条件");
         }
         ObjectNode effects = this.jsonSupport.objectNode();
-        effects.set("taskProgress", this.jsonSupport.readTree(state.getTaskProgressJson()));
+        JsonNode tasks = this.jsonSupport.readTree(state.getTaskProgressJson());
+        boolean passed = this.learningInstanceMapper.exampleTasks(instanceId).size() 
+                <= PassRule.exampleLimit(tasks, DialogueLevel.of(instance.getLevel()))
+                || this.learningInstanceMapper.levelPassed(instanceId);
+        effects.set("taskProgress", tasks);
         effects.set("facts", this.jsonSupport.readTree(state.getFactsJson()));
         effects.put("completionStatus", "completed");
         this.instanceTruthRepository.complete(new InstanceTruthRepository.CompletionCommand(
                 instanceId, state.getStateVersion(), state.getTaskProgressJson(), state.getFactsJson(),
-                this.jsonSupport.write(effects)));
+                this.jsonSupport.write(effects), passed));
     }
 
     private LearningInstanceEntity requireOwnedInstance(Long instanceId, Long userId) {

@@ -2,8 +2,11 @@ package com.aiworldengine.modules.vocabulary.application;
 
 import com.aiworldengine.modules.review.application.ReviewService;
 import com.aiworldengine.modules.vocabulary.infrastructure.VocabularyMapper;
+import com.aiworldengine.modules.vocabulary.infrastructure.VocabularyMapper.Counts;
 import com.aiworldengine.modules.vocabulary.infrastructure.VocabularyMapper.Word;
 import com.aiworldengine.shared.error.BusinessException;
+import com.aiworldengine.shared.web.Paging;
+import java.time.LocalDate;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -15,7 +18,8 @@ import org.springframework.transaction.annotation.Transactional;
 public class VocabularyService {
     /** Letters, spaces, hyphens and apostrophes, starting with a letter. */
     public static final String WORD_PATTERN = "\\s*[A-Za-z][A-Za-z'’\\- ]*";
-    private static final int PAGE_SIZE = 20;
+    /** In the order of the growth stages counted by the mapper. */
+    private static final List<String> STAGES = List.of("sprout", "leaf", "bud", "bloom");
     private final VocabularyMapper mapper;
     private final ReviewService reviews;
 
@@ -24,16 +28,22 @@ public class VocabularyService {
         this.reviews = reviews;
     }
 
-    public record WordPage(List<Word> items, boolean hasMore) {
+    /** The counts cover every filter, so the learner sees how many words each one holds. */
+    public record WordPage(List<Word> items, Counts counts) {
     }
 
-    public WordPage list(long user, String keyword, int page) {
-        if (page < 1) {
-            throw new BusinessException("VALIDATION_ERROR", "页码必须为正整数");
+    /** @param filter all, due, sprout, leaf, bud or bloom */
+    public WordPage list(long user, String keyword, String filter, Paging paging) {
+        int stage = STAGES.indexOf(filter);
+        boolean due = "due".equals(filter);
+        if (stage < 0 && !due && !"all".equals(filter)) {
+            throw new BusinessException("VALIDATION_ERROR", "筛选条件无效");
         }
-        List<Word> rows = mapper.list(user, keyword.strip(), PAGE_SIZE + 1, (page - 1L) * PAGE_SIZE);
-        boolean hasMore = rows.size() > PAGE_SIZE;
-        return new WordPage(hasMore ? List.copyOf(rows.subList(0, PAGE_SIZE)) : rows, hasMore);
+        LocalDate today = ReviewService.today();
+        String text = keyword.strip();
+        return new WordPage(
+                mapper.list(user, text, due, stage < 0 ? null : stage, today, paging.size(), paging.offset()),
+                mapper.count(user, text, today));
     }
 
     /** A saved word enters the review queue at once. */

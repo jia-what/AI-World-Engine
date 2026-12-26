@@ -36,12 +36,12 @@ class LearnerLifecycleFlowTest {
 
     @BeforeEach
     void setUp() {
-        owner = "Bearer " + tokens.createToken(1L, "owner", "learner");
-        stranger = "Bearer " + tokens.createToken(2L, "stranger", "learner");
+        owner = "Bearer " + tokens.createToken(1L, "owner", "learner", 0);
+        stranger = "Bearer " + tokens.createToken(2L, "stranger", "learner", 0);
         db.execute("DROP ALL OBJECTS");
         db.execute("""
-                CREATE TABLE users(id BIGINT PRIMARY KEY, status VARCHAR(16));
-                INSERT INTO users VALUES(1,'active'),(2,'active');
+                CREATE TABLE users(id BIGINT PRIMARY KEY, status VARCHAR(16), token_version INT DEFAULT 0);
+                INSERT INTO users(id, status) VALUES(1,'active'),(2,'active');
                 CREATE TABLE scenarios(id BIGINT PRIMARY KEY, title VARCHAR(128), summary VARCHAR(512),
                     difficulty VARCHAR(32), topic VARCHAR(64), place VARCHAR(32), publish_status VARCHAR(32),
                     current_version_id BIGINT);
@@ -49,7 +49,7 @@ class LearnerLifecycleFlowTest {
                     learner_role VARCHAR(128), ai_role VARCHAR(128), communication_goal VARCHAR(500),
                     opening_text VARCHAR(500), rules_json VARCHAR(2000), completion_rules_json VARCHAR(500));
                 CREATE TABLE learning_instances(id BIGINT PRIMARY KEY, user_id BIGINT, scenario_id BIGINT,
-                    scenario_version_id BIGINT, lifecycle_status VARCHAR(32), started_at TIMESTAMP,
+                    scenario_version_id BIGINT, level VARCHAR(2) DEFAULT 'A2', lifecycle_status VARCHAR(32), passed BOOLEAN, started_at TIMESTAMP,
                     last_interacted_at TIMESTAMP, completed_at TIMESTAMP, abandoned_at TIMESTAMP);
                 CREATE TABLE instance_states(instance_id BIGINT PRIMARY KEY, state_version INT,
                     task_progress_json VARCHAR(500), facts_json VARCHAR(500), completion_status VARCHAR(32));
@@ -62,6 +62,11 @@ class LearnerLifecycleFlowTest {
                     attempt_token VARCHAR(36), attempt_started_at TIMESTAMP);
                 INSERT INTO scenarios VALUES(10,'Hotel','Check in','A2','hotel','hotel','published',11),
                     (20,'Hidden','Draft','A2','draft','house','draft',21);
+                CREATE TABLE study_chapters(id BIGINT PRIMARY KEY, title VARCHAR(20), position INT);
+                CREATE TABLE study_islands(id BIGINT PRIMARY KEY, chapter_id BIGINT);
+                CREATE TABLE study_places(scenario_id BIGINT PRIMARY KEY, island_id BIGINT, plot INT);
+                INSERT INTO study_chapters VALUES(7,'归航',2),(8,'启程',1);
+                INSERT INTO study_islands VALUES(70,7),(80,8);
                 INSERT INTO scenario_versions VALUES
                     (11,10,'Lobby','Traveler','Clerk','Check in','Welcome',
                      '{"mustStayInRole":true,"taskLabels":{"providedName":"告知预订姓名"}}','{"requiredFlags":["providedName"]}'),
@@ -90,6 +95,17 @@ class LearnerLifecycleFlowTest {
                 .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/instances")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/v1/admin/scenarios")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void theListFollowsTheMapAndNamesTheChapter() throws Exception {
+        db.update("INSERT INTO scenarios VALUES(5,'Lost','','A2','x','house','published',11),(30,'Late','','A2','x','house','published',11),(40,'Early','','A2','x','house','published',11)");
+        db.update("INSERT INTO study_places VALUES(10,70,4),(30,70,2),(40,80,6),(20,80,1)");
+        mvc.perform(get("/api/v1/scenarios")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.data.items[*].scenarioId", org.hamcrest.Matchers.contains(40, 30, 10, 5)))
+                .andExpect(jsonPath("$.data.items[*].chapter", org.hamcrest.Matchers.contains(1, 2, 2)))
+                .andExpect(jsonPath("$.data.items[0].chapterTitle").value("启程"))
+                .andExpect(jsonPath("$.data.items[3].chapter").doesNotExist());
     }
 
     @Test

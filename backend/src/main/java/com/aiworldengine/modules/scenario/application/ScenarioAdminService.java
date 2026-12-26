@@ -1,20 +1,18 @@
 package com.aiworldengine.modules.scenario.application;
 
+import com.aiworldengine.modules.scenario.application.ScenarioDraft.Task;
 import com.aiworldengine.modules.scenario.infrastructure.AdminScenarioMapper;
 import com.aiworldengine.modules.scenario.infrastructure.AdminScenarioMapper.StoredScenario;
 import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.json.JsonSupport;
 import com.aiworldengine.shared.security.SecurityUtils;
-import com.fasterxml.jackson.databind.JsonNode;
 import jakarta.validation.Validator;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -23,22 +21,22 @@ import org.springframework.transaction.annotation.Transactional;
 public class ScenarioAdminService {
     private static final int PAGE_SIZE = 20;
     private final AdminScenarioMapper mapper;
-    private final JsonSupport json;
+    private final ScenarioRules rules;
     private final Validator validator;
 
     public ScenarioAdminService(AdminScenarioMapper mapper, JsonSupport json, Validator validator) {
         this.mapper = mapper;
-        this.json = json;
+        this.rules = new ScenarioRules(json);
         this.validator = validator;
     }
 
-    public ScenarioPage list(int page) {
+    /** The counts cover every status, so that each filter can show its own number. */
+    public ScenarioPage list(int page, String status, String keyword) {
         if (page < 1) {
             throw new BusinessException("VALIDATION_ERROR", "页码必须为正整数");
         }
-        List<AdminScenarioMapper.ScenarioSummary> rows = mapper.list(PAGE_SIZE + 1, (page - 1L) * PAGE_SIZE);
-        boolean hasMore = rows.size() > PAGE_SIZE;
-        return new ScenarioPage(hasMore ? List.copyOf(rows.subList(0, PAGE_SIZE)) : rows, hasMore);
+        String text = keyword == null || keyword.isBlank() ? null : keyword.strip();
+        return new ScenarioPage(mapper.list(status, text, PAGE_SIZE, (page - 1L) * PAGE_SIZE), mapper.count(text), PAGE_SIZE);
     }
 
     public ScenarioDetails detail(Long id) {
@@ -86,8 +84,7 @@ public class ScenarioAdminService {
             throw new BusinessException("SCENARIO_VERSION_CHANGED", "情景已更新，请重新打开再编辑");
         }
         StoredScenario stored = requireDetails(id);
-        saveVersion(id, stored.versionNumber() + 1, draft.place() == null ? draft.at(stored.place()) : draft,
-                stored.feedbackPolicy());
+        saveVersion(id, stored.versionNumber() + 1, draft.place() == null ? draft.at(stored.place()) : draft, stored);
         return detail(id);
     }
 
@@ -108,12 +105,13 @@ public class ScenarioAdminService {
         return detail(id);
     }
 
-    private void saveVersion(Long id, int number, ScenarioDraft draft, String feedbackPolicy) {
+    private void saveVersion(Long id, int number, ScenarioDraft draft, StoredScenario previous) {
+        ScenarioRules.Stored stored = rules.store(draft, previous == null ? null : columns(previous));
         Map<String, Object> row = new HashMap<>(Map.of(
-                "scenarioId", id, "versionNo", number, "draft", draft, "rules", json.write(draft.rules()),
-                "initialState", json.write(draft.initialState()), "completionRules", json.write(draft.completionRules())
+                "scenarioId", id, "versionNo", number, "draft", draft, "rules", stored.rules(),
+                "initialState", stored.initialState(), "completionRules", stored.completionRules()
         ));
-        row.put("feedbackPolicy", feedbackPolicy);
+        row.put("feedbackPolicy", previous == null ? null : previous.feedbackPolicy());
         mapper.insertVersion(row);
         mapper.useVersion(id, ((Number) row.get("id")).longValue(), draft);
     }
@@ -127,98 +125,24 @@ public class ScenarioAdminService {
     }
 
     private ScenarioDraft asDraft(StoredScenario scenario) {
+        ScenarioRules.Stored stored = columns(scenario);
         return new ScenarioDraft(scenario.versionId(), scenario.title(), scenario.summary(), scenario.difficulty(),
                 scenario.topic(), scenario.background(), scenario.learnerRole(), scenario.aiRole(),
-                scenario.communicationGoal(), scenario.openingText(), json.readTree(scenario.rules()),
-                json.readTree(scenario.initialState()), json.readTree(scenario.completionRules()),
-                scenario.place());
+                scenario.communicationGoal(), rules.openings(stored, scenario.difficulty(), scenario.openingText()),
+                rules.boundary(stored), rules.surprises(stored), rules.tasks(stored), scenario.place());
     }
 
-    private void validateSettings(ScenarioDraft draft) {
-        requireJsonObject(draft.rules(), "规则");
-        requireJsonObject(draft.initialState(), "初始状态");
-        requireJsonObject(draft.completionRules(), "完成条件");
-        JsonNode taskProgress = draft.initialState().path("taskProgress");
-        if (!taskProgress.isObject() || taskProgress.isEmpty() || taskProgress.size() > 20
-                || !draft.initialState().path("facts").isObject()
-                || !"in_progress".equals(draft.initialState().path("completionStatus").asText())) {
-            throw invalid("初始状态需包含 1–20 项任务、facts 对象和 in_progress 状态");
-        }
-        taskProgress.fields().forEachRemaining(field -> {
-            if (!field.getKey().matches("[A-Za-z][A-Za-z0-9_]{0,63}")
-                    || !field.getValue().isBoolean() || field.getValue().asBoolean()) {
-                throw invalid("任务编号须以字母开头，初始任务值须为 false");
-            }
-        });
-        JsonNode labels = draft.rules().get("taskLabels");
-        if (labels != null) {
-            if (!labels.isArray()) {
-                throw invalid("任务名称须为数组，按显示顺序排列");
-            }
-            Set<String> named = new HashSet<>();
-            for (JsonNode item : labels) {
-                String key = item.path("key").asText();
-                JsonNode label = item.path("label");
-                if (!taskProgress.has(key) || !named.add(key) || !label.isTextual()
-                        || label.asText().isBlank() || label.asText().length() > 40) {
-                    throw invalid("每项任务名称须对应一个不重复的已有任务编号，且为 1–40 字符的文本");
-                }
-            }
-        }
-        JsonNode examples = draft.rules().get("taskExamples");
-        if (examples != null) {
-            if (!examples.isObject()) {
-                throw invalid("提示例句须为对象，按任务编号填写英文例句");
-            }
-            examples.fields().forEachRemaining(field -> {
-                JsonNode example = field.getValue();
-                if (!taskProgress.has(field.getKey()) || !example.isTextual()
-                        || example.asText().isBlank() || example.asText().length() > 300) {
-                    throw invalid("提示例句须对应已有任务编号，且为 1–300 字符的文本");
-                }
-            });
-        }
-        JsonNode flags = draft.completionRules().path("requiredFlags");
-        if (!flags.isArray() || flags.isEmpty()) {
-            throw invalid("完成条件至少需要一个任务编号");
-        }
-        Set<String> required = new HashSet<>();
-        for (JsonNode flag : flags) {
-            if (!flag.isTextual() || !taskProgress.has(flag.asText()) || !required.add(flag.asText())) {
-                throw invalid("完成条件中的任务编号必须存在且不可重复");
-            }
-        }
-        JsonNode extra = draft.completionRules().get("maxExtraTurns");
-        if (extra != null && (!extra.isIntegralNumber() || !extra.canConvertToInt()
-                || extra.intValue() < 0 || extra.intValue() > 10)) {
-            throw invalid("补充对话轮数需为 0–10 的整数");
-        }
-        JsonNode demo = draft.rules().get("demoKeywords");
-        if (demo != null) {
-            validateDemoKeywords(demo, required);
-        }
+    private static ScenarioRules.Stored columns(StoredScenario scenario) {
+        return new ScenarioRules.Stored(scenario.rules(), scenario.initialState(), scenario.completionRules());
     }
 
-    private void validateDemoKeywords(JsonNode demo, Set<String> required) {
-        if (!demo.isObject() || !required.stream().allMatch(demo::has)) {
-            throw invalid("模拟关键词需为每项必做任务提供一个数组");
+    /** What concerns more than one field. The rest is checked by the annotations of the draft. */
+    private static void validateSettings(ScenarioDraft draft) {
+        if (draft.openingText() == null || draft.openingText().isBlank()) {
+            throw invalid("请填写建议难度 " + draft.difficulty() + " 的开场白");
         }
-        demo.fields().forEachRemaining(field -> {
-            JsonNode words = field.getValue();
-            if (!required.contains(field.getKey()) || !words.isArray() || words.isEmpty() || words.size() > 15) {
-                throw invalid("模拟关键词须对应必做任务，每项 1–15 个");
-            }
-            for (JsonNode word : words) {
-                if (!word.isTextual() || word.asText().isBlank() || word.asText().length() > 80) {
-                    throw invalid("模拟关键词须为不超过 80 字符的文本");
-                }
-            }
-        });
-    }
-
-    private static void requireJsonObject(JsonNode node, String name) {
-        if (node == null || !node.isObject() || node.toString().length() > 8000) {
-            throw invalid(name + "须为不超过 8000 字符的 JSON 对象");
+        if (draft.tasks().stream().allMatch(Task::optional)) {
+            throw invalid("至少要有一个必做任务");
         }
     }
 
@@ -226,7 +150,8 @@ public class ScenarioAdminService {
         return new BusinessException("SCENARIO_CONFIG_INVALID", message);
     }
 
-    public record ScenarioPage(List<AdminScenarioMapper.ScenarioSummary> items, boolean hasMore) {
+    public record ScenarioPage(List<AdminScenarioMapper.ScenarioSummary> items,
+                               AdminScenarioMapper.ScenarioCounts counts, int size) {
     }
 
     public record ScenarioDetails(Long scenarioId, String publishStatus, int versionNumber, ScenarioDraft draft) {

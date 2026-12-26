@@ -1,6 +1,7 @@
 package com.aiworldengine.modules.ai.infrastructure;
 
 import com.aiworldengine.modules.ai.infrastructure.AiProperties;
+import com.aiworldengine.modules.runtime.domain.DialogueLevel;
 import com.aiworldengine.modules.runtime.domain.model.Proposal;
 import com.aiworldengine.modules.runtime.domain.port.ProposalProvider;
 import com.aiworldengine.shared.error.BusinessException;
@@ -35,24 +36,47 @@ implements ProposalProvider {
 
     @Override
     public Proposal propose(ProposalProvider.ProposalContext context) {
-        String content;
         if (this.aiProperties.getApiKey() == null || this.aiProperties.getApiKey().isBlank()) {
             throw new BusinessException("AI_UNAVAILABLE", "\u672a\u914d\u7f6e AI API Key\uff08AI_API_KEY / app.ai.api-key\uff09");
         }
-        String systemPrompt = this.buildSystemPrompt();
-        String userPrompt = this.buildUserPrompt(context);
+        ArrayNode messages = this.jsonSupport.objectNode().putArray("messages");
+        messages.addObject().put("role", "system").put("content", this.buildSystemPrompt(context.level()));
+        messages.addObject().put("role", "user").put("content", this.buildUserPrompt(context));
+        long started = System.currentTimeMillis();
+        String content = this.complete(messages);
+        Proposal proposal = this.parseProposal(content);
+        boolean timeLeft = System.currentTimeMillis() - started < this.aiProperties.getTimeoutMs() / 2;
+        return context.level().tooHard(proposal.presentationText()) && timeLeft
+                ? this.simpler(proposal, content, messages, context) : proposal;
+    }
+
+    /** A prompt alone does not keep a model at a level, so a reply that is too long gets one second chance. */
+    private Proposal simpler(Proposal first, String content, ArrayNode messages, ProposalProvider.ProposalContext context) {
+        DialogueLevel level = context.level();
+        messages.addObject().put("role", "assistant").put("content", content);
+        messages.addObject().put("role", "user").put("content", "Your presentationText is too hard for CEFR level " + level
+                + ". " + level.limits() + " Say the same in simpler and shorter sentences. Return the same JSON object with"
+                + " only presentationText changed.");
+        int before = level.excess(first.presentationText());
+        try {
+            String text = this.parseProposal(this.complete(messages)).presentationText();
+            int after = level.excess(text);
+            log.info("Reply shortened instanceId={} level={} wordsOver={} -> {}", context.instanceId(), level, before, after);
+            // Only the wording is taken over: what the learner achieved was decided by the first answer.
+            return after < before ? new Proposal(text, first.candidateEffectsJson(), first.lightweightHintsJson()) : first;
+        } catch (BusinessException ex) {
+            log.warn("Reply stays too hard instanceId={} level={} wordsOver={}", context.instanceId(), level, before);
+            return first;
+        }
+    }
+
+    private String complete(ArrayNode messages) {
+        String content;
         ObjectNode body = this.jsonSupport.objectNode();
         body.put("model", this.aiProperties.getModel());
         body.put("temperature", this.aiProperties.getTemperature());
-        ArrayNode messages = body.putArray("messages");
-        messages.addObject().put("role", "system").put("content", systemPrompt);
-        messages.addObject().put("role", "user").put("content", userPrompt);
-        try {
-            body.putObject("response_format").put("type", "json_object");
-        }
-        catch (Exception exception) {
-            // empty catch block
-        }
+        body.set("messages", messages);
+        body.putObject("response_format").put("type", "json_object");
         String baseUrl = LlmProposalProvider.trimTrailingSlash(this.aiProperties.getBaseUrl());
         try {
             JsonNode response = (JsonNode)((RestClient.RequestBodySpec)((RestClient.RequestBodySpec)this.aiRestClient.post().uri(baseUrl + "/chat/completions", new Object[0])).contentType(MediaType.APPLICATION_JSON).header("Authorization", new String[]{"Bearer " + this.aiProperties.getApiKey()})).body((Object)body).retrieve().body(JsonNode.class);
@@ -75,7 +99,7 @@ implements ProposalProvider {
             log.warn("LLM call failed: {}", (Object)ex.getMessage());
             throw new BusinessException("AI_UNAVAILABLE", "\u6a21\u578b\u670d\u52a1\u6682\u65f6\u4e0d\u53ef\u7528\uff0c\u8bf7\u91cd\u8bd5");
         }
-        return this.parseProposal(content);
+        return content;
     }
 
     private Proposal parseProposal(String rawContent) {
@@ -120,12 +144,16 @@ implements ProposalProvider {
         return trimmed;
     }
 
-    private String buildSystemPrompt() {
-        return "You are the AI role inside an English learning role-play scenario.\nFollow the scenario rules strictly.\nReply in character with natural English suitable for A2-B1 learners when speaking to the learner.\nYou MUST output a single JSON object only (no markdown, no commentary) with this shape:\n{\n  \"presentationText\": \"string - your in-character reply\",\n  \"candidateEffects\": {\n    \"taskProgress\": { \"existingKey\": true },\n    \"facts\": { \"existingFactKey\": \"value\" },\n    \"completionStatus\": \"in_progress | ready_to_complete\"\n  },\n  \"lightweightHints\": [\n    { \"original\": \"learner phrase\", \"suggestion\": \"more natural alternative\" }\n  ]\n}\nRules for candidateEffects:\n- taskProgress keys MUST already exist in current state; only set keys you intentionally advance; values must be boolean.\n- Set completionStatus to ready_to_complete when the communication goal is essentially achieved.\n- Never set completionStatus to completed; the learner completes the instance.\n- Do not invent taskProgress keys or revert true flags to false.\n- facts keys MUST exist in current state. Preserve their types; null slots accept non-empty strings only. Never change location or clear an existing fact. Text facts must be at most 256 characters.\n- Only taskProgress, facts and completionStatus are allowed in candidateEffects.\n- lightweightHints must be an array of objects containing only original and suggestion, both non-empty strings; use [] when there is no useful hint.\n";
+    private String buildSystemPrompt(DialogueLevel level) {
+        return "You are the AI role inside an English learning role-play scenario.\nFollow the scenario rules strictly and never leave your role.\n"
+                + "The field boundary, when present, says what you may talk about. When the learner leaves it, react in one short sentence in your role and lead back to the situation.\n"
+                + "The field surprise, when present, is the one incident of this conversation and replaces any other complication. Bring it up once, after the first task is done, unless recentEvents show that it already happened.\n"
+                + level.rules() + "You MUST output a single JSON object only (no markdown, no commentary) with this shape:\n{\n  \"presentationText\": \"string - your in-character reply\",\n  \"candidateEffects\": {\n    \"taskProgress\": { \"existingKey\": true },\n    \"facts\": { \"existingFactKey\": \"value\" },\n    \"completionStatus\": \"in_progress | ready_to_complete\"\n  },\n  \"lightweightHints\": [\n    { \"original\": \"learner phrase\", \"suggestion\": \"more natural alternative\" }\n  ]\n}\nRules for candidateEffects:\n- taskProgress keys MUST already exist in current state; only set keys you intentionally advance; values must be boolean.\n- Set completionStatus to ready_to_complete when the communication goal is essentially achieved.\n- Never set completionStatus to completed; the learner completes the instance.\n- Do not invent taskProgress keys or revert true flags to false.\n- facts keys MUST exist in current state. Preserve their types; null slots accept non-empty strings only. Never change location or clear an existing fact. Text facts must be at most 256 characters.\n- Only taskProgress, facts and completionStatus are allowed in candidateEffects.\n- lightweightHints must be an array of objects containing only original and suggestion, both non-empty strings; use [] when there is no useful hint.\n";
     }
 
     private String buildUserPrompt(ProposalProvider.ProposalContext context) {
-        return "scenarioRulesJson:\n%s\n\ncurrentStateJson:\n%s\n\nrecentEventsJson:\n%s\n\nlearnerInput:\n%s\n".formatted(this.rulesForModel(context.scenarioRulesJson()), LlmProposalProvider.nullToEmpty(context.currentStateJson()), LlmProposalProvider.nullToEmpty(context.recentEventsJson()), LlmProposalProvider.nullToEmpty(context.inputText()));
+        return "scenarioRulesJson:\n%s\n\ncurrentStateJson:\n%s\n\nrecentEventsJson:\n%s\n\nlearnerInput:\n%s\n\nSpeak at CEFR level %s. %s\n".formatted(this.rulesForModel(context.scenarioRulesJson()), LlmProposalProvider.nullToEmpty(context.currentStateJson()), LlmProposalProvider.nullToEmpty(context.recentEventsJson()), LlmProposalProvider.nullToEmpty(context.inputText()),
+                context.level(), context.level().limits());
     }
 
     /** Demo keywords drive the offline provider only. A real model should judge the meaning instead. */

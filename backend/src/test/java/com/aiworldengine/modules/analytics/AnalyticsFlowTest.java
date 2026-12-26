@@ -37,11 +37,11 @@ class AnalyticsFlowTest {
     void setUp() {
         db.execute("DROP ALL OBJECTS");
         db.execute("""
-                CREATE TABLE users(id BIGINT PRIMARY KEY, role VARCHAR(16), status VARCHAR(16), created_at DATETIME);
-                CREATE TABLE scenarios(id BIGINT PRIMARY KEY, title VARCHAR(128), difficulty VARCHAR(2), publish_status VARCHAR(32));
-                INSERT INTO scenarios VALUES(1,'Hotel','A2','published'),(2,'Cafe','A1','draft');
+                CREATE TABLE users(id BIGINT PRIMARY KEY, role VARCHAR(16), status VARCHAR(16), created_at DATETIME, daily_turns INT DEFAULT 10, daily_reviews INT DEFAULT 15, token_version INT DEFAULT 0);
+                CREATE TABLE scenarios(id BIGINT PRIMARY KEY, title VARCHAR(128), difficulty VARCHAR(2), publish_status VARCHAR(32), place VARCHAR(16));
+                INSERT INTO scenarios VALUES(1,'Hotel','A2','published','hotel'),(2,'Cafe','A1','draft','coffee');
                 CREATE TABLE learning_instances(id BIGINT PRIMARY KEY, user_id BIGINT, scenario_id BIGINT,
-                    lifecycle_status VARCHAR(32), started_at DATETIME);
+                    lifecycle_status VARCHAR(32), started_at DATETIME, passed BOOLEAN, level VARCHAR(2));
                 CREATE TABLE interaction_turns(instance_id BIGINT, user_id BIGINT, status VARCHAR(32), created_at DATETIME);
                 CREATE TABLE interaction_hints(instance_id BIGINT);
                 CREATE TABLE ai_call_logs(status VARCHAR(32), latency_ms INT, created_at DATETIME);
@@ -49,15 +49,15 @@ class AnalyticsFlowTest {
                     corrected_text VARCHAR(1000), created_at DATETIME);
                 CREATE TABLE vocabulary_words(id BIGINT, user_id BIGINT, word VARCHAR(64), meaning VARCHAR(200));
                 CREATE TABLE review_cards(id BIGINT, user_id BIGINT, item_type VARCHAR(16), item_id BIGINT,
-                    stability DOUBLE, review_count INT, lapse_count INT);
+                    stability DOUBLE, review_count INT, lapse_count INT, due_date DATE);
                 CREATE TABLE review_logs(user_id BIGINT, rating VARCHAR(8), review_date DATE);
                 INSERT INTO interaction_hints VALUES(10),(10),(12);
                 INSERT INTO vocabulary_words VALUES(1,1,'menu','菜单'),(2,2,'bill','账单');
-                INSERT INTO review_cards VALUES(1,1,'word',1,30,5,1),(2,1,'correction',5,2,4,3),(3,2,'word',2,40,1,9);
+                INSERT INTO review_cards(id, user_id, item_type, item_id, stability, review_count, lapse_count) VALUES(1,1,'word',1,30,5,1),(2,1,'correction',5,29.9,4,3),(3,2,'word',2,40,1,9);
                 """);
-        db.update("INSERT INTO users VALUES(1,'learner','active',?),(2,'learner','disabled',?),(3,'admin','active',?)",
+        db.update("INSERT INTO users(id, role, status, created_at) VALUES(1,'learner','active',?),(2,'learner','disabled',?),(3,'admin','active',?)",
                 TODAY.minusDays(100), TODAY, TODAY.minusDays(100));
-        db.update("INSERT INTO learning_instances VALUES(10,1,1,'completed',?),(11,1,1,'abandoned',?),(12,1,2,'active',?)",
+        db.update("INSERT INTO learning_instances VALUES(10,1,1,'completed',?,TRUE,'B1'),(11,1,1,'abandoned',?,NULL,'C1'),(12,1,2,'active',?,NULL,'A1')",
                 TODAY.minusDays(1), TODAY, TODAY.minusDays(60));
         db.update("INSERT INTO interaction_turns VALUES(10,1,'committed',?),(10,1,'committed',?),(10,1,'failed',?),"
                         + "(12,1,'committed',?)",
@@ -72,7 +72,7 @@ class AnalyticsFlowTest {
     @Test
     void learnersSeeTheirOwnFiguresWithEveryDayPresent() throws Exception {
         JsonNode report = call(1, "learner", "/api/v1/analytics?days=7").path("data");
-        assertEquals("{\"completedPractices\":1,\"completedScenarios\":1,\"turns\":3,\"hints\":3,\"words\":1,"
+        assertEquals("{\"completedPractices\":1,\"passedScenarios\":1,\"turns\":3,\"hints\":3,\"words\":1,"
                 + "\"reviewCards\":2,\"masteredCards\":1}", report.path("totals").toString());
         assertEquals("{\"reviews\":3,\"remembered\":2}", report.path("reviews").toString());
         assertEquals(7, report.path("days").size());
@@ -82,16 +82,31 @@ class AnalyticsFlowTest {
         assertEquals("{\"turns\":0,\"reviews\":2,\"corrections\":1}", report.at("/days/6/counts").toString());
         // Hints and turns of one practice must not multiply each other.
         assertEquals("{\"scenarioId\":1,\"title\":\"Hotel\",\"difficulty\":\"A2\",\"started\":2,\"completed\":1,"
-                + "\"abandoned\":1,\"turns\":2,\"hints\":2}", report.at("/scenarios/0").toString());
+                + "\"abandoned\":1,\"turns\":2,\"hints\":2,\"place\":\"hotel\",\"passedLevel\":\"B1\"}", report.at("/scenarios/0").toString());
         assertEquals("I have it.", report.at("/weakItems/0/text").asText());
         assertEquals("menu", report.at("/weakItems/1/text").asText());
         assertEquals(2, report.path("weakItems").size());
     }
 
     @Test
+    void theDayIsMeasuredAgainstTheOwnGoals() throws Exception {
+        db.update("UPDATE users SET daily_turns=5, daily_reviews=20 WHERE id=1");
+        db.update("UPDATE review_cards SET due_date=? WHERE id=1", TODAY);
+        db.update("UPDATE review_cards SET due_date=? WHERE id=2", TODAY.plusDays(1));
+        // Turns 60 days and one day ago; reviews 7 and 6 days ago and today; a correction today.
+        assertEquals("{\"turns\":0,\"turnGoal\":5,\"reviews\":2,\"reviewGoal\":20,\"dueReviews\":1,\"studyDays\":5}",
+                call(1, "learner", "/api/v1/analytics/today").path("data").toString());
+        db.update("INSERT INTO interaction_turns VALUES(12,1,'committed',?)", TODAY.atTime(9, 0));
+        JsonNode later = call(1, "learner", "/api/v1/analytics/today").path("data");
+        assertEquals(1, later.path("turns").asInt());
+        assertEquals(5, later.path("studyDays").asInt());
+        assertEquals(15, call(3, "admin", "/api/v1/analytics/today").at("/data/reviewGoal").asInt());
+    }
+
+    @Test
     void administratorsSeeTheWholeSite() throws Exception {
         JsonNode report = call(3, "admin", "/api/v1/admin/analytics?days=30").path("data");
-        assertEquals("{\"users\":3,\"disabledUsers\":1,\"newUsers\":1,\"activeUsers\":2,\"publishedScenarios\":1,"
+        assertEquals("{\"users\":3,\"disabledUsers\":1,\"newUsers\":1,\"activeUsers\":2,\"publishedScenarios\":1,\"draftScenarios\":1,"
                 + "\"practices\":3,\"completedPractices\":1}", report.path("totals").toString());
         assertEquals("{\"total\":2,\"failed\":1,\"averageLatencyMs\":200.0}", report.path("aiCalls").toString());
         assertEquals("{\"activeUsers\":2,\"started\":1,\"aiCalls\":2}", report.at("/days/29/counts").toString());
@@ -106,7 +121,7 @@ class AnalyticsFlowTest {
     }
 
     private JsonNode call(long user, String role, String url) throws Exception {
-        return json.readTree(mvc.perform(get(url).header("Authorization", "Bearer " + tokens.createToken(user, "u", role)))
+        return json.readTree(mvc.perform(get(url).header("Authorization", "Bearer " + tokens.createToken(user, "u", role, 0)))
                 .andReturn().getResponse().getContentAsByteArray());
     }
 }

@@ -7,6 +7,8 @@ public class User {
     private String passwordHash;
     private String role;
     private String status;
+    private String stamp;
+    private int tokenVersion;
 
     public Long getId() {
         return this.id;
@@ -54,6 +56,22 @@ public class User {
 
     public void setStatus(String status) {
         this.status = status;
+    }
+
+    public String getStamp() {
+        return this.stamp;
+    }
+
+    public void setStamp(String stamp) {
+        this.stamp = stamp;
+    }
+
+    public int getTokenVersion() {
+        return this.tokenVersion;
+    }
+
+    public void setTokenVersion(int tokenVersion) {
+        this.tokenVersion = tokenVersion;
     }
 }
 

@@ -12,13 +12,17 @@ import org.apache.ibatis.annotations.Update;
 
 @Mapper
 public interface ReviewMapper {
-    record StoredCard(Long id, String itemType, int reviewCount, Double stability, Double difficulty,
+    record StoredCard(Long id, String itemType, Long itemId, int reviewCount, Double stability, Double difficulty,
                       LocalDate dueDate, LocalDate lastReviewDate, String originalText, String correctedText,
                       String explanation, String word, String meaning, String example) {
     }
 
+    /** @param nextDate the first day after today with something to review, or null */
+    record Summary(int words, int sentences, int reviewedCount, LocalDate nextDate) {
+    }
+
     String CARD = """
-            SELECT c.id, c.item_type, c.review_count, c.stability, c.difficulty, c.due_date, c.last_review_date,
+            SELECT c.id, c.item_type, c.item_id, c.review_count, c.stability, c.difficulty, c.due_date, c.last_review_date,
                    s.original_text, s.corrected_text, s.explanation, w.word, w.meaning, w.example
             FROM review_cards c
             LEFT JOIN sentence_corrections s ON c.item_type = 'correction' AND s.id = c.item_id
@@ -26,17 +30,30 @@ public interface ReviewMapper {
             WHERE c.user_id = #{user}
             """;
 
-    @Select(CARD + " AND c.due_date <= #{today} ORDER BY c.due_date, c.id LIMIT #{limit}")
-    List<StoredCard> due(@Param("user") long user, @Param("today") LocalDate today, @Param("limit") int limit);
+    /** A null type stands for every kind of item. */
+    String OF_TYPE = " AND (#{type,jdbcType=VARCHAR} IS NULL OR item_type = #{type,jdbcType=VARCHAR}) ";
+
+    @Select(CARD + OF_TYPE + "AND c.due_date <= #{today} ORDER BY c.due_date, c.id LIMIT #{limit}")
+    List<StoredCard> due(@Param("user") long user, @Param("type") String type, @Param("today") LocalDate today,
+                         @Param("limit") int limit);
 
     @Select(CARD + " AND c.id = #{id}")
     StoredCard find(@Param("user") long user, @Param("id") long id);
 
-    @Select("SELECT COUNT(*) FROM review_cards WHERE user_id = #{user} AND due_date <= #{today}")
-    int countDue(@Param("user") long user, @Param("today") LocalDate today);
+    @Select("SELECT COUNT(*) FROM review_cards WHERE user_id = #{user} AND due_date <= #{today}" + OF_TYPE)
+    int countDue(@Param("user") long user, @Param("type") String type, @Param("today") LocalDate today);
 
-    @Select("SELECT COUNT(*) FROM review_logs WHERE user_id = #{user} AND review_date = #{today}")
-    int countReviewed(@Param("user") long user, @Param("today") LocalDate today);
+    @Select("SELECT COUNT(*) FROM review_logs WHERE user_id = #{user} AND review_date = #{today}" + OF_TYPE)
+    int countReviewed(@Param("user") long user, @Param("type") String type, @Param("today") LocalDate today);
+
+    @Select("""
+            SELECT COUNT(CASE WHEN item_type = 'word' AND due_date <= #{today} THEN 1 END) AS words,
+                   COUNT(CASE WHEN item_type = 'correction' AND due_date <= #{today} THEN 1 END) AS sentences,
+                   (SELECT COUNT(*) FROM review_logs WHERE user_id = #{user} AND review_date = #{today}) AS reviewed_count,
+                   MIN(CASE WHEN due_date > #{today} THEN due_date END) AS next_date
+            FROM review_cards WHERE user_id = #{user}
+            """)
+    Summary summary(@Param("user") long user, @Param("today") LocalDate today);
 
     @Insert("""
             INSERT INTO review_cards(user_id, item_type, item_id, due_date)

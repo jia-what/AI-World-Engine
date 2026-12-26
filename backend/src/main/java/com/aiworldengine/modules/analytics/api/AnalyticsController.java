@@ -1,6 +1,7 @@
 package com.aiworldengine.modules.analytics.api;
 
 import com.aiworldengine.modules.analytics.application.AnalyticsService;
+import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper;
 import com.aiworldengine.shared.security.SecurityUtils;
 import com.aiworldengine.shared.web.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
@@ -20,6 +21,11 @@ public class AnalyticsController {
     public ApiResponse<AnalyticsService.LearnerReport> learner(
             @RequestParam(defaultValue = "30") int days, HttpServletRequest request) {
         return ApiResponse.ok(service.learner(SecurityUtils.currentUser().getUserId(), days), requestId(request));
+    }
+
+    @GetMapping("/api/v1/analytics/today")
+    public ApiResponse<AnalyticsMapper.Today> today(HttpServletRequest request) {
+        return ApiResponse.ok(service.today(SecurityUtils.currentUser().getUserId()), requestId(request));
     }
 
     @GetMapping("/api/v1/admin/analytics")

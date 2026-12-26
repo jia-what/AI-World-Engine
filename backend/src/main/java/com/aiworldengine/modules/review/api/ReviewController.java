@@ -1,6 +1,7 @@
 package com.aiworldengine.modules.review.api;
 
 import com.aiworldengine.modules.review.application.ReviewService;
+import com.aiworldengine.modules.review.infrastructure.ReviewMapper;
 import com.aiworldengine.shared.security.SecurityUtils;
 import com.aiworldengine.shared.web.ApiResponse;
 import jakarta.servlet.http.HttpServletRequest;
@@ -14,6 +15,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 @RestController
@@ -38,8 +40,14 @@ public class ReviewController {
     }
 
     @GetMapping("/today")
-    public ApiResponse<ReviewService.Today> today(HttpServletRequest request) {
-        return ApiResponse.ok(service.today(user()), requestId(request));
+    public ApiResponse<ReviewService.Today> today(
+            @RequestParam(required = false) String type, HttpServletRequest request) {
+        return ApiResponse.ok(service.today(user(), type), requestId(request));
+    }
+
+    @GetMapping("/summary")
+    public ApiResponse<ReviewMapper.Summary> summary(HttpServletRequest request) {
+        return ApiResponse.ok(service.summary(user()), requestId(request));
     }
 
     @PostMapping("/{cardId}/check")

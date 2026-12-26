@@ -9,6 +9,7 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.util.Map;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -33,14 +34,23 @@ public class AdminScenarioController {
     public ApiResponse<ScenarioGenerationService.Generated> generate(
             @Valid @RequestBody GenerateRequest data, HttpServletRequest request
     ) {
-        return ApiResponse.ok(generator.generate(data.theme(), data.difficulty()), requestId(request));
+        return ApiResponse.ok(generator.generate(data.title(), data.idea(), data.place()), requestId(request));
+    }
+
+    /** Tells the page beforehand whether a draft will follow the administrator's words. */
+    @GetMapping("/generate")
+    public ApiResponse<Map<String, Boolean>> generator(HttpServletRequest request) {
+        return ApiResponse.ok(Map.of("sample", generator.offline()), requestId(request));
     }
 
     @GetMapping
     public ApiResponse<ScenarioAdminService.ScenarioPage> list(
-            @RequestParam(defaultValue = "1") int page, HttpServletRequest request
+            @RequestParam(defaultValue = "1") int page,
+            @RequestParam(required = false) @Pattern(regexp = "draft|published|archived", message = "状态无效") String status,
+            @RequestParam(required = false) @Size(max = 64, message = "搜索内容过长") String keyword,
+            HttpServletRequest request
     ) {
-        return ApiResponse.ok(service.list(page), requestId(request));
+        return ApiResponse.ok(service.list(page, status, keyword), requestId(request));
     }
 
     @GetMapping("/{id}")
@@ -74,8 +84,11 @@ public class AdminScenarioController {
     }
 
     public record GenerateRequest(
-            @NotBlank(message = "请填写情景主题") @Size(max = 200, message = "主题不能超过 200 个字符") String theme,
-            @NotBlank(message = "请选择难度") @Pattern(regexp = "A1|A2|B1|B2|C1|C2", message = "难度无效") String difficulty
+            @NotBlank(message = "请填写情景名称") @Size(max = 60, message = "名称不能超过 60 个字符")
+            @Pattern(regexp = ScenarioDraft.TITLE, message = ScenarioDraft.TITLE_HINT) String title,
+            @NotBlank(message = "请用一句话说明情景") @Size(max = 200, message = "说明不能超过 200 个字符")
+            @Pattern(regexp = "(?s)(?=(\\P{L}*\\p{L}){4})\\s*\\S.{6,}\\S\\s*", message = "请用至少 8 个字说说会发生什么") String idea,
+            @Pattern(regexp = ScenarioDraft.PLACES, message = "地点无效") String place
     ) {
     }
 

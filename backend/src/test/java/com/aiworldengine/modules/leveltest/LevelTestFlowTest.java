@@ -46,8 +46,8 @@ class LevelTestFlowTest {
     void setUp() {
         db.execute("DROP ALL OBJECTS");
         db.execute("""
-                CREATE TABLE users(id BIGINT PRIMARY KEY, role VARCHAR(16), status VARCHAR(16));
-                INSERT INTO users VALUES(1,'learner','active'),(2,'learner','active');
+                CREATE TABLE users(id BIGINT PRIMARY KEY, role VARCHAR(16), status VARCHAR(16), token_version INT DEFAULT 0);
+                INSERT INTO users(id, role, status) VALUES(1,'learner','active'),(2,'learner','active');
                 CREATE TABLE level_passages(id BIGINT PRIMARY KEY AUTO_INCREMENT, level VARCHAR(2), kind VARCHAR(16),
                     body VARCHAR(1000));
                 CREATE TABLE level_questions(id BIGINT PRIMARY KEY AUTO_INCREMENT, level VARCHAR(2), passage_id BIGINT,
@@ -58,12 +58,6 @@ class LevelTestFlowTest {
                     finished_at DATETIME);
                 CREATE TABLE level_test_answers(test_id BIGINT, position INT, stage INT DEFAULT 0, question_id BIGINT,
                     chosen_index INT, PRIMARY KEY(test_id, position), UNIQUE(test_id, question_id));
-                CREATE TABLE study_paths(id VARCHAR(36) PRIMARY KEY, title VARCHAR(60), difficulty VARCHAR(2), published BOOLEAN);
-                INSERT INTO study_paths VALUES('a1','Start','A1',TRUE),('a2','Travel','A2',TRUE),('b1','Hidden','B1',FALSE);
-                CREATE TABLE scenarios(id BIGINT PRIMARY KEY, title VARCHAR(128), difficulty VARCHAR(32),
-                    publish_status VARCHAR(32), current_version_id BIGINT);
-                INSERT INTO scenarios VALUES(1,'Cafe','A1','published',1),(2,'Hotel','A2','published',2),
-                    (3,'Doctor','B1','published',3),(4,'Draft','B2','draft',4);
                 """);
         for (String level : List.of("A1", "A2", "B1", "B2", "C1")) {
             for (int i = 0; i < 4; i++) {
@@ -116,24 +110,24 @@ class LevelTestFlowTest {
 
     @ParameterizedTest
     @CsvSource({
-            // correct answers per stage, levels of the second and third stage, result, recommended path and scenario
-            "0, 0, 0, A1, A1, A1, a1, Cafe",
-            "3, 6, 5, A1, A2, A1, a1, Cafe",
-            "3, 8, 6, A1, A2, A2, a2, Hotel",
-            "4, 5, 6, A2, A2, A2, a2, Hotel",
-            "5, 5, 5, A2, A2, A1, a1, Cafe",
-            "6, 3, 6, B1, A2, A2, a2, Hotel",
-            "6, 3, 5, B1, A2, A1, a1, Cafe",
-            "7, 6, 5, B1, B2, B1, a2, Doctor",
-            "8, 3, 2, B2, B1, A2, a2, Hotel",
-            "8, 5, 6, B2, B2, B2, a2, Doctor",
-            "8, 6, 6, B2, C1, C1, a2, Doctor",
-            "9, 3, 6, C1, B2, B2, a2, Doctor",
-            "10, 8, 8, C1, C1, C1, a2, Doctor",
-            "10, 5, 5, C1, C1, B2, a2, Doctor"
+            // correct answers per stage, levels of the second and third stage, result
+            "0, 0, 0, A1, A1, A1",
+            "3, 6, 5, A1, A2, A1",
+            "3, 8, 6, A1, A2, A2",
+            "4, 5, 6, A2, A2, A2",
+            "5, 5, 5, A2, A2, A1",
+            "6, 3, 6, B1, A2, A2",
+            "6, 3, 5, B1, A2, A1",
+            "7, 6, 5, B1, B2, B1",
+            "8, 3, 2, B2, B1, A2",
+            "8, 5, 6, B2, B2, B2",
+            "8, 6, 6, B2, C1, C1",
+            "9, 3, 6, C1, B2, B2",
+            "10, 8, 8, C1, C1, C1",
+            "10, 5, 5, C1, C1, B2"
     })
     void theDifficultyFollowsTheLearnerAndTheHighestPassedLevelCounts(int first, int second, int third, String level2,
-            String level3, String level, String path, String scenario) throws Exception {
+            String level3, String level) throws Exception {
         JsonNode one = start(1);
         JsonNode two = submit(1, one, correct(one, first), true).at("/data/paper");
         JsonNode three = submit(1, two, correct(two, second), true).at("/data/paper");
@@ -150,8 +144,6 @@ class LevelTestFlowTest {
         assertEquals(List.of("use", "reading", "listening"), result.path("skills").findValuesAsText("name"));
         assertEquals(12, result.at("/skills/1/total").asInt());
         assertEquals(third, result.at("/stages/2/correct").asInt());
-        assertEquals(path, result.at("/paths/0/id").asText());
-        assertEquals(scenario, result.at("/scenarios/0/title").asText());
 
         // Handing it in again changes nothing.
         assertEquals(result, submit(1, three, correct(three, 0), true).at("/data/result"));
@@ -171,6 +163,44 @@ class LevelTestFlowTest {
         assertEquals(22, result.path("total").asInt());
         assertFalse(result.path("listening").asBoolean());
         assertEquals(List.of("use", "reading"), result.path("skills").findValuesAsText("name"));
+    }
+
+    @Test
+    void questionsLeftBlankKeepTheirAnswers() throws Exception {
+        JsonNode paper = start(1);
+        List<Integer> answers = new ArrayList<>(Collections.nCopies(10, null));
+        answers.set(0, 0);
+        JsonNode two = submit(1, paper, answers, true).at("/data/paper");
+        JsonNode three = submit(1, two, Arrays.asList(new Integer[8]), true).at("/data/paper");
+        JsonNode result = submit(1, three, Arrays.asList(new Integer[8]), true).at("/data/result");
+        List<JsonNode> reviewed = new ArrayList<>();
+        result.path("parts").forEach(part -> part.path("questions").forEach(reviewed::add));
+        assertEquals(26, reviewed.size());
+        assertEquals("why", reviewed.get(0).path("explanation").asText());
+        assertTrue(reviewed.get(0).path("answer").isInt());
+        for (JsonNode question : reviewed.subList(1, 26)) {
+            assertFalse(question.hasNonNull("answer") || question.hasNonNull("explanation"), question.toString());
+        }
+    }
+
+    @Test
+    void givingUpClearsOnlyTheOwnUnfinishedTest() throws Exception {
+        JsonNode paper = start(1);
+        for (int stage = 0; stage < 3; stage++) {
+            paper = submit(1, paper, correct(paper, 0), true).at("/data/paper");
+        }
+        JsonNode latest = call(1, HttpMethod.GET, "/latest", null).at("/data/latest");
+        JsonNode second = start(1);
+        JsonNode foreign = start(2);
+        assertTrue(call(1, HttpMethod.DELETE, "/unfinished", null).path("success").asBoolean());
+        JsonNode overview = call(1, HttpMethod.GET, "/latest", null).path("data");
+        assertFalse(overview.path("unfinished").asBoolean());
+        assertEquals(latest, overview.path("latest"));
+        assertEquals(foreign, start(2));
+        assertEquals("NOT_FOUND", submit(1, second, correct(second, 0), true).at("/error/code").asText());
+        // Without an open test there is nothing to give up, and a new one starts from the beginning.
+        assertTrue(call(1, HttpMethod.DELETE, "/unfinished", null).path("success").asBoolean());
+        assertEquals(1, start(1).path("stage").asInt());
     }
 
     @Test
@@ -253,7 +283,7 @@ class LevelTestFlowTest {
 
     private JsonNode call(long user, HttpMethod method, String path, Map<String, ?> body) throws Exception {
         var call = request(method, "/api/v1/level-tests" + path)
-                .header("Authorization", "Bearer " + tokens.createToken(user, "user" + user, "learner"));
+                .header("Authorization", "Bearer " + tokens.createToken(user, "user" + user, "learner", 0));
         if (body != null) {
             call.contentType("application/json").content(json.writeValueAsString(body));
         }

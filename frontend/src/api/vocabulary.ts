@@ -9,12 +9,14 @@ export type Word = {
   example: string | null
   reviewCount: number
   dueDate: string | null
+  /** 0 to 3: how far its plant has grown */
+  stage: number
 }
 
-export async function listWords(keyword: string, page: number) {
-  return (await http.get<ApiEnvelope<{ items: Word[]; hasMore: boolean }>>('/vocabulary', {
-    params: { keyword, page },
-  })).data.data
+export type WordFilter = 'all' | 'due' | 'sprout' | 'leaf' | 'bud' | 'bloom'
+
+export async function listWords(params: { keyword: string; filter: WordFilter; page: number; size: number }) {
+  return (await http.get<ApiEnvelope<{ items: Word[]; counts: Record<WordFilter, number> }>>('/vocabulary', { params })).data.data
 }
 
 export async function saveWord(id: number | null, draft: WordDraft) {
