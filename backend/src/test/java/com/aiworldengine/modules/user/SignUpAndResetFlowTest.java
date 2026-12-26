@@ -63,6 +63,7 @@ class SignUpAndResetFlowTest {
                     daily_turns INT DEFAULT 10, daily_reviews INT DEFAULT 15, token_version INT DEFAULT 0,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)
                 """);
+        db.execute("CREATE TABLE system_settings(name VARCHAR(32) PRIMARY KEY, setting_value VARCHAR(100))");
         db.update("INSERT INTO users(username, email, password_hash, role, status) VALUES('anna','anna@example.test',?,'learner','active')",
                 passwords.encode("right-password"));
     }
@@ -107,6 +108,7 @@ class SignUpAndResetFlowTest {
 
     @Test
     void anAccountNeedsACodeFromItsOwnMailbox() throws Exception {
+        db.update("INSERT INTO system_settings VALUES('dailyTurns', '6')");
         assertEquals("", askCode("register", "Li.Ming@Example.test"));
         String code = mailedCode(LI);
         assertEquals("CODE_TOO_SOON", askCode("register", LI));
@@ -118,6 +120,7 @@ class SignUpAndResetFlowTest {
         // None of these has used the code up.
         assertEquals("learner", register("liming", code).at("/data/role").asText());
         assertEquals(LI, db.queryForObject("SELECT email FROM users WHERE username='liming'", String.class));
+        assertEquals("6 15", db.queryForObject("SELECT CONCAT(daily_turns, ' ', daily_reviews) FROM users WHERE username='liming'", String.class));
         assertEquals("liming", login("liming", "secret-1").at("/data/user/username").asText());
 
         assertEquals("CODE_WRONG", register("another", code).at("/error/code").asText());

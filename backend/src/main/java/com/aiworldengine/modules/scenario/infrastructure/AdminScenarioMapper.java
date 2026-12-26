@@ -3,6 +3,7 @@ package com.aiworldengine.modules.scenario.infrastructure;
 import com.aiworldengine.modules.scenario.application.ScenarioDraft;
 import java.util.List;
 import java.util.Map;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Options;
@@ -89,6 +90,32 @@ public interface AdminScenarioMapper {
 
     @Update("UPDATE scenarios SET publish_status = #{status} WHERE id = #{id}")
     void setStatus(@Param("id") Long id, @Param("status") String status);
+
+    @Select("""
+            SELECT s.title, s.publish_status, (SELECT COUNT(*) FROM learning_instances i WHERE i.scenario_id = s.id) AS practices,
+                   EXISTS(SELECT 1 FROM study_places h WHERE h.scenario_id = s.id) AS on_map
+            FROM scenarios s WHERE s.id = #{id}
+            """)
+    Leavable leavable(Long id);
+
+    @Delete("DELETE FROM scenario_prep_items WHERE scenario_id = #{id}")
+    void deletePrepItems(Long id);
+
+    @Delete("DELETE FROM scenario_preps WHERE scenario_id = #{id}")
+    void deletePrep(Long id);
+
+    @Update("UPDATE scenarios SET current_version_id = NULL WHERE id = #{id}")
+    void forgetVersion(Long id);
+
+    @Delete("DELETE FROM scenario_versions WHERE scenario_id = #{id}")
+    void deleteVersions(Long id);
+
+    @Delete("DELETE FROM scenarios WHERE id = #{id}")
+    void deleteScenario(Long id);
+
+    /** What decides whether a scenario can go */
+    record Leavable(String title, String publishStatus, int practices, boolean onMap) {
+    }
 
     record ScenarioSummary(Long scenarioId, String title, String difficulty, String topic, String publishStatus,
                            Long versionId, Integer versionNumber, boolean generated, String place,

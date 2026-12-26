@@ -36,6 +36,15 @@ public class AuthController {
         this.mailer = mailer;
     }
 
+    /** What the pages before the login need to know. */
+    @GetMapping("/options")
+    public ApiResponse<Options> options(HttpServletRequest request) {
+        return ApiResponse.ok(new Options(auth.signUpOpen()), requestId(request));
+    }
+
+    public record Options(boolean signUpOpen) {
+    }
+
     @GetMapping("/captcha")
     public ApiResponse<CaptchaService.Captcha> captcha(HttpServletRequest request) {
         return ApiResponse.ok(captchas.create(), requestId(request));

@@ -39,6 +39,8 @@ class StudyFlowTest {
                 CREATE TABLE users(id BIGINT PRIMARY KEY,role VARCHAR,status VARCHAR, token_version INT DEFAULT 0);
                 INSERT INTO users(id, role, status) VALUES(1,'learner','active'),(2,'admin','active');
                 CREATE TABLE daily_checkins(user_id BIGINT,check_date DATE, PRIMARY KEY(user_id,check_date));
+                CREATE TABLE admin_logs(id BIGINT PRIMARY KEY AUTO_INCREMENT, admin_id BIGINT, action VARCHAR(32), target VARCHAR(200),
+                    detail VARCHAR(500), created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
                 CREATE TABLE study_chapters(id BIGINT PRIMARY KEY AUTO_INCREMENT, title VARCHAR(20), position INT, revision INT DEFAULT 1);
                 CREATE TABLE study_islands(id BIGINT PRIMARY KEY AUTO_INCREMENT, chapter_id BIGINT, season VARCHAR(6), title VARCHAR(20));
                 CREATE TABLE study_places(scenario_id BIGINT PRIMARY KEY, island_id BIGINT, plot INT, UNIQUE(island_id, plot));

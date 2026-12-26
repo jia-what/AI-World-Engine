@@ -1,5 +1,6 @@
 package com.aiworldengine.modules.scenario.application;
 
+import com.aiworldengine.modules.admin.application.AdminLogs;
 import com.aiworldengine.modules.scenario.application.ScenarioDraft.Task;
 import com.aiworldengine.modules.scenario.infrastructure.AdminScenarioMapper;
 import com.aiworldengine.modules.scenario.infrastructure.AdminScenarioMapper.StoredScenario;
@@ -23,9 +24,11 @@ public class ScenarioAdminService {
     private final AdminScenarioMapper mapper;
     private final ScenarioRules rules;
     private final Validator validator;
+    private final AdminLogs logs;
 
-    public ScenarioAdminService(AdminScenarioMapper mapper, JsonSupport json, Validator validator) {
+    public ScenarioAdminService(AdminScenarioMapper mapper, JsonSupport json, Validator validator, AdminLogs logs) {
         this.mapper = mapper;
+        this.logs = logs;
         this.rules = new ScenarioRules(json);
         this.validator = validator;
     }
@@ -63,6 +66,7 @@ public class ScenarioAdminService {
         mapper.insertScenario(row);
         Long id = ((Number) row.get("id")).longValue();
         saveVersion(id, 1, draft, null);
+        logs.write(AdminLogs.Action.SCENARIO_CREATE, draft.title(), "ai-".equals(codePrefix) ? "由 AI 起草" : null);
         return detail(id);
     }
 
@@ -85,6 +89,7 @@ public class ScenarioAdminService {
         }
         StoredScenario stored = requireDetails(id);
         saveVersion(id, stored.versionNumber() + 1, draft.place() == null ? draft.at(stored.place()) : draft, stored);
+        logs.write(AdminLogs.Action.SCENARIO_EDIT, draft.title(), "第 " + (stored.versionNumber() + 1) + " 版");
         return detail(id);
     }
 
@@ -102,7 +107,28 @@ public class ScenarioAdminService {
             validateSettings(draft);
         }
         mapper.setStatus(id, status);
-        return detail(id);
+        ScenarioDetails result = detail(id);
+        logs.write("published".equals(status) ? AdminLogs.Action.SCENARIO_PUBLISH : AdminLogs.Action.SCENARIO_ARCHIVE,
+                result.draft().title(), null);
+        return result;
+    }
+
+    /** Only a draft that nobody has seen or practised. Anything else is taken down instead, which keeps its history. */
+    @Transactional
+    public void deleteDraft(Long id) {
+        if (mapper.lock(id) == null) {
+            throw new BusinessException("NOT_FOUND", "情景不存在，可能已被删除");
+        }
+        AdminScenarioMapper.Leavable draft = mapper.leavable(id);
+        if (!"draft".equals(draft.publishStatus()) || draft.practices() > 0 || draft.onMap()) {
+            throw new BusinessException("SCENARIO_IN_USE", "只能删除从没发布过、也没人练过的草稿。用过的情景可以下架");
+        }
+        mapper.deletePrepItems(id);
+        mapper.deletePrep(id);
+        mapper.forgetVersion(id);
+        mapper.deleteVersions(id);
+        mapper.deleteScenario(id);
+        logs.write(AdminLogs.Action.SCENARIO_DELETE, draft.title(), null);
     }
 
     private void saveVersion(Long id, int number, ScenarioDraft draft, StoredScenario previous) {

@@ -103,13 +103,18 @@ public class LevelTestService {
         }
     }
 
+    /** How many of a kind each level needs at least, so that no test runs out of them. */
+    static int needed(String kind) {
+        return TEXTS.containsKey(kind) ? TEXTS.get(kind) * (STAGES - 1) : FIRST_STAGE_PER_LEVEL;
+    }
+
     private long create(long user) {
         // Checked for all levels at once, so nobody gets stuck half way.
         Map<String, Integer> stock = mapper.stock().stream()
                 .collect(Collectors.toMap(row -> row.level() + row.kind(), Stock::amount));
         for (String level : LEVELS) {
-            boolean enough = stock.getOrDefault(level + "use", 0) >= FIRST_STAGE_PER_LEVEL && TEXTS.entrySet().stream()
-                    .allMatch(text -> stock.getOrDefault(level + text.getKey(), 0) >= text.getValue() * (STAGES - 1));
+            boolean enough = Stream.concat(Stream.of("use"), ORDER.stream())
+                    .allMatch(kind -> stock.getOrDefault(level + kind, 0) >= needed(kind));
             if (!enough) {
                 throw new BusinessException("LEVEL_TEST_UNAVAILABLE", "题库题目不足，暂时不能测试");
             }

@@ -1,5 +1,6 @@
 package com.aiworldengine.modules.ai.application;
 
+import com.aiworldengine.modules.admin.application.SystemSettings;
 import com.aiworldengine.modules.ai.infrastructure.AiCallMapper;
 import com.aiworldengine.modules.ai.infrastructure.AiProperties;
 import com.aiworldengine.shared.error.BusinessException;
@@ -19,7 +20,10 @@ public class AiCalls {
     private final AiCallMapper mapper;
     private final AiProperties properties;
 
-    public AiCalls(AiCallMapper mapper, AiProperties properties) {
+    private final SystemSettings settings;
+
+    public AiCalls(AiCallMapper mapper, AiProperties properties, SystemSettings settings) {
+        this.settings = settings;
         this.mapper = mapper;
         this.properties = properties;
     }
@@ -52,9 +56,10 @@ public class AiCalls {
     }
 
     private void checkLimit(long user) {
-        int limit = properties.getDailyLimit();
+        int limit;
         int used;
         try {
+            limit = settings.current().aiDailyLimit();
             used = limit > 0 ? mapper.countSince(user, LocalDate.now(ZONE)) : -1;
         } catch (RuntimeException unavailable) {
             log.warn("AI calls of today could not be counted: {}", unavailable.getClass().getSimpleName());

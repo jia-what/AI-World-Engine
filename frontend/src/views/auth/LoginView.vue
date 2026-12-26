@@ -61,7 +61,8 @@
       </form>
 
       <nav aria-label="其他入口">
-        <RouterLink class="toon-panel is-yellow" to="/register">第一次来？注册</RouterLink>
+        <RouterLink v-if="open" class="toon-panel is-yellow" to="/register">第一次来？注册</RouterLink>
+        <span v-else class="toon-panel shut">现在不开放注册</span>
         <RouterLink class="toon-panel" to="/scenarios">先看看有哪些情景</RouterLink>
       </nav>
     </div>
@@ -71,6 +72,7 @@
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { signUpOpen } from '../../api/account'
 import { useAuthStore } from '../../stores/auth'
 import { passage } from '../../world/passage'
 import { picture } from '../../world/pictures'
@@ -156,6 +158,8 @@ async function depart() {
   await Promise.race([push.finished, new Promise((resolve) => setTimeout(resolve, 2200))])
 }
 
+const open = ref(true)
+onMounted(() => signUpOpen().then((answer) => { open.value = answer }))
 onMounted(() => (newcomer ? wordField : nameField).value?.focus())
 </script>
 
@@ -235,7 +239,7 @@ dd { margin: 0; font-size: 19px; font-weight: 900; line-height: 1.25 }
 .code { flex: 1; min-height: 44px; background: repeating-linear-gradient(90deg, #2b1f18 0 3px, #0000 3px 5px, #2b1f18 5px 6px, #0000 6px 10px, #2b1f18 10px 14px, #0000 14px 16px, #2b1f18 16px 18px, #0000 18px 23px) }
 
 nav { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px }
-nav a { height: 50px; padding: 0 18px }
+nav a, .shut { height: 50px; padding: 0 18px }
 
 @media (max-width: 1000px) {
   /* The station stands above the ticket, on a plot further up the hill. */

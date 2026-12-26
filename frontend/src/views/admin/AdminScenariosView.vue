@@ -36,6 +36,7 @@
           <el-button :disabled="updating || !row.versionId" :aria-label="`「${row.title}」的预习素材`" @click="editPrep(row.scenarioId)">预习素材</el-button>
           <el-button v-if="row.publishStatus === 'published'" type="danger" plain :disabled="updating" :aria-label="`下架「${row.title}」`" @click="takeDown(row)">下架</el-button>
           <el-button v-else type="success" :disabled="updating" :aria-label="`发布「${row.title}」`" @click="publish(row)">{{ row.publishStatus === 'archived' ? '重新发布' : '发布' }}</el-button>
+          <el-button v-if="row.publishStatus === 'draft' && !row.practices" class="drop" type="danger" plain :disabled="updating" :aria-label="`删除草稿「${row.title}」`" @click="drop(row)">删除草稿</el-button>
         </div>
       </li>
     </ul>
@@ -48,7 +49,7 @@ import { ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import {
-  changeScenarioStatus, getAdminScenario, listAdminScenarios,
+  changeScenarioStatus, deleteScenario, getAdminScenario, listAdminScenarios,
   type GeneratedScenario, type ScenarioDetails, type ScenarioStatus, type ScenarioSummary,
 } from '../../api/management'
 import { getPrepMaterial, type PrepMaterial } from '../../api/prep'
@@ -131,6 +132,15 @@ const setStatus = (row: ScenarioSummary, status: 'published' | 'archived') => ru
   await load()
 }, '状态更新失败')
 
+async function drop(row: ScenarioSummary) {
+  if (!await confirm('对话设置和预习素材会一起删除，不能恢复。', `删除草稿「${row.title}」？`, '删除')) return
+  await run(async () => {
+    await deleteScenario(row.scenarioId)
+    ElMessage.success(`草稿「${row.title}」已删除`)
+    await load()
+  }, '草稿删除失败')
+}
+
 const edit = (id: number) => run(async () => {
   selected.value = await getAdminScenario(id)
   editing.value = true
@@ -186,6 +196,7 @@ h2 { margin: 0 0 7px; overflow: hidden; font-size: 21px; font-weight: 900; line-
 .lacking { color: #9a3a12; font-weight: 900 }
 .actions { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1.2fr 1.2fr; gap: 9px; padding: 11px 13px 14px; background: #f8efd8; border-top: 3px solid var(--ink) }
 .actions .el-button { height: 38px; padding: 0 6px; font-size: 16px }
+.actions .drop { grid-column: 1 / -1; height: 34px; font-size: 15px }
 .is-archived .ground { background: #d8cfba }
 .is-archived .ground img { filter: grayscale(0.85); opacity: 0.75 }
 .pages { margin-top: 26px }

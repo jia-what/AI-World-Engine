@@ -86,6 +86,10 @@
 | `STEP_LOCKED` | 这一关在闯关地图上还没解锁 |
 | `SENSITIVE_WORD` | 用户名或输入的句子里有不当用词 |
 | `AI_DAILY_LIMIT` | 这个账号今天的 AI 用量到上限，明天恢复 |
+| `SIGN_UP_CLOSED` | 管理员关闭了注册 |
+| `SCENARIO_IN_USE` | 情景发布过、有人练过或在大地图上，不能删除 |
+| `QUESTION_USED` | 有人做过这组题，只能停用 |
+| `QUESTION_NEEDED` | 停用、删除或改难度后，这一难度的这类题不够组成一次水平测试 |
 
 ### 2.4 传输方式
 
@@ -130,6 +134,7 @@
 
 | 接口 | 前端提交 | 返回 |
 |---|---|---|
+| `GET /auth/options` | — | `signUpOpen`，是否开放注册 |
 | `GET /auth/captcha` | — | `id` 和图片 `image`（data URL）。答案只在后端 |
 | `POST /auth/email-code` | `purpose`（`register` 或 `reset`）、`email`、`captchaId`、`captcha` | `mailed`，没有配置发信邮箱时为 `false`，验证码在后端日志里 |
 | `POST /auth/register` | `username`、`password`、`email`、`code` | `userId`、`username`、`role` |
@@ -535,6 +540,7 @@ Controller → InteractionApplicationService → WorldRuntime
 | `POST /admin/scenarios` | 新建草稿并保存首个版本 |
 | `PUT /admin/scenarios/{id}` | 依据 `versionId` 检查编辑冲突，保存新版本 |
 | `PUT /admin/scenarios/{id}/status` | 发布或下架情景 |
+| `DELETE /admin/scenarios/{id}` | 删除从没发布过、也没人练过的草稿，见第 21 节 |
 
 个人资料接口从 JWT 取用户编号。JWT 带有账号的 `token_version`，修改密码会使它加一，之前签发的令牌随即失效。后台接口同时校验签发的身份和数据库中的当前管理员角色。账号列表每页最多 20 条。情景下架后，已创建的会话继续读取绑定版本。
 
@@ -630,7 +636,7 @@ Controller → InteractionApplicationService → WorldRuntime
 
 对话、小结、提示、纠错、起草情景都经过同一个入口 `AiCalls`：
 
-1. 查这个账号当天的调用次数，达到 `app.ai.daily-limit`（默认 200，0 为不限）时返回 `AI_DAILY_LIMIT`，不再请求模型。
+1. 查这个账号当天的调用次数，达到系统设置里的上限（没有设置过时用 `app.ai.daily-limit`，默认 200，0 为不限）时返回 `AI_DAILY_LIMIT`，不再请求模型。
 2. 请求模型，记下耗时和模型服务返回的 token 用量。回复太难需要重写时，两次的用量加在一起。
 3. 写入 `ai_call_logs`。记录失败只留一条警告，不影响学习者拿到结果。
 
@@ -670,6 +676,61 @@ Controller → InteractionApplicationService → WorldRuntime
 推荐只是建议，不改变解锁顺序。情景的重点由管理员在编辑页选择（`focus`：`grammar`、`words`、`tone` 或 null），AI 起草情景时也会给出。
 
 `GET /analytics` 增加 `skills`（四项最近 10 次的平均星数和次数）和 `mistakes`（每种错误的句数和最近一个例子）。
+
+## 21. 后台：题库、公告、设置和操作日志
+
+所有接口都在 `/admin` 下，只有管理员能用（学习者读公告的两个除外）。
+
+| 接口 | 用途 |
+|---|---|
+| `GET /admin/questions?page=1&level=&kind=&filter=&keyword=` | 分页查看题库，每页 12 组。`filter` 可选 `active`、`stopped` |
+| `POST /admin/questions`、`PUT /admin/questions/{ref}` | 新建、编辑一组题。编辑返回 `true` 表示旧题已停用、改好的存为新题 |
+| `PUT /admin/questions/{ref}/active` | 停用或重新启用 |
+| `DELETE /admin/questions/{ref}` | 删除没人做过的题 |
+| `GET /admin/questions/template`、`GET /admin/questions/export` | 下载导入模板、按当前筛选导出题库（Excel） |
+| `POST /admin/questions/import` | 上传 Excel（`file`），`save=false` 只检查，`save=true` 检查通过后写入 |
+| `GET /admin/users/export` | 导出用户名单（Excel），不含邮箱 |
+| `GET /admin/notices`、`POST`、`PUT /{id}`、`DELETE /{id}` | 管理公告。`filter` 可选 `showing`、`waiting`、`ended` |
+| `GET /notices`、`POST /notices/{id}/read` | 学习者查看正在显示的公告、记为看过 |
+| `GET /admin/settings`、`PUT /admin/settings` | 查看、修改系统设置 |
+| `GET /admin/logs?page=1&filter=&keyword=` | 分页查看操作日志，每页 20 条 |
+
+**题库的流程**
+
+1. 一组题是一道选词题，或者一篇短文、通知、对话和它下面的所有题。编号 `ref` 以 `q`（单题）或 `p`（带材料的一组）开头。
+2. 新建、编辑和导入用同一套检查：难度和题型有效、题目和选项填写完整、选项不重复、答案在选项里、空格数和题数对得上。
+3. 编辑时先看有没有人做过。没人做过的直接修改；做过的停用旧题、另存新题，所以以前的成绩和解析不变。内容没有变化时什么也不做。
+4. 停用后如果这一类题不够组成一次测试，返回 `QUESTION_NEEDED`，不执行。
+
+**导入的流程**
+
+1. 前端上传文件，`save=false`。后端用 Apache POI 读出每一行，逐行检查，并和题库里已有的题比较。
+2. 有问题时返回行号和原因，一道题也不写入；没有问题时返回组数和题数。
+3. 管理员确认后，前端把同一个文件再传一次，`save=true`。后端重新检查，在一个事务里全部写入，中途出错则全部撤销。
+
+单个文件最大 2 MB。文件打不开或表头不对时返回 `VALIDATION_ERROR`。
+
+**公告的流程**
+
+1. 编辑器支持加粗、小标题、列表、编号和链接。前端把内容拆成段落，每段由文字、是否加粗和链接组成，不提交 HTML。
+2. 后端检查段落类型和长度，链接只接受 `http://` 和 `https://`。前端显示时也只生成这几种元素，所以公告里不能夹带脚本。
+3. 学习者打开地图时读取 `GET /notices`，只返回在显示时间内的公告，置顶的在前。有没看过的就弹出一次，关闭后写入 `notice_reads`，之后只能从铃铛里再看。
+
+**系统设置**
+
+`{ "aiDailyLimit": 200, "signUpOpen": true, "dailyTurns": 10, "dailyReviews": 15 }`
+
+设置保存在 `system_settings`，每次使用时读取，所以改完立即生效。没有改过的项使用默认值。每日目标只用于之后注册的账号。关闭注册后，索取注册验证码和注册都返回 `SIGN_UP_CLOSED`。返回里的 `aiModel` 和 `mailReady` 只说明模型和邮箱有没有配置好；密钥和授权码只在本地配置文件里，接口不返回也不能修改。
+
+**操作日志**
+
+新建、编辑、发布、下架、删除情景，修改预习素材、地图、题库、公告、用户状态和系统设置，以及两种导出，都会在同一个事务里写一行 `admin_logs`：谁、什么时候、做了什么、对象和变化。操作失败时日志一起撤销。日志没有修改和删除接口。
+
+**删除草稿**
+
+只有从没发布过、没有人练过、也不在大地图上的草稿可以删除，它的各个版本和预习素材一起删除。其余情况返回 `SCENARIO_IN_USE`，只能下架，这样学习记录始终能找到对应的情景。
+
+`GET /admin/analytics` 的用户、活跃和练习数据只统计学习者，不含管理员自己的试练；AI 调用仍统计全部账号，因为它反映实际用量。
 
 ## Document History
 

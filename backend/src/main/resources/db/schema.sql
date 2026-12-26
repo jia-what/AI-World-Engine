@@ -327,6 +327,7 @@ CREATE TABLE IF NOT EXISTS level_passages (
   level        VARCHAR(2)    NOT NULL,
   kind         VARCHAR(16)   NOT NULL,
   body         VARCHAR(1000) NOT NULL,
+  active       BOOLEAN       NOT NULL DEFAULT TRUE,
   created_at   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at   DATETIME      NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   KEY idx_passage_level (level, kind)
@@ -378,4 +379,43 @@ CREATE TABLE IF NOT EXISTS level_test_answers (
   UNIQUE KEY uk_level_test_question (test_id, question_id),
   CONSTRAINT fk_level_answer_test FOREIGN KEY (test_id) REFERENCES level_tests(id),
   CONSTRAINT fk_level_answer_question FOREIGN KEY (question_id) REFERENCES level_questions(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- What administrators did, written together with the change itself. Entries are never changed or removed.
+CREATE TABLE IF NOT EXISTS admin_logs (
+  id         BIGINT PRIMARY KEY AUTO_INCREMENT,
+  admin_id   BIGINT       NOT NULL,
+  action     VARCHAR(32)  NOT NULL,
+  target     VARCHAR(200) NOT NULL,
+  detail     VARCHAR(500) NULL,
+  created_at DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_admin_log_user FOREIGN KEY (admin_id) REFERENCES users(id)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- Only settings that were changed have a row, see SystemSettings for the rest.
+CREATE TABLE IF NOT EXISTS system_settings (
+  name          VARCHAR(32)  PRIMARY KEY,
+  setting_value VARCHAR(100) NOT NULL,
+  updated_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+-- body holds the blocks of the text as JSON. A notice without an end stays until it is deleted.
+CREATE TABLE IF NOT EXISTS notices (
+  id         BIGINT PRIMARY KEY AUTO_INCREMENT,
+  title      VARCHAR(40) NOT NULL,
+  body       TEXT        NOT NULL,
+  pinned     BOOLEAN     NOT NULL DEFAULT FALSE,
+  starts_at  DATETIME    NOT NULL,
+  ends_at    DATETIME    NULL,
+  created_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at DATETIME    NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;
+
+CREATE TABLE IF NOT EXISTS notice_reads (
+  notice_id BIGINT   NOT NULL,
+  user_id   BIGINT   NOT NULL,
+  read_at   DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  PRIMARY KEY (notice_id, user_id),
+  CONSTRAINT fk_notice_read_notice FOREIGN KEY (notice_id) REFERENCES notices(id),
+  CONSTRAINT fk_notice_read_user FOREIGN KEY (user_id) REFERENCES users(id)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4;

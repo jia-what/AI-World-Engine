@@ -10,6 +10,7 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.Map;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -70,6 +71,12 @@ public class AdminScenarioController {
             @PathVariable Long id, @Valid @RequestBody ScenarioDraft draft, HttpServletRequest request
     ) {
         return ApiResponse.ok(service.edit(id, draft), requestId(request));
+    }
+
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> delete(@PathVariable Long id, HttpServletRequest request) {
+        service.deleteDraft(id);
+        return ApiResponse.ok(null, requestId(request));
     }
 
     @PutMapping("/{id}/status")

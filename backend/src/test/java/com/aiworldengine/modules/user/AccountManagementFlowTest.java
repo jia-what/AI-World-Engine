@@ -50,6 +50,10 @@ class AccountManagementFlowTest {
                     token_version INT DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
                 """);
+        jdbc.execute("""
+                CREATE TABLE admin_logs(id BIGINT PRIMARY KEY AUTO_INCREMENT, admin_id BIGINT, action VARCHAR(32), target VARCHAR(200),
+                    detail VARCHAR(500), created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+                """);
         jdbc.update("""
                 INSERT INTO users(id, username, email, role, status) VALUES
                     (1,'learner','original@example.test','learner','active'),
@@ -90,6 +94,12 @@ class AccountManagementFlowTest {
                 .andExpect(jsonPath("$.data.items[0].userId").value(1)).andExpect(jsonPath("$.data.counts.all").value(1));
         accounts(admin, "?keyword=%25").andExpect(jsonPath("$.data.items", hasSize(1)));
         accounts(admin, "?page=2").andExpect(jsonPath("$.data.items", hasSize(0))).andExpect(jsonPath("$.data.counts.all").value(3));
+        var file = mvc.perform(get("/api/v1/admin/users/export").header("Authorization", admin)).andExpect(status().isOk()).andReturn();
+        var rows = com.aiworldengine.shared.web.ExcelFile.read(
+                new java.io.ByteArrayInputStream(file.getResponse().getContentAsByteArray()), 6, 10);
+        assertEquals(java.util.List.of("learner", "学习者", "正常", "2", "2026-12-03"), rows.get(3).subList(0, 5));
+        assertEquals(4, rows.size());
+        assertEquals("user.export", jdbc.queryForObject("SELECT action FROM admin_logs", String.class));
         accounts(admin, "?filter=active").andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
         accounts(admin, "?page=0").andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
     }

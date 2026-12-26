@@ -9,6 +9,10 @@ spring:
     username: root
     password: ${SPRING_DATASOURCE_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
+  servlet:
+    multipart:
+      max-file-size: 2MB
+      max-request-size: 3MB
   sql:
     init:
       mode: never
@@ -40,7 +44,7 @@ app:
     model: ${AI_MODEL:gpt-4o-mini}
     timeout-ms: 30000
     temperature: 0.4
-    # Calls each account may make in a day, 0 for no limit
+    # Calls each account may make in a day, 0 for no limit. Counts until an administrator sets it on the settings page.
     daily-limit: ${AI_DAILY_LIMIT:200}
 
 logging:

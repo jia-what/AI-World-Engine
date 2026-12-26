@@ -10,8 +10,6 @@ public class AiProperties {
     private String model = "gpt-4o-mini";
     private int timeoutMs = 30000;
     private double temperature = 0.4;
-    /** Calls each account may make in a day. 0 means no limit. */
-    private int dailyLimit = 200;
 
     public String getProvider() {
         return this.provider;
@@ -51,14 +49,6 @@ public class AiProperties {
 
     public void setTimeoutMs(int timeoutMs) {
         this.timeoutMs = timeoutMs;
-    }
-
-    public int getDailyLimit() {
-        return this.dailyLimit;
-    }
-
-    public void setDailyLimit(int dailyLimit) {
-        this.dailyLimit = dailyLimit;
     }
 
     public double getTemperature() {

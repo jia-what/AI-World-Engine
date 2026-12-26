@@ -116,9 +116,12 @@ class AnalyticsFlowTest {
     }
 
     @Test
-    void administratorsSeeTheWholeSite() throws Exception {
+    void administratorsSeeWhatLearnersDo() throws Exception {
+        // What an administrator tries out does not count, only the use of the AI does.
+        db.update("INSERT INTO learning_instances VALUES(13,3,1,'completed',?,TRUE,'A2')", TODAY);
+        db.update("INSERT INTO interaction_turns VALUES(13,3,'committed',?)", TODAY);
         JsonNode report = call(3, "admin", "/api/v1/admin/analytics?days=30").path("data");
-        assertEquals("{\"users\":3,\"disabledUsers\":1,\"newUsers\":1,\"activeUsers\":2,\"publishedScenarios\":1,\"draftScenarios\":1,"
+        assertEquals("{\"users\":2,\"disabledUsers\":1,\"newUsers\":1,\"activeUsers\":2,\"publishedScenarios\":1,\"draftScenarios\":1,"
                 + "\"practices\":3,\"completedPractices\":1}", report.path("totals").toString());
         assertEquals("{\"total\":2,\"failed\":1,\"averageLatencyMs\":200.0}", report.path("aiCalls").toString());
         assertEquals("[{\"kind\":\"hint\",\"total\":1,\"failed\":1,\"averageLatencyMs\":300.0,\"tokens\":0},"

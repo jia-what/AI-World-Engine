@@ -13,7 +13,7 @@
 
     <div v-show="ready" class="hud" :inert="atlasOpen || bookOpen || calendarOpen || map?.moving">
       <header>
-        <MyMenu />
+        <div class="mine"><MyMenu /><NoticeBoard :calm="calm" /></div>
         <div v-if="map" class="toon-panel where">
           <button type="button" class="turn" :disabled="map.map === 0" aria-label="上一张地图" @click="map.travel(map.map - 1)">
             <ToonIcon name="left" :size="20" :weight="3.4" />
@@ -123,6 +123,7 @@ import ToonIcon from '../../world/ToonIcon.vue'
 import WorldMap from '../../world/WorldMap.vue'
 import CheckinCalendar from './CheckinCalendar.vue'
 import DifficultyPick from './DifficultyPick.vue'
+import NoticeBoard from './NoticeBoard.vue'
 import PrepBook from './PrepBook.vue'
 
 useToonStyle()
@@ -146,6 +147,9 @@ const waiting = ref(false)
 const emerging = ref(passage.lit)
 passage.lit = false
 const notice = ref('')
+/** The map has opened and he is not about to walk on. */
+const settled = ref(false)
+const calm = computed(() => settled.value && !busy.value && !bookOpen.value && !atlasOpen.value && !calendarOpen.value)
 const atlasOpen = ref(false)
 
 const levels = computed(() => toLevels(chapters.value ?? []))
@@ -228,7 +232,10 @@ async function load() {
 function onReady() {
   ready.value = true
   const target = walkOn
-  if (!target) return
+  if (!target) {
+    later(() => { settled.value = true }, emerging.value ? 2400 : 900)
+    return
+  }
   later(async () => {
     if (map.value?.moving || atlasOpen.value || bookOpen.value) return
     const text = notice.value
@@ -378,6 +385,7 @@ onUnmounted(() => {
 .hud { position: absolute; inset: 0; z-index: 300; display: flex; flex-direction: column; justify-content: space-between; padding: 20px 26px 24px; pointer-events: none; transition: opacity 0.25s }
 .hud header { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px }
 .hud .toon-panel, .hud .toon-card { pointer-events: auto }
+.mine { display: flex; gap: 10px }
 .stats { display: flex; gap: 10px }
 .stats small { font-size: 0.8em; color: var(--soft) }
 
@@ -419,6 +427,9 @@ onUnmounted(() => {
   .stats strong { font-size: 18px }
   .stats svg { width: 19px; height: 19px }
   .won { display: none }
+  /* The bell stands beside the name of the island, because the first row is full. */
+  .mine { display: contents }
+  .mine :deep(.bell) { order: 4; height: 48px; padding: 0 9px }
   .where { order: 3; margin: 0 auto; height: 48px; gap: 9px; padding: 0 5px }
   .turn { width: 34px; height: 34px }
   .foot { flex-direction: column; align-items: center; gap: 16px }

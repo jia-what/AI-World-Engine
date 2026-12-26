@@ -15,7 +15,12 @@
         <div v-if="stamped" class="mark"><b>准予出发</b><span lang="en">DEPARTURE</span><i>{{ today }}</i></div>
       </section>
 
-      <form class="page paper right" novalidate aria-label="注册" @submit.prevent="onSubmit">
+      <section v-if="!open" class="page paper right closed">
+        <h1>现在不开放注册</h1>
+        <p>需要账号请联系管理员。已经有账号的话，照常登录就行。</p>
+        <RouterLink class="toon-key" to="/login">去登录</RouterLink>
+      </section>
+      <form v-else class="page paper right" novalidate aria-label="注册" @submit.prevent="onSubmit">
         <h1>办一本新护照</h1>
         <label>
           <span>用户名</span>
@@ -47,6 +52,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
+import { signUpOpen } from '../../api/account'
 import { useAuthStore } from '../../stores/auth'
 import { picture } from '../../world/pictures'
 import { useToonStyle } from '../../world/toon'
@@ -64,6 +70,8 @@ const password = ref('')
 const shown = ref(false)
 const loading = ref(false)
 const stamped = ref(false)
+const open = ref(true)
+onMounted(() => signUpOpen().then((answer) => { open.value = answer }))
 const error = ref('')
 const wrong = ref('')
 const today = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' }).replace(/\//g, '.')
@@ -180,6 +188,8 @@ input[aria-invalid='true'] { border-color: #a8301b }
 .secret button:hover { background: #f6d98799 }
 .table .secret button:focus-visible, .table a:focus-visible { outline: 3px solid #1f5075; outline-offset: 0 }
 .bad { min-height: 24px; margin: 8px 0; font-weight: 900; color: #a8301b }
+.closed { display: flex; flex-direction: column; justify-content: center; gap: 14px }
+.closed p { margin: 0; font-size: 18px }
 .other { margin: 20px 0 0; text-align: center }
 .other a { font-weight: 900; color: #1f5075; text-decoration: underline; text-underline-offset: 4px }
 

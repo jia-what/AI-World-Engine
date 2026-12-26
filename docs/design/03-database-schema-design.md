@@ -40,7 +40,7 @@
 
 ## 2. 表数量控制
 
-V1 采用 **11 张业务与支撑表**：
+核心流程采用 **11 张业务与支撑表**，后台管理另有 4 张（见 5.12）：
 
 | # | 表名 | 对应概念实体 |
 |---|------|--------------|
@@ -59,7 +59,6 @@ V1 采用 **11 张业务与支撑表**：
 不单独建表：
 
 - FeedbackMark → 并入 `learning_feedbacks`
-- AdminAuditLog → V1 可先用应用日志，不进核心表
 - RPG / NPC / Memory / 多人世界相关表 → 不做
 
 ---
@@ -294,6 +293,17 @@ learning_instances ──────── n:1 ── scenario_versions ── 
 | `reason` | 打分理由（最多 200 字符） |
 
 主键是 `(instance_id, skill)`，一次对话最多四行。单独成表是为了按项目求平均，学习分析和推荐下一关都要用。现有库执行 [评分迁移](../../backend/src/main/resources/db/migrations/20270104-scores.sql)。
+
+### 5.12 后台管理的表
+
+| 表 | 主要字段 | 说明 |
+|---|---|---|
+| `admin_logs` | `admin_id` FK、`action`、`target`、`detail`、`created_at` | 管理员的每次操作，只增加，不修改。对象的名称直接存文字，对象删除后记录仍然看得懂 |
+| `system_settings` | `name` PK、`setting_value`、`updated_at` | 一项设置一行，没有改过的不存，用配置文件里的默认值 |
+| `notices` | `title`、`body`、`pinned`、`starts_at`、`ends_at` | 公告。`body` 是段落的 JSON，`ends_at` 为空表示一直显示 |
+| `notice_reads` | `notice_id` FK、`user_id` FK、`read_at` | 主键是 `(notice_id, user_id)`，记录谁看过，用来决定是否弹出 |
+
+水平测试的 `level_passages` 增加 `active`，短文可以和单题一样停用。现有库执行 [后台管理迁移](../../backend/src/main/resources/db/migrations/20270105-administration.sql)。
 
 ## 6. InstanceState / Event 存储策略
 

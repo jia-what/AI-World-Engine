@@ -1,6 +1,8 @@
 <template>
   <section>
-    <AdminHead title="用户管理" note="看谁在学、多久没来了。停用的账号不能登录，学习记录会保留。" scene="room-parlour" :focus="58" />
+    <AdminHead title="用户管理" note="看谁在学、多久没来了。停用的账号不能登录，学习记录会保留。" scene="room-parlour" :focus="58">
+      <el-button :loading="exporting" @click="exportList"><ToonIcon v-if="!exporting" name="file" :size="20" />导出名单</el-button>
+    </AdminHead>
     <FilterBar v-model:filter="filter" v-model:keyword="keyword" :options="FILTERS" :counts="data?.counts ?? null" placeholder="搜索用户名" />
     <div v-if="error" class="problem" role="alert">{{ error }}<el-button @click="load()">重新加载</el-button></div>
 
@@ -37,9 +39,11 @@
 import { ref } from 'vue'
 import { ElMessage, ElMessageBox } from 'element-plus'
 import { changeAccountStatus, listAccounts, type AccountFilter, type AccountSummary } from '../../api/management'
+import { download } from '../../api/http'
 import PageNumbers from '../../components/PageNumbers.vue'
 import { useAuthStore } from '../../stores/auth'
 import { stampPicture } from '../../world/stamps'
+import ToonIcon from '../../world/ToonIcon.vue'
 import AdminHead from './AdminHead.vue'
 import FilterBar from './FilterBar.vue'
 import { useList } from './useList'
@@ -48,6 +52,21 @@ const FILTERS = [['all', '全部'], ['learner', '学习者'], ['admin', '管理�
 const auth = useAuthStore()
 const { data, page, pages, filter, keyword, loading, error, load } = useList<AccountSummary, AccountFilter>(listAccounts)
 const changing = ref<number | null>(null)
+const exporting = ref(false)
+
+/** Everyone the filter and the search field let through, not only this page */
+async function exportList() {
+  exporting.value = true
+  try {
+    await download('/admin/users/export', `用户名单-${new Date().toLocaleDateString('sv')}.xlsx`, {
+      filter: filter.value === 'all' ? undefined : filter.value, keyword: keyword.value.trim() || undefined,
+    })
+  } catch (failure) {
+    ElMessage.error((failure as Error).message)
+  } finally {
+    exporting.value = false
+  }
+}
 
 /** `day` is a date without a time, so both ends are counted from midnight. */
 function since(day: string | null) {

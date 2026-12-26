@@ -132,3 +132,39 @@ export async function generatesSample() {
 export async function changeScenarioStatus(id: number, status: 'published' | 'archived') {
   return (await http.put<ApiEnvelope<ScenarioDetails>>(`/admin/scenarios/${id}/status`, { status })).data.data
 }
+
+/** Only for a draft that was never published or practised. */
+export async function deleteScenario(id: number) {
+  await http.delete(`/admin/scenarios/${id}`)
+}
+
+export type AdminLogGroup = 'scenario' | 'map' | 'question' | 'notice' | 'user' | 'settings'
+export type AdminLog = { id: number; username: string; action: string; target: string; detail: string | null; createdAt: string }
+
+export async function listAdminLogs(params: ListQuery<AdminLogGroup>) {
+  return (await http.get<ApiEnvelope<ListPage<AdminLog, AdminLogGroup>>>('/admin/logs', { params })).data.data
+}
+
+export type SystemSettings = {
+  /** Calls each account may make in a day, 0 for no limit */
+  aiDailyLimit: number
+  signUpOpen: boolean
+  /** Goals a new account starts with */
+  dailyTurns: number
+  dailyReviews: number
+}
+export type SettingsPage = {
+  settings: SystemSettings
+  /** Null in demo mode */
+  aiModel: string | null
+  /** Without a mailbox, codes are only written to the log of the backend. */
+  mailReady: boolean
+}
+
+export async function getSettings() {
+  return (await http.get<ApiEnvelope<SettingsPage>>('/admin/settings')).data.data
+}
+
+export async function saveSettings(settings: SystemSettings) {
+  return (await http.put<ApiEnvelope<SettingsPage>>('/admin/settings', settings)).data.data
+}

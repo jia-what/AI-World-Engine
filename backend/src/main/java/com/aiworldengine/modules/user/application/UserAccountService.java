@@ -1,5 +1,6 @@
 package com.aiworldengine.modules.user.application;
 
+import com.aiworldengine.modules.admin.application.AdminLogs;
 import com.aiworldengine.modules.user.infrastructure.UserMapper;
 import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.security.AuthUserPrincipal;
@@ -14,19 +15,22 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class UserAccountService {
     private static final int PAGE_SIZE = 20;
+    private static final int MAX_EXPORT = 5000;
     private final UserMapper mapper;
     private final PasswordEncoder passwords;
     private final JwtTokenService tokens;
     private final PasswordGuard guard;
     private final EmailCodeService codes;
+    private final AdminLogs logs;
 
     public UserAccountService(UserMapper mapper, PasswordEncoder passwords, JwtTokenService tokens, PasswordGuard guard,
-                              EmailCodeService codes) {
+                              EmailCodeService codes, AdminLogs logs) {
         this.mapper = mapper;
         this.passwords = passwords;
         this.tokens = tokens;
         this.guard = guard;
         this.codes = codes;
+        this.logs = logs;
     }
 
     /** The address is shown with its middle covered. */
@@ -128,15 +132,30 @@ public class UserAccountService {
     }
 
     /** Takes effect with the account's next request, because every request checks the current status. */
+    @Transactional
     public void changeStatus(Long userId, String status) {
         // The caller is an active administrator, so forbidding this keeps at least one of them.
         if (userId.equals(SecurityUtils.currentUser().getUserId())) {
             throw new BusinessException("OWN_ACCOUNT", "不能修改自己的账号状态");
         }
-        if (mapper.findStatus(userId) == null) {
+        String before = mapper.findStatus(userId);
+        if (before == null) {
             throw new BusinessException("NOT_FOUND", "账号不存在");
         }
-        mapper.setStatus(userId, status);
+        if (!before.equals(status)) {
+            mapper.setStatus(userId, status);
+            logs.write("disabled".equals(status) ? AdminLogs.Action.USER_DISABLE : AdminLogs.Action.USER_ENABLE,
+                    mapper.findUsername(userId), null);
+        }
+    }
+
+    /** The accounts the filters let through, without their addresses: a file is easily passed on. */
+    @Transactional
+    public List<UserMapper.AccountSummary> exportAccounts(String filter, String keyword) {
+        String text = keyword == null || keyword.isBlank() ? null : keyword.strip();
+        List<UserMapper.AccountSummary> accounts = mapper.listAccounts(filter, text, MAX_EXPORT, 0);
+        logs.write(AdminLogs.Action.USER_EXPORT, "用户名单", accounts.size() + " 个账号");
+        return accounts;
     }
 
     public record Renewed(String accessToken) {

@@ -26,3 +26,8 @@ export async function sendAddressCode(email: string) {
 export async function changeEmail(email: string, code: string, password: string) {
   return (await http.put<ApiEnvelope<Profile>>('/users/me/email', { email, code, password })).data.data
 }
+
+/** An older server, or one that does not answer, is taken as open: signing up itself still tells the truth. */
+export async function signUpOpen() {
+  return http.get<ApiEnvelope<{ signUpOpen: boolean }>>('/auth/options').then((answer) => answer.data.data.signUpOpen, () => true)
+}

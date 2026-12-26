@@ -93,7 +93,7 @@ public interface AnalyticsMapper {
             """)
     Today today(@Param("user") long user, @Param("today") LocalDate today);
 
-    /** @param user a learner, or null for everyone */
+    /** @param user a learner, or null for all learners */
     @Select("""
             SELECT s.id, s.title, s.difficulty, COUNT(*) AS started,
                    COUNT(CASE WHEN i.lifecycle_status = 'completed' THEN 1 END) AS completed,
@@ -105,7 +105,8 @@ public interface AnalyticsMapper {
                        WHERE status = 'committed' GROUP BY instance_id) t ON t.instance_id = i.id
             LEFT JOIN (SELECT instance_id, COUNT(*) AS hints FROM interaction_hints
                        GROUP BY instance_id) h ON h.instance_id = i.id
-            WHERE #{user,jdbcType=BIGINT} IS NULL OR i.user_id = #{user,jdbcType=BIGINT}
+            WHERE i.user_id = #{user,jdbcType=BIGINT} OR (#{user,jdbcType=BIGINT} IS NULL
+              AND i.user_id IN (SELECT id FROM users WHERE role = 'learner'))
             GROUP BY s.id, s.title, s.difficulty, s.place
             ORDER BY started DESC, s.id LIMIT 20
             """)
@@ -134,25 +135,28 @@ public interface AnalyticsMapper {
             """)
     List<MistakeKind> mistakes(long user);
 
+    /** Only learners count. What administrators try out would distort the picture; only their use of the AI is included. */
     String ACTIVE = """
             (SELECT user_id, CAST(created_at AS DATE) AS activity_day FROM interaction_turns
                WHERE status = 'committed' AND created_at >= #{since}
              UNION SELECT user_id, review_date FROM review_logs WHERE review_date >= #{since}
              UNION SELECT user_id, CAST(created_at AS DATE) FROM sentence_corrections WHERE created_at >= #{since}) a
+            JOIN users learner ON learner.id = a.user_id AND learner.role = 'learner'
             """;
 
     @Select("""
             SELECT
-              (SELECT COUNT(*) FROM users) AS users,
-              (SELECT COUNT(*) FROM users WHERE status <> 'active') AS disabled_users,
-              (SELECT COUNT(*) FROM users WHERE created_at >= #{since}) AS new_users,
+              (SELECT COUNT(*) FROM users WHERE role = 'learner') AS users,
+              (SELECT COUNT(*) FROM users WHERE role = 'learner' AND status <> 'active') AS disabled_users,
+              (SELECT COUNT(*) FROM users WHERE role = 'learner' AND created_at >= #{since}) AS new_users,
               (SELECT COUNT(DISTINCT a.user_id) FROM
             """ + ACTIVE + """
               ) AS active_users,
               (SELECT COUNT(*) FROM scenarios WHERE publish_status = 'published') AS published_scenarios,
               (SELECT COUNT(*) FROM scenarios WHERE publish_status = 'draft') AS draft_scenarios,
-              (SELECT COUNT(*) FROM learning_instances) AS practices,
-              (SELECT COUNT(*) FROM learning_instances WHERE lifecycle_status = 'completed') AS completed_practices
+              (SELECT COUNT(*) FROM learning_instances WHERE user_id IN (SELECT id FROM users WHERE role = 'learner')) AS practices,
+              (SELECT COUNT(*) FROM learning_instances WHERE lifecycle_status = 'completed'
+                AND user_id IN (SELECT id FROM users WHERE role = 'learner')) AS completed_practices
             """)
     SiteTotals siteTotals(@Param("since") LocalDate since);
 
@@ -162,7 +166,8 @@ public interface AnalyticsMapper {
             GROUP BY a.activity_day
             UNION ALL
             SELECT CAST(started_at AS DATE), 'started', COUNT(*) FROM learning_instances
-            WHERE started_at >= #{since} GROUP BY CAST(started_at AS DATE)
+            WHERE started_at >= #{since} AND user_id IN (SELECT id FROM users WHERE role = 'learner')
+            GROUP BY CAST(started_at AS DATE)
             UNION ALL
             SELECT CAST(created_at AS DATE), 'aiCalls', COUNT(*) FROM ai_call_logs
             WHERE created_at >= #{since} GROUP BY CAST(created_at AS DATE)

@@ -1,5 +1,6 @@
 package com.aiworldengine.modules.user.application;
 
+import com.aiworldengine.modules.admin.application.SystemSettings;
 import com.aiworldengine.modules.user.application.EmailCodeService.Purpose;
 import com.aiworldengine.modules.user.domain.User;
 import com.aiworldengine.modules.user.domain.port.UserRepository;
@@ -24,11 +25,13 @@ public class AuthApplicationService {
     private final EmailCodeService codes;
     private final PasswordGuard guard;
     private final SensitiveWords words;
+    private final SystemSettings settings;
     /** Compared with when there is no such account, so that the answer takes as long as for a wrong password. */
     private final String nobody;
 
     public AuthApplicationService(UserRepository users, UserMapper accounts, PasswordEncoder passwords, JwtTokenService tokens,
-                                  CaptchaService captchas, EmailCodeService codes, PasswordGuard guard, SensitiveWords words) {
+                                  CaptchaService captchas, EmailCodeService codes, PasswordGuard guard, SensitiveWords words,
+                                  SystemSettings settings) {
         this.users = users;
         this.accounts = accounts;
         this.passwords = passwords;
@@ -37,6 +40,7 @@ public class AuthApplicationService {
         this.codes = codes;
         this.guard = guard;
         this.words = words;
+        this.settings = settings;
         this.nobody = passwords.encode("nobody");
     }
 
@@ -49,8 +53,21 @@ public class AuthApplicationService {
     public record SignedIn(String accessToken, String tokenType, long expiresIn, UserView user) {
     }
 
+    public boolean signUpOpen() {
+        return settings.current().signUpOpen();
+    }
+
+    private void requireSignUpOpen() {
+        if (!signUpOpen()) {
+            throw new BusinessException("SIGN_UP_CLOSED", "现在不开放注册，请联系管理员");
+        }
+    }
+
     /** @return without a word about whether the address belongs to an account, when the code is for a new password */
     public void sendCode(Purpose purpose, String address, String captchaId, String captcha) {
+        if (purpose == Purpose.REGISTER) {
+            requireSignUpOpen();
+        }
         captchas.check(captchaId, captcha);
         String email = EmailCodeService.normalize(address);
         boolean taken = accounts.findIdByEmail(email) != null;
@@ -62,6 +79,7 @@ public class AuthApplicationService {
 
     @Transactional
     public Registered register(String name, String password, String address, String code) {
+        requireSignUpOpen();
         String username = name.strip();
         String email = EmailCodeService.normalize(address);
         words.checkName(username);
@@ -78,6 +96,8 @@ public class AuthApplicationService {
         user.setStatus("active");
         try {
             users.save(user);
+            SystemSettings.Settings goals = settings.current();
+            accounts.setGoals(user.getId(), goals.dailyTurns(), goals.dailyReviews());
         } catch (DuplicateKeyException ex) {
             throw new BusinessException("VALIDATION_ERROR", "用户名或邮箱刚被别人注册了，请换一个");
         }

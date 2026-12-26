@@ -1,5 +1,6 @@
 package com.aiworldengine.modules.prep.application;
 
+import com.aiworldengine.modules.admin.application.AdminLogs;
 import com.aiworldengine.modules.prep.infrastructure.PrepMapper;
 import com.aiworldengine.modules.prep.infrastructure.PrepMapper.Scenario;
 import com.aiworldengine.modules.prep.infrastructure.PrepMapper.StoredItem;
@@ -29,7 +30,10 @@ public class PrepService {
     private static final Map<String, String> KIND_NAMES = Map.of("word", "词汇", "sentence", "句型", "culture", "文化提示");
     private final PrepMapper mapper;
 
-    public PrepService(PrepMapper mapper) {
+    private final AdminLogs logs;
+
+    public PrepService(PrepMapper mapper, AdminLogs logs) {
+        this.logs = logs;
         this.mapper = mapper;
     }
 
@@ -88,7 +92,9 @@ public class PrepService {
             Item item = items.get(i);
             mapper.addItem(scenarioId, i + 1, item.kind(), item.content(), item.meaning(), item.note(), item.band());
         }
-        return forAdmin(scenarioId);
+        AdminView saved = forAdmin(scenarioId);
+        logs.write(AdminLogs.Action.SCENARIO_PREP, saved.title(), items.size() + " 条素材");
+        return saved;
     }
 
     private int currentRevision(long scenarioId) {

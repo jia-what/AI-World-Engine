@@ -4,6 +4,7 @@ import com.aiworldengine.modules.user.application.CodeMailer;
 import com.aiworldengine.modules.user.application.UserAccountService;
 import com.aiworldengine.modules.user.infrastructure.UserMapper;
 import com.aiworldengine.shared.web.ApiResponse;
+import com.aiworldengine.shared.web.ExcelFile;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Email;
@@ -13,6 +14,10 @@ import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.List;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -69,6 +74,20 @@ public class UserAccountController {
             @RequestParam(required = false) @Size(max = 64, message = "搜索内容过长") String keyword, HttpServletRequest request
     ) {
         return ApiResponse.ok(service.accounts(page, filter, keyword), (String) request.getAttribute("requestId"));
+    }
+
+    @GetMapping("/api/v1/admin/users/export")
+    public ResponseEntity<byte[]> exportAccounts(
+            @RequestParam(required = false) @Pattern(regexp = "learner|admin|disabled", message = "筛选条件无效") String filter,
+            @RequestParam(required = false) @Size(max = 64, message = "搜索内容过长") String keyword
+    ) {
+        DateTimeFormatter day = DateTimeFormatter.ISO_LOCAL_DATE;
+        List<List<String>> rows = service.exportAccounts(filter, keyword).stream().map(account -> List.of(account.username(),
+                "admin".equals(account.role()) ? "管理员" : "学习者", "active".equals(account.status()) ? "正常" : "已停用",
+                String.valueOf(account.practices()), account.lastStudy() == null ? "还没学习过" : day.format(account.lastStudy()),
+                account.createdAt() == null ? "" : day.format(account.createdAt()))).toList();
+        return ExcelFile.download("用户名单-" + LocalDate.now() + ".xlsx", ExcelFile.write("用户",
+                List.of("用户名", "角色", "状态", "练习次数", "最近学习", "注册日期"), new int[]{26, 10, 10, 10, 14, 14}, rows));
     }
 
     @PutMapping("/api/v1/admin/users/{id}/status")

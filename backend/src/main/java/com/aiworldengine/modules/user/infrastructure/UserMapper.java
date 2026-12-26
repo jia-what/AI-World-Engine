@@ -33,6 +33,9 @@ public interface UserMapper {
     int updateProfile(@Param("id") Long id, @Param("stamp") String stamp, @Param("dailyTurns") int dailyTurns,
                       @Param("dailyReviews") int dailyReviews);
 
+    @Update("UPDATE users SET daily_turns = #{turns}, daily_reviews = #{reviews} WHERE id = #{id}")
+    int setGoals(@Param("id") Long id, @Param("turns") int turns, @Param("reviews") int reviews);
+
     @Select("SELECT id FROM users WHERE email = #{email}")
     Long findIdByEmail(String email);
 
@@ -48,6 +51,9 @@ public interface UserMapper {
 
     @Select("SELECT status, token_version FROM users WHERE id = #{id}")
     Access findAccess(Long id);
+
+    @Select("SELECT username FROM users WHERE id = #{id}")
+    String findUsername(Long id);
 
     @Select("SELECT status FROM users WHERE id = #{id}")
     String findStatus(Long id);

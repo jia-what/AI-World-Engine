@@ -53,6 +53,8 @@ class PrepFlowTest {
                 INSERT INTO users(id, role, status) VALUES(1,'learner','active'),(2,'admin','active');
                 CREATE TABLE scenarios(id BIGINT PRIMARY KEY, title VARCHAR(128), publish_status VARCHAR(32),
                     current_version_id BIGINT);
+                CREATE TABLE admin_logs(id BIGINT PRIMARY KEY AUTO_INCREMENT, admin_id BIGINT, action VARCHAR(32), target VARCHAR(200),
+                    detail VARCHAR(500), created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
                 CREATE TABLE scenario_versions(id BIGINT PRIMARY KEY, communication_goal VARCHAR(512));
                 INSERT INTO scenarios VALUES(10,'Hotel','published',11),(20,'Cafe','draft',22);
                 INSERT INTO scenario_versions VALUES(11,'Check in'),(22,'Order');

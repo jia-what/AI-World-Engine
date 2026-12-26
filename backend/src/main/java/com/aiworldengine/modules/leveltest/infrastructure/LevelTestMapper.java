@@ -47,7 +47,7 @@ public interface LevelTestMapper {
             SELECT level, 'use' AS kind, COUNT(*) AS amount FROM level_questions
             WHERE passage_id IS NULL AND active = TRUE GROUP BY level
             UNION ALL
-            SELECT level, kind, COUNT(*) FROM level_passages GROUP BY level, kind
+            SELECT level, kind, COUNT(*) FROM level_passages WHERE active = TRUE GROUP BY level, kind
             """)
     List<Stock> stock();
 
@@ -64,7 +64,7 @@ public interface LevelTestMapper {
     /** The same for texts. A text never comes up twice in one test. */
     @Select("""
             SELECT p.id FROM level_passages p
-            WHERE p.level = #{level} AND p.kind = #{kind} AND NOT EXISTS (
+            WHERE p.level = #{level} AND p.kind = #{kind} AND p.active = TRUE AND NOT EXISTS (
                 SELECT 1 FROM level_test_answers a JOIN level_questions q ON q.id = a.question_id
                 WHERE a.test_id = #{test} AND q.passage_id = p.id)
             ORDER BY (SELECT COUNT(*) FROM level_test_answers a JOIN level_tests t ON t.id = a.test_id

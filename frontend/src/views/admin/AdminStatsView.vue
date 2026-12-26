@@ -72,7 +72,7 @@
           <el-button v-if="report.scenarios.length > SHORT" class="more" @click="all = !all">{{ all ? '收起' : `显示全部 ${report.scenarios.length} 个` }}</el-button>
         </template>
       </div>
-      <p class="note">活跃指当天有对话、复习或纠错。演示模式下 AI 调用只有对话，因为提示、纠错和小结都用固定内容。</p>
+      <p class="note">人数和练习只算学习者，不算管理员自己的试用；AI 调用包括管理员的，因为同样有费用。活跃指当天有对话、复习或纠错。演示模式下 AI 调用只有对话，因为提示、纠错和小结都用固定内容。</p>
     </div>
   </section>
 </template>
@@ -110,7 +110,7 @@ const figures = computed(() => {
   return [
     {
       kind: 'activeUsers', title: '活跃用户', unit: '人', color: '#2f74a8', value: totals.activeUsers,
-      lines: [`共 ${totals.users} 个账号，新增 ${totals.newUsers} 个`, totals.disabledUsers ? `停用 ${totals.disabledUsers} 个` : '没有停用的账号'],
+      lines: [`共 ${totals.users} 个学习者，新增 ${totals.newUsers} 个`, totals.disabledUsers ? `停用 ${totals.disabledUsers} 个` : '没有停用的账号'],
     },
     {
       kind: 'started', title: '新开始的练习', unit: '次', color: '#e0912f', value: list.reduce((sum, day) => sum + day.counts.started, 0),

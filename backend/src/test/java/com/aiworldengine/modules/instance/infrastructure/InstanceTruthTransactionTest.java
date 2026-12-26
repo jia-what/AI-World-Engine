@@ -469,6 +469,7 @@ class InstanceTruthTransactionTest {
     private com.aiworldengine.modules.ai.application.AiCalls aiCalls() {
         return new com.aiworldengine.modules.ai.application.AiCalls(
                 session.getMapper(com.aiworldengine.modules.ai.infrastructure.AiCallMapper.class),
-                new com.aiworldengine.modules.ai.infrastructure.AiProperties());
+                new com.aiworldengine.modules.ai.infrastructure.AiProperties(),
+                org.mockito.Mockito.mock(com.aiworldengine.modules.admin.application.SystemSettings.class));
     }
 }

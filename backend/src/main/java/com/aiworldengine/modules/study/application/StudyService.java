@@ -1,5 +1,6 @@
 package com.aiworldengine.modules.study.application;
 
+import com.aiworldengine.modules.admin.application.AdminLogs;
 import com.aiworldengine.modules.instance.application.InstanceApplicationService;
 import com.aiworldengine.modules.study.infrastructure.StudyMapper;
 import com.aiworldengine.shared.error.BusinessException;
@@ -18,8 +19,10 @@ public class StudyService {
     private final StudyMapper mapper;
     private final InstanceApplicationService instances;
     private final JsonSupport json;
+    private final AdminLogs logs;
 
-    public StudyService(StudyMapper mapper, InstanceApplicationService instances, JsonSupport json) {
+    public StudyService(StudyMapper mapper, InstanceApplicationService instances, JsonSupport json, AdminLogs logs) {
+        this.logs = logs;
         this.mapper = mapper;
         this.instances = instances;
         this.json = json;
@@ -219,6 +222,9 @@ public class StudyService {
         for (int i = 0; i < draft.chapters().size(); i++) {
             store(draft.chapters().get(i), i + 1, draft.revision() + 1);
         }
+        long houses = draft.chapters().stream().flatMap(chapter -> chapter.islands().stream())
+                .mapToLong(island -> island.houses().size()).sum();
+        logs.write(AdminLogs.Action.MAP_SAVE, "大地图", draft.chapters().size() + " 章，" + houses + " 座房子");
         return wholeMap();
     }
 

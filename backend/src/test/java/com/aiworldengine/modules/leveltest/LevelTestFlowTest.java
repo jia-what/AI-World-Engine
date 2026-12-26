@@ -49,7 +49,7 @@ class LevelTestFlowTest {
                 CREATE TABLE users(id BIGINT PRIMARY KEY, role VARCHAR(16), status VARCHAR(16), token_version INT DEFAULT 0);
                 INSERT INTO users(id, role, status) VALUES(1,'learner','active'),(2,'learner','active');
                 CREATE TABLE level_passages(id BIGINT PRIMARY KEY AUTO_INCREMENT, level VARCHAR(2), kind VARCHAR(16),
-                    body VARCHAR(1000));
+                    body VARCHAR(1000), active BOOLEAN DEFAULT TRUE);
                 CREATE TABLE level_questions(id BIGINT PRIMARY KEY AUTO_INCREMENT, level VARCHAR(2), passage_id BIGINT,
                     prompt VARCHAR(300), option_a VARCHAR(100), option_b VARCHAR(100), option_c VARCHAR(100),
                     option_d VARCHAR(100), answer_index INT, explanation VARCHAR(300), active BOOLEAN DEFAULT TRUE);

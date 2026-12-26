@@ -62,3 +62,17 @@ export type ApiEnvelope<T> = {
   error?: { code: string; message: string }
   requestId?: string
 }
+
+/** Saves an answer of the server as a file. The name comes from here, because the token has to go with the request. */
+export async function download(url: string, name: string, params?: object) {
+  let file: Blob
+  try {
+    file = (await http.get<Blob>(url, { params, responseType: 'blob' })).data
+  } catch {
+    // The reason is inside a blob here, and there is little a reader could do about it.
+    throw new Error('文件没有下载成功，请重试')
+  }
+  const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(file), download: name })
+  link.click()
+  window.setTimeout(() => URL.revokeObjectURL(link.href), 10_000)
+}
