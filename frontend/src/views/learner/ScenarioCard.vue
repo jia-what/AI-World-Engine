@@ -35,9 +35,13 @@
               <div><dt>建议难度和主题</dt><dd>{{ detail.difficulty }}，<span lang="en">{{ detail.topic }}</span></dd></div>
             </dl>
             <div v-if="detail" class="keys">
-              <DifficultyPick v-if="auth.isAuthenticated" v-model="difficulty" :disabled="creating" />
+              <DifficultyPick v-if="auth.isAuthenticated && !before" v-model="difficulty" :disabled="creating" />
               <button v-if="hasPrep" type="button" class="toon-key is-go" :disabled="creating" @click="router.push(`/scenarios/${scenarioId}/prep?level=${difficulty}`)">先预习</button>
-              <button type="button" class="toon-key" :class="{ 'is-go': !hasPrep }" :disabled="creating" @click="start">
+              <template v-if="before">
+                <p class="locked"><ToonIcon name="lock" :size="20" :weight="3" />先通过「{{ before }}」，这一关才会打开</p>
+                <button type="button" class="toon-key" :class="{ 'is-go': !hasPrep }" @click="router.push('/study')">去地图上看看</button>
+              </template>
+              <button v-else type="button" class="toon-key" :class="{ 'is-go': !hasPrep }" :disabled="creating" @click="start">
                 {{ creating ? '正在进门…' : !auth.isAuthenticated ? '登录后开始练习' : hasPrep ? '直接开始练习' : '开始练习' }}
               </button>
             </div>
@@ -64,8 +68,8 @@ import { placeKey, roomOf } from '../../world/places'
 import ToonIcon from '../../world/ToonIcon.vue'
 import DifficultyPick from './DifficultyPick.vue'
 
-/** `item` is what the card on the line already shows; `origin` tells where that card hangs. */
-const props = defineProps<{ scenarioId: number; item?: ScenarioItem; origin: () => DOMRect | undefined }>()
+/** `item` is what the card on the line already shows; `origin` tells where that card hangs; `before` is the level to pass first. */
+const props = defineProps<{ scenarioId: number; item?: ScenarioItem; before?: string; origin: () => DOMRect | undefined }>()
 const emit = defineEmits<{ close: [] }>()
 
 const auth = useAuthStore()
@@ -205,6 +209,8 @@ dl div { padding-bottom: 4px; border-bottom: 2.5px solid #2b1f1833 }
 dt { font-size: 14px; color: var(--soft) }
 dd { margin: 0; font-size: 19px; font-weight: 900; line-height: 1.35; overflow-wrap: anywhere }
 .keys { display: grid; gap: 16px; margin-top: auto; padding-bottom: 6px }
+.locked { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; font-weight: 900; line-height: 1.4 }
+.locked svg { flex: none }
 .close { position: absolute; right: -14px; top: -14px }
 
 @media (max-width: 760px) {

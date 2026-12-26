@@ -2,6 +2,7 @@ package com.aiworldengine.modules.instance.api;
 
 import com.aiworldengine.modules.instance.application.InstanceApplicationService;
 import com.aiworldengine.modules.instance.domain.LearningStatistics;
+import com.aiworldengine.modules.study.application.StudyService;
 import com.aiworldengine.shared.web.ApiResponse;
 import com.aiworldengine.shared.web.Paging;
 import jakarta.servlet.http.HttpServletRequest;
@@ -21,14 +22,16 @@ import org.springframework.web.bind.annotation.RestController;
 @RequestMapping(value={"/api/v1/instances"})
 public class InstanceController {
     private final InstanceApplicationService instanceApplicationService;
+    private final StudyService studyService;
 
-    public InstanceController(InstanceApplicationService instanceApplicationService) {
+    public InstanceController(InstanceApplicationService instanceApplicationService, StudyService studyService) {
         this.instanceApplicationService = instanceApplicationService;
+        this.studyService = studyService;
     }
 
     @PostMapping
     public ApiResponse<Map<String, Object>> create(@Valid @RequestBody CreateInstanceRequest body, HttpServletRequest request) {
-        return ApiResponse.ok(this.instanceApplicationService.create(body.scenarioId(), body.level()), this.requestId(request));
+        return ApiResponse.ok(this.studyService.practise(body.scenarioId(), body.level()), this.requestId(request));
     }
 
     @GetMapping

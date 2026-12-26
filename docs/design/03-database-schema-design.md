@@ -254,12 +254,15 @@ learning_instances ──────── n:1 ── scenario_versions ── 
 | 字段 | 说明 |
 |------|------|
 | `id` PK | 日志 ID |
+| `user_id` FK | 发起调用的账号，也用来计算当天的用量 |
+| `kind` | 用途：`turn` 对话、`feedback` 小结、`hint` 提示、`correction` 纠错、`draft` 起草情景 |
 | `turn_id` FK | 关联回合（可空） |
-| `instance_id` FK | 关联实例 |
-| `provider` | 模型服务标识 |
-| `status` | `success` / `timeout` / `parse_error` / `rejected` 等 |
+| `instance_id` FK | 关联实例（可空，纠错和起草情景不属于某次练习） |
+| `provider` | `llm` 或 `mock` |
+| `status` | `success` / `failed` |
 | `latency_ms` | 耗时 |
-| `error_summary` | 错误摘要 |
+| `prompt_tokens`、`completion_tokens` | 模型服务返回的用量，模拟模式为空 |
+| `error_summary` | 错误码 |
 | `created_at` | 时间 |
 
 不存完整密钥；原始模型全文默认不作为恢复数据。V1 若需排错，可另加受限调试字段，但仍属辅助。

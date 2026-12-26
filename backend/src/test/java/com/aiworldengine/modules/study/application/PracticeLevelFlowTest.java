@@ -155,4 +155,24 @@ class PracticeLevelFlowTest {
         assertEquals("VALIDATION_ERROR",
                 call(post("/api/v1/instances"), "{\"scenarioId\":10,\"level\":\"easy\"}").at("/error/code").asText());
     }
+
+    @Test
+    void aLockedLevelCannotBeStartedFromAnywhereElse() throws Exception {
+        when(scenarios.findCurrentVersionBundle(20L)).thenReturn(Map.of("scenarioId", 20L, "versionId", 22L,
+                "currentVersionId", 22L, "publishStatus", "published", "difficulty", "A1", "openingText", "Hello",
+                "rulesJson", "{}", "initialStateJson", "{\"taskProgress\":{},\"facts\":{}}"));
+        String second = "{\"scenarioId\":20}";
+        assertEquals("STEP_LOCKED", call(post("/api/v1/instances"), second).at("/error/code").asText());
+        assertEquals("STEP_LOCKED", call(post("/api/v1/study-map/20"), null).at("/error/code").asText());
+        assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM learning_instances", Integer.class));
+
+        long first = enter("A1");
+        db.update("UPDATE learning_instances SET lifecycle_status='completed', passed=TRUE WHERE id=?", first);
+        assertTrue(call(post("/api/v1/instances"), second).at("/data/instanceId").isNumber());
+
+        // Without a place on the map there is nothing to pass first.
+        db.update("DELETE FROM learning_instances");
+        db.update("DELETE FROM study_places WHERE scenario_id=20");
+        assertTrue(call(post("/api/v1/instances"), second).at("/data/instanceId").isNumber());
+    }
 }

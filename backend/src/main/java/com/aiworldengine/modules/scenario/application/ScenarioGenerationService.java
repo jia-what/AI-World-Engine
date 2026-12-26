@@ -1,5 +1,6 @@
 package com.aiworldengine.modules.scenario.application;
 
+import com.aiworldengine.modules.ai.application.AiCalls;
 import com.aiworldengine.modules.ai.application.ModelOutput;
 import com.aiworldengine.modules.ai.infrastructure.AiProperties;
 import com.aiworldengine.modules.ai.infrastructure.OpenAiCompatibleChatClient;
@@ -9,6 +10,7 @@ import com.aiworldengine.modules.scenario.application.ScenarioAdminService.Scena
 import com.aiworldengine.modules.scenario.application.ScenarioDraft.Task;
 import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.json.JsonSupport;
+import com.aiworldengine.shared.security.SecurityUtils;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -67,15 +69,17 @@ public class ScenarioGenerationService {
             """;
 
     private final OpenAiCompatibleChatClient model;
+    private final AiCalls calls;
     private final AiProperties ai;
     private final ScenarioAdminService scenarios;
     private final PrepService preps;
     private final JsonSupport json;
     private final TransactionTemplate transaction;
 
-    public ScenarioGenerationService(OpenAiCompatibleChatClient model, AiProperties ai, ScenarioAdminService scenarios,
-                                     PrepService preps, JsonSupport json, TransactionTemplate transaction) {
+    public ScenarioGenerationService(OpenAiCompatibleChatClient model, AiCalls calls, AiProperties ai,
+                                     ScenarioAdminService scenarios, PrepService preps, JsonSupport json, TransactionTemplate transaction) {
         this.model = model;
+        this.calls = calls;
         this.ai = ai;
         this.scenarios = scenarios;
         this.preps = preps;
@@ -95,8 +99,9 @@ public class ScenarioGenerationService {
     /** @param place the chosen building, or null to have one assigned */
     public Generated generate(String title, String idea, String place) {
         boolean sample = offline();
-        String response = sample ? SampleScenario.JSON : model.completeLongJson(SYSTEM_PROMPT,
-                json.write(json.objectNode().put("name", title.strip()).put("about", idea.strip())));
+        String response = sample ? SampleScenario.JSON : calls.run(AiCalls.Kind.DRAFT,
+                AiCalls.Caller.of(SecurityUtils.currentUser().getUserId()), () -> model.completeLongJson(SYSTEM_PROMPT,
+                        json.write(json.objectNode().put("name", title.strip()).put("about", idea.strip()))));
         JsonNode content = ModelOutput.object(json, response);
         String problem = content.path("problem").asText("").strip();
         if (!problem.isEmpty()) {

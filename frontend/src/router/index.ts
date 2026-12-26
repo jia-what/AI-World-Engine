@@ -19,6 +19,12 @@ const router = createRouter({
       meta: { public: true, fullScreen: true },
     },
     {
+      path: '/reset-password',
+      name: 'reset-password',
+      component: () => import('../views/auth/ResetView.vue'),
+      meta: { public: true, fullScreen: true },
+    },
+    {
       // With an id, that scenario's postcard is taken off the line and turned over.
       path: '/scenarios/:scenarioId?',
       name: 'scenarios',

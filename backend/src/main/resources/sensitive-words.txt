@@ -1,0 +1,89 @@
+# 敏感词表，一行一个，# 开头的是说明。改完重启后端生效。
+# 英文按整个单词匹配，请用小写，变化形式各写一行；中文只要出现就算。
+# 只放任何情景里都不该出现的词。kill、drug、war 这类词在看病、辩论里有正常用法，不要加进来。
+
+# 英文脏话和辱骂
+fuck
+fucks
+fucked
+fucker
+fuckers
+fucking
+motherfucker
+motherfuckers
+motherfucking
+shit
+shits
+shitty
+bullshit
+bitch
+bitches
+bastard
+bastards
+asshole
+assholes
+cunt
+cunts
+dickhead
+wanker
+slut
+sluts
+whore
+whores
+nigger
+niggers
+nigga
+faggot
+faggots
+retard
+retards
+
+# 英文色情
+porn
+porno
+pornography
+blowjob
+handjob
+hentai
+
+# 中文脏话和辱骂
+傻逼
+傻屄
+煞笔
+操你
+草泥马
+肏
+他妈的
+你妈逼
+妈了个逼
+狗娘养
+狗日的
+婊子
+贱货
+骚货
+王八蛋
+滚你妈
+去你妈
+脑残
+智障
+
+# 色情
+色情
+黄片
+援交
+约炮
+裸聊
+嫖娼
+卖淫
+
+# 赌博、毒品和诈骗
+赌博网站
+网络赌场
+六合彩
+冰毒
+海洛因
+摇头丸
+代开发票
+刷单返利
+办假证
+枪支弹药

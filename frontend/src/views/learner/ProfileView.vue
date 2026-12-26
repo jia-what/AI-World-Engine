@@ -43,8 +43,7 @@
             </fieldset>
           </div>
 
-          <label class="mail" for="profile-email">邮箱</label>
-          <input id="profile-email" v-model="draft.email" class="line" type="email" autocomplete="email" maxlength="128" :readonly="saving" placeholder="可以不填" @input="clearStatus" />
+          <p class="mail">邮箱<b>{{ profile.email ?? '绑定后才能找回密码' }}</b><button type="button" class="toon-link" @click="moving = true">{{ profile.email ? '更换' : '去绑定' }}</button></p>
           <div class="end">
             <button type="button" class="toon-link" @click="changing = true">修改密码</button>
             <p :class="{ bad: error }" role="status">{{ error || (saved ? '个人资料已保存。' : changed ? '改好了就寄出去' : '') }}</p>
@@ -55,6 +54,7 @@
       <img class="box" :src="picture('mailbox')" alt="" draggable="false" />
     </div>
     <PasswordDialog v-if="changing" @close="changing = false" />
+    <EmailDialog v-if="moving && profile" :current="profile.email" @close="moving = false" @changed="profile = $event" />
   </ScenePage>
 </template>
 
@@ -67,6 +67,7 @@ import { useAuthStore } from '../../stores/auth'
 import { picture } from '../../world/pictures'
 import ScenePage from '../../world/ScenePage.vue'
 import { STAMPS, stampPicture } from '../../world/stamps'
+import EmailDialog from './EmailDialog.vue'
 import PasswordDialog from './PasswordDialog.vue'
 
 const STEP = 5
@@ -77,7 +78,7 @@ const GOALS = [
 
 const auth = useAuthStore()
 const profile = ref<Profile | null>(null)
-type Draft = { email: string; stamp: string; dailyTurns: number; dailyReviews: number }
+type Draft = { stamp: string; dailyTurns: number; dailyReviews: number }
 const draft = ref<Draft | null>(null)
 const today = ref<Today | null>(null)
 const loading = ref(true)
@@ -85,10 +86,11 @@ const saving = ref(false)
 const saved = ref(false)
 const posting = ref(false)
 const changing = ref(false)
+const moving = ref(false)
 const error = ref('')
-const draftOf = (of: Profile): Draft => ({ email: of.email ?? '', stamp: of.stamp, dailyTurns: of.dailyTurns, dailyReviews: of.dailyReviews })
+const draftOf = (of: Profile): Draft => ({ stamp: of.stamp, dailyTurns: of.dailyTurns, dailyReviews: of.dailyReviews })
 const changed = computed(() => Boolean(profile.value && draft.value
-  && JSON.stringify({ ...draft.value, email: draft.value.email.trim() }) !== JSON.stringify(draftOf(profile.value))))
+  && JSON.stringify(draft.value) !== JSON.stringify(draftOf(profile.value))))
 const joined = computed(() => {
   const date = new Date(profile.value?.createdAt ?? '')
   return { year: date.getFullYear(), day: `${date.getMonth() + 1}.${date.getDate()}` }
@@ -128,7 +130,7 @@ async function save() {
   clearStatus()
   saving.value = true
   try {
-    const next = await updateProfile({ ...draft.value, email: draft.value.email.trim() || null })
+    const next = await updateProfile(draft.value)
     // Into the box it goes, and back with the changes on it.
     if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
       posting.value = true
@@ -194,10 +196,9 @@ legend { padding: 0; font-size: 19px; font-weight: 900 }
 .sheet :checked + img { border-color: var(--red); outline: 3px solid var(--red); transform: rotate(-2deg) }
 .sheet :focus-visible + img { box-shadow: 0 0 0 7px #1f5075 }
 
-.mail { display: block; margin-top: 14px; font-size: 17px; color: var(--soft) }
-.line { width: 100%; height: 46px; padding: 0 6px; font: inherit; font-size: 21px; color: var(--ink); background: #f6e3ae4d; border: 0; border-bottom: 3px solid var(--ink); border-radius: 6px 6px 0 0 }
-.line:focus { background: #f6e3ae99; outline: 3px solid var(--blue) }
-.line::placeholder { color: #7d6b58; opacity: 1 }
+.mail { display: flex; align-items: center; gap: 14px; margin: 16px 0 0; padding-bottom: 12px; font-size: 17px; color: var(--soft); border-bottom: 3px solid var(--ink) }
+.mail b { flex: 1; min-width: 0; font-size: 20px; font-weight: 900; line-height: 1.3; color: var(--ink); overflow-wrap: anywhere }
+.mail .toon-link { padding: 5px 16px; font-size: 16px }
 .end { display: flex; align-items: center; justify-content: space-between; gap: 18px; margin-top: 18px }
 .end p { flex: 1; margin: 0; font-size: 18px; font-weight: 900; text-align: right; color: #3f6d27 }
 .end .bad { color: #a03325 }
@@ -220,7 +221,7 @@ legend { padding: 0; font-size: 19px; font-weight: 900 }
   h2 { max-width: none; margin-top: 108px; font-size: 27px }
   dl { max-width: none; gap: 4px 20px; margin: 8px 0 14px }
   .halves { grid-template-columns: minmax(0, 1fr); gap: 18px }
-  .line { font-size: 19px }
+  .mail b { font-size: 18px }
   .end { flex-wrap: wrap; gap: 12px }
   .end p { font-size: 17px }
   .end .toon-key { width: 100% }

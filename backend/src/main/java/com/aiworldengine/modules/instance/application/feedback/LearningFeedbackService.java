@@ -1,8 +1,8 @@
 package com.aiworldengine.modules.instance.application.feedback;
 
+import com.aiworldengine.modules.ai.application.AiCalls;
 import com.aiworldengine.modules.ai.infrastructure.AiProperties;
 import com.aiworldengine.modules.ai.infrastructure.OpenAiCompatibleChatClient;
-import com.aiworldengine.modules.instance.infrastructure.AiCallLogMapper;
 import com.aiworldengine.modules.instance.infrastructure.CommittedEventEntity;
 import com.aiworldengine.modules.instance.infrastructure.LearningFeedbackMapper;
 import com.aiworldengine.shared.json.JsonSupport;
@@ -23,24 +23,25 @@ public class LearningFeedbackService {
     private final AiProperties aiProperties;
     private final OpenAiCompatibleChatClient chatClient;
     private final LearningFeedbackMapper learningFeedbackMapper;
-    private final AiCallLogMapper aiCallLogMapper;
+    private final AiCalls calls;
     private final JsonSupport jsonSupport;
 
     public LearningFeedbackService(
             AiProperties aiProperties,
             OpenAiCompatibleChatClient chatClient,
             LearningFeedbackMapper learningFeedbackMapper,
-            AiCallLogMapper aiCallLogMapper,
+            AiCalls calls,
             JsonSupport jsonSupport
     ) {
         this.aiProperties = aiProperties;
         this.chatClient = chatClient;
         this.learningFeedbackMapper = learningFeedbackMapper;
-        this.aiCallLogMapper = aiCallLogMapper;
+        this.calls = calls;
         this.jsonSupport = jsonSupport;
     }
 
     public void generateAfterComplete(
+            Long userId,
             Long instanceId,
             String title,
             String communicationGoal,
@@ -52,7 +53,7 @@ public class LearningFeedbackService {
         int lease = (int) Math.min(Integer.MAX_VALUE, Math.max(180L, (long) this.aiProperties.getTimeoutMs() / 1000 * 2 + 30));
         if (this.learningFeedbackMapper.claimGeneration(instanceId, token, lease) != 1) return;
         try {
-            generateClaimed(instanceId, title, communicationGoal, level, events, token);
+            generateClaimed(userId, instanceId, title, communicationGoal, level, events, token);
         } catch (RuntimeException ex) {
             try {
                 this.learningFeedbackMapper.markGenerationFailed(instanceId, token);
@@ -63,15 +64,16 @@ public class LearningFeedbackService {
         }
     }
 
-    private void generateClaimed(Long instanceId, String title, String communicationGoal, String level,
+    private void generateClaimed(Long userId, Long instanceId, String title, String communicationGoal, String level,
                                  List<CommittedEventEntity> events, String token) {
         List<String> learnerLines = extractLearnerLines(events);
         LearningFeedbackDraft fallback = RuleBasedLearningFeedback.fromTranscript(title, communicationGoal, learnerLines);
         LearningFeedbackDraft draft = fallback;
         if ("llm".equalsIgnoreCase(this.aiProperties.getProvider())) {
-            long started = System.currentTimeMillis();
             try {
-                LearningFeedbackDraft fromModel = this.askModel(title, communicationGoal, level, events, learnerLines);
+                LearningFeedbackDraft fromModel = this.calls.run(AiCalls.Kind.FEEDBACK,
+                        new AiCalls.Caller(userId, instanceId, null),
+                        () -> this.askModel(title, communicationGoal, level, events, learnerLines));
                 LearningFeedbackDraft sanitized = LearningFeedbackSanitizer.retainQuotedLearnerLines(fromModel, learnerLines);
                 if (sanitized != null && !sanitized.improvements().isEmpty()) {
                     draft = sanitized;
@@ -83,24 +85,8 @@ public class LearningFeedbackService {
                             "llm+rules"
                     );
                 }
-                this.recordCall(
-                        null,
-                        instanceId,
-                        "LearningFeedback",
-                        "success",
-                        (int) (System.currentTimeMillis() - started),
-                        null
-                );
             } catch (RuntimeException ex) {
                 log.warn("Learning feedback LLM failed, using rule-based fallback: {}", ex.getMessage());
-                this.recordCall(
-                        null,
-                        instanceId,
-                        "LearningFeedback",
-                        "failed",
-                        (int) (System.currentTimeMillis() - started),
-                        "FEEDBACK_AI_FAILED"
-                );
                 draft = fallback;
             }
         }
@@ -142,14 +128,6 @@ public class LearningFeedbackService {
             });
         }
         return new LearningFeedbackDraft(summary, strengths, improvements, "llm");
-    }
-
-    private void recordCall(Long turnId, Long instanceId, String provider, String status, int elapsed, String error) {
-        try {
-            this.aiCallLogMapper.insert(turnId, instanceId, provider, status, elapsed, error);
-        } catch (RuntimeException unavailable) {
-            log.warn("Feedback call log unavailable for instance {}", instanceId);
-        }
     }
 
     private void persist(Long instanceId, String title, LearningFeedbackDraft draft, String token) {

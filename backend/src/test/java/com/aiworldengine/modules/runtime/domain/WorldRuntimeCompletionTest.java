@@ -1,5 +1,9 @@
 package com.aiworldengine.modules.runtime.domain;
 
+import com.aiworldengine.modules.ai.application.AiCalls;
+import com.aiworldengine.modules.ai.infrastructure.AiCallMapper;
+import com.aiworldengine.modules.ai.infrastructure.AiProperties;
+import com.aiworldengine.shared.text.SensitiveWords;
 import com.aiworldengine.modules.instance.infrastructure.*;
 import com.aiworldengine.modules.runtime.domain.port.InstanceTruthRepository;
 import com.aiworldengine.modules.runtime.domain.port.ProposalProvider;
@@ -44,7 +48,8 @@ class WorldRuntimeCompletionTest {
         when(states.findByInstanceId(1L)).thenReturn(state);
         when(scenarios.findVersionBundle(3L)).thenReturn(Map.of("completionRulesJson", "{\"requiredFlags\":[\"receivedKey\"]}"));
         runtime = new WorldRuntime(instances, states, mock(InteractionTurnMapper.class), mock(CommittedEventMapper.class),
-                scenarios, provider, new ProposalValidator(json), truth, mock(AiCallLogMapper.class), json);
+                scenarios, provider, new ProposalValidator(json), truth, 
+                new AiCalls(mock(AiCallMapper.class), new AiProperties()), new SensitiveWords(), json);
     }
 
     @Test

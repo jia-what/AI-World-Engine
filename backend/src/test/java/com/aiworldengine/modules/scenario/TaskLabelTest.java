@@ -1,7 +1,10 @@
 package com.aiworldengine.modules.scenario;
 
 import com.aiworldengine.modules.instance.application.InstanceApplicationService;
-import com.aiworldengine.modules.instance.infrastructure.AiCallLogMapper;
+import com.aiworldengine.modules.ai.application.AiCalls;
+import com.aiworldengine.modules.ai.infrastructure.AiCallMapper;
+import com.aiworldengine.modules.ai.infrastructure.AiProperties;
+import com.aiworldengine.shared.text.SensitiveWords;
 import com.aiworldengine.modules.instance.infrastructure.CommittedEventMapper;
 import com.aiworldengine.modules.instance.infrastructure.InstanceStateEntity;
 import com.aiworldengine.modules.instance.infrastructure.InstanceStateMapper;
@@ -123,7 +126,8 @@ class TaskLabelTest {
         var provider = mock(ProposalProvider.class);
         when(provider.propose(any())).thenThrow(new BusinessException("AI_UNAVAILABLE", "stop"));
         var runtime = new WorldRuntime(instances, states, mock(InteractionTurnMapper.class), events, scenarios, provider,
-                new ProposalValidator(json), mock(InstanceTruthRepository.class), mock(AiCallLogMapper.class), json);
+                new ProposalValidator(json), mock(InstanceTruthRepository.class), 
+                new AiCalls(mock(AiCallMapper.class), new AiProperties()), new SensitiveWords(), json);
         assertThrows(BusinessException.class, () -> runtime.handleTurn(new TurnCommand(1L, 7L, "key", "Hello")));
         var context = ArgumentCaptor.forClass(ProposalProvider.ProposalContext.class);
         verify(provider).propose(context.capture());

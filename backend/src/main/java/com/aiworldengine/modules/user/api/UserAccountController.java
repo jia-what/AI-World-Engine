@@ -1,5 +1,6 @@
 package com.aiworldengine.modules.user.api;
 
+import com.aiworldengine.modules.user.application.CodeMailer;
 import com.aiworldengine.modules.user.application.UserAccountService;
 import com.aiworldengine.modules.user.infrastructure.UserMapper;
 import com.aiworldengine.shared.web.ApiResponse;
@@ -14,6 +15,7 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestParam;
@@ -22,9 +24,11 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 public class UserAccountController {
     private final UserAccountService service;
+    private final CodeMailer mailer;
 
-    public UserAccountController(UserAccountService service) {
+    public UserAccountController(UserAccountService service, CodeMailer mailer) {
         this.service = service;
+        this.mailer = mailer;
     }
 
     @GetMapping("/api/v1/users/me")
@@ -34,7 +38,19 @@ public class UserAccountController {
 
     @PutMapping("/api/v1/users/me")
     public ApiResponse<UserMapper.Profile> updateProfile(@Valid @RequestBody ProfileUpdate body, HttpServletRequest request) {
-        return ApiResponse.ok(service.updateProfile(body.email(), body.stamp(), body.dailyTurns(), body.dailyReviews()),
+        return ApiResponse.ok(service.updateProfile(body.stamp(), body.dailyTurns(), body.dailyReviews()),
+                (String) request.getAttribute("requestId"));
+    }
+
+    @PostMapping("/api/v1/users/me/email-code")
+    public ApiResponse<AuthController.Sent> sendEmailCode(@Valid @RequestBody EmailAddress body, HttpServletRequest request) {
+        service.sendEmailCode(body.email());
+        return ApiResponse.ok(new AuthController.Sent(mailer.ready()), (String) request.getAttribute("requestId"));
+    }
+
+    @PutMapping("/api/v1/users/me/email")
+    public ApiResponse<UserMapper.Profile> changeEmail(@Valid @RequestBody EmailChange body, HttpServletRequest request) {
+        return ApiResponse.ok(service.changeEmail(body.email(), body.code(), body.password()),
                 (String) request.getAttribute("requestId"));
     }
 
@@ -69,7 +85,6 @@ public class UserAccountController {
     }
 
     public record ProfileUpdate(
-            @Email(message = "请输入有效的邮箱") @Size(max = 128, message = "邮箱最多 128 字符") String email,
             @NotNull(message = "请选择邮票")
             @Pattern(regexp = "meadow|maple|snow|home|greenhouse|balloon|star|aurora", message = "没有这张邮票") String stamp,
             @NotNull(message = "请填写每天的对话目标") @Min(value = 1, message = "对话目标需为 1–100 轮")
@@ -77,6 +92,23 @@ public class UserAccountController {
             @NotNull(message = "请填写每天的复习目标") @Min(value = 1, message = "复习目标需为 1–100 项")
             @Max(value = 100, message = "复习目标需为 1–100 项") Integer dailyReviews
     ) {
+    }
+
+    public record EmailAddress(@NotBlank(message = "请填写邮箱") @Email(message = "请输入有效的邮箱")
+                               @Size(max = 128, message = "邮箱最多 128 字符") String email) {
+    }
+
+    public record EmailChange(
+            @NotBlank(message = "请填写邮箱") @Email(message = "请输入有效的邮箱")
+            @Size(max = 128, message = "邮箱最多 128 字符") String email,
+            @NotNull(message = "邮箱验证码是 6 位数字")
+            @Pattern(regexp = "\\s*\\d{6}\\s*", message = "邮箱验证码是 6 位数字") String code,
+            @NotBlank(message = "请输入现在的密码") @Size(max = 64, message = "密码最多 64 个字符") String password
+    ) {
+        @Override
+        public String toString() {
+            return "EmailChange";
+        }
     }
 
     public record PasswordChange(

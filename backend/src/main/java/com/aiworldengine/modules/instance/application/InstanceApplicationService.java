@@ -263,7 +263,7 @@ public class InstanceApplicationService {
                 ? ""
                 : String.valueOf(version.get("communicationGoal"));
         try {
-            this.learningFeedbackService.generateAfterComplete(instanceId, title, goal, instance.getLevel(), events);
+            this.learningFeedbackService.generateAfterComplete(userId, instanceId, title, goal, instance.getLevel(), events);
         } catch (RuntimeException ex) {
             log.warn("Learning feedback generation failed after complete instanceId={}: {}", instanceId, ex.getMessage());
         }

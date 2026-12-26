@@ -27,12 +27,17 @@ public interface UserMapper {
     Profile findProfile(Long id);
 
     @Update("""
-            UPDATE users SET email = #{email,jdbcType=VARCHAR}, stamp = #{stamp}, daily_turns = #{dailyTurns},
-                   daily_reviews = #{dailyReviews}
+            UPDATE users SET stamp = #{stamp}, daily_turns = #{dailyTurns}, daily_reviews = #{dailyReviews}
             WHERE id = #{id}
             """)
-    int updateProfile(@Param("id") Long id, @Param("email") String email, @Param("stamp") String stamp,
-                      @Param("dailyTurns") int dailyTurns, @Param("dailyReviews") int dailyReviews);
+    int updateProfile(@Param("id") Long id, @Param("stamp") String stamp, @Param("dailyTurns") int dailyTurns,
+                      @Param("dailyReviews") int dailyReviews);
+
+    @Select("SELECT id FROM users WHERE email = #{email}")
+    Long findIdByEmail(String email);
+
+    @Update("UPDATE users SET email = #{email} WHERE id = #{id}")
+    int setEmail(@Param("id") Long id, @Param("email") String email);
 
     /** Keeps the row locked, so that two changes at once cannot both use the old password. */
     @Select("SELECT password_hash, token_version FROM users WHERE id = #{id} FOR UPDATE")

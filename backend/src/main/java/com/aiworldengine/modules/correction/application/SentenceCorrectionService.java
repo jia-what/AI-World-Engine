@@ -1,5 +1,6 @@
 package com.aiworldengine.modules.correction.application;
 
+import com.aiworldengine.modules.ai.application.AiCalls;
 import com.aiworldengine.modules.ai.application.ModelOutput;
 import com.aiworldengine.modules.ai.infrastructure.AiProperties;
 import com.aiworldengine.modules.ai.infrastructure.OpenAiCompatibleChatClient;
@@ -9,6 +10,7 @@ import com.aiworldengine.modules.review.application.ReviewService;
 import com.aiworldengine.modules.review.domain.AnswerText;
 import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.json.JsonSupport;
+import com.aiworldengine.shared.text.SensitiveWords;
 import com.aiworldengine.shared.web.Paging;
 import com.fasterxml.jackson.databind.JsonNode;
 import java.util.List;
@@ -32,6 +34,8 @@ public class SentenceCorrectionService {
 
     private final SentenceCorrectionMapper mapper;
     private final OpenAiCompatibleChatClient chatClient;
+    private final AiCalls calls;
+    private final SensitiveWords words;
     private final AiProperties aiProperties;
     private final JsonSupport jsonSupport;
     private final ReviewService reviews;
@@ -40,6 +44,8 @@ public class SentenceCorrectionService {
     public SentenceCorrectionService(
             SentenceCorrectionMapper mapper,
             OpenAiCompatibleChatClient chatClient,
+            AiCalls calls,
+            SensitiveWords words,
             AiProperties aiProperties,
             JsonSupport jsonSupport,
             ReviewService reviews,
@@ -47,6 +53,8 @@ public class SentenceCorrectionService {
     ) {
         this.mapper = mapper;
         this.chatClient = chatClient;
+        this.calls = calls;
+        this.words = words;
         this.aiProperties = aiProperties;
         this.jsonSupport = jsonSupport;
         this.reviews = reviews;
@@ -72,7 +80,10 @@ public class SentenceCorrectionService {
             return verifyOriginal(saved, original);
         }
 
-        Draft draft = "llm".equalsIgnoreCase(aiProperties.getProvider()) ? askModel(original, precedingLine) : demo(original);
+        words.check(original);
+        Draft draft = "llm".equalsIgnoreCase(aiProperties.getProvider())
+                ? calls.run(AiCalls.Kind.CORRECTION, AiCalls.Caller.of(userId), () -> askModel(original, precedingLine))
+                : demo(original);
         try {
             // The model call is already finished, so this transaction only covers the two inserts.
             transaction.executeWithoutResult(status -> {

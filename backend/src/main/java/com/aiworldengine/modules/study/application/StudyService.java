@@ -127,12 +127,8 @@ public class StudyService {
     @Transactional
     public long enter(long scenarioId, String level) {
         mapper.lockUser(SecurityUtils.currentUser().getUserId());
-        Step step = chapters().stream().flatMap(chapter -> chapter.islands().stream())
-                .flatMap(island -> island.steps().stream()).filter(s -> s.scenarioId() == scenarioId).findFirst()
-                .orElseThrow(() -> new BusinessException("NOT_FOUND", "关卡已调整，请刷新地图"));
-        if ("locked".equals(step.status())) {
-            throw new BusinessException("VALIDATION_ERROR", "请先通过前面的关卡");
-        }
+        Step step = step(scenarioId).orElseThrow(() -> new BusinessException("NOT_FOUND", "关卡已调整，请刷新地图"));
+        requireOpen(step);
         if ("done".equals(step.status()) && level == null) {
             return step.instanceId();
         }
@@ -144,6 +140,27 @@ public class StudyService {
             instances.abandon(step.runningId());
         }
         return ((Number) instances.create(scenarioId, level).get("instanceId")).longValue();
+    }
+
+    /**
+     * Starts a new conversation from outside of the map, which must not lead past a locked house. A scenario without a
+     * place on the map is open to everybody.
+     */
+    @Transactional
+    public Map<String, Object> practise(long scenarioId, String level) {
+        step(scenarioId).ifPresent(StudyService::requireOpen);
+        return instances.create(scenarioId, level);
+    }
+
+    private Optional<Step> step(long scenarioId) {
+        return chapters().stream().flatMap(chapter -> chapter.islands().stream())
+                .flatMap(island -> island.steps().stream()).filter(s -> s.scenarioId() == scenarioId).findFirst();
+    }
+
+    private static void requireOpen(Step step) {
+        if ("locked".equals(step.status())) {
+            throw new BusinessException("STEP_LOCKED", "这一关还没解锁，先通过同一座岛上前面的关卡");
+        }
     }
 
     /** @param open false while the scenario is taken down: learners do not see the house, but it keeps its plot */

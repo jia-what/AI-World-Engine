@@ -32,6 +32,14 @@ export type Island = { season: Season; title: string; steps: Step[] }
 /** One big map with an island for every season */
 export type Chapter = { id: number; title: string; islands: Island[] }
 
+/** The level to pass before this one, or nothing when it is open or not on the map. */
+export function levelBefore(chapters: Chapter[], scenarioId: number) {
+  for (const { steps } of chapters.flatMap((chapter) => chapter.islands)) {
+    const step = steps.find((item) => item.scenarioId === scenarioId)
+    if (step) return step.status === 'locked' ? steps.find((item) => item.status !== 'done')?.title : undefined
+  }
+}
+
 /** The map as the administrator arranges it. `open` is false while a scenario is taken down. */
 export type PlacedHouse = { plot: number; scenarioId: number; title: string; place: string; open: boolean }
 export type WholeMap = {

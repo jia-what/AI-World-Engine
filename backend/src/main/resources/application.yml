@@ -12,6 +12,14 @@ spring:
   sql:
     init:
       mode: never
+  mail:
+    # No host here on purpose: without one, mail codes are written to the log. See application-local.yml.example.
+    default-encoding: UTF-8
+    properties:
+      mail.smtp:
+        connectiontimeout: 10000
+        timeout: 10000
+        writetimeout: 10000
 
 mybatis:
   mapper-locations: classpath:mapper/**/*.xml
@@ -32,6 +40,8 @@ app:
     model: ${AI_MODEL:gpt-4o-mini}
     timeout-ms: 30000
     temperature: 0.4
+    # Calls each account may make in a day, 0 for no limit
+    daily-limit: ${AI_DAILY_LIMIT:200}
 
 logging:
   level:

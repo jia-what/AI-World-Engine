@@ -1,6 +1,6 @@
 import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
-import { login as loginApi, register as registerApi } from '../api/learning'
+import { login as loginApi, register as registerApi, type Credentials } from '../api/learning'
 
 const TOKEN_KEY = 'awe_token'
 const USER_KEY = 'awe_user'
@@ -33,7 +33,7 @@ export const useAuthStore = defineStore('auth', () => {
   const isAuthenticated = computed(() => Boolean(token.value))
   const isAdmin = computed(() => isAuthenticated.value && role.value === 'admin')
 
-  async function login(payload: { username: string; password: string }) {
+  async function login(payload: Credentials) {
     const res = await loginApi(payload)
     if (!res.success || !res.data) {
       throw new Error(res.error?.message || '登录失败')
@@ -72,7 +72,7 @@ export const useAuthStore = defineStore('auth', () => {
     }
   })
 
-  async function register(payload: { username: string; password: string; email?: string }) {
+  async function register(payload: { username: string; password: string; email: string; code: string }) {
     const res = await registerApi(payload)
     if (!res.success) {
       throw new Error(res.error?.message || '注册失败')

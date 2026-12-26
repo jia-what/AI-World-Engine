@@ -1,5 +1,6 @@
 package com.aiworldengine.modules.ai.infrastructure;
 
+import com.aiworldengine.modules.ai.application.TokenCount;
 import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.json.JsonSupport;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -44,15 +45,25 @@ public class OpenAiCompatibleChatClient {
     }
 
     private String complete(RestClient client, String systemPrompt, String userPrompt) {
+        ArrayNode messages = this.jsonSupport.objectNode().putArray("messages");
+        messages.addObject().put("role", "system").put("content", systemPrompt);
+        messages.addObject().put("role", "user").put("content", userPrompt);
+        return this.complete(client, messages, Math.min(this.aiProperties.getTemperature(), 0.4));
+    }
+
+    /** One turn of a conversation, with everything that was said before it. */
+    String completeJson(ArrayNode messages) {
+        return this.complete(this.aiRestClient, messages, this.aiProperties.getTemperature());
+    }
+
+    private String complete(RestClient client, ArrayNode messages, double temperature) {
         if (this.aiProperties.getApiKey() == null || this.aiProperties.getApiKey().isBlank()) {
             throw new BusinessException("AI_UNAVAILABLE", "未配置 AI API Key（AI_API_KEY / app.ai.api-key）");
         }
         ObjectNode body = this.jsonSupport.objectNode();
         body.put("model", this.aiProperties.getModel());
-        body.put("temperature", Math.min(this.aiProperties.getTemperature(), 0.4));
-        ArrayNode messages = body.putArray("messages");
-        messages.addObject().put("role", "system").put("content", systemPrompt);
-        messages.addObject().put("role", "user").put("content", userPrompt);
+        body.put("temperature", temperature);
+        body.set("messages", messages);
         body.putObject("response_format").put("type", "json_object");
         String baseUrl = trimTrailingSlash(this.aiProperties.getBaseUrl());
         try {
@@ -65,6 +76,10 @@ public class OpenAiCompatibleChatClient {
                     .body(JsonNode.class);
             if (response == null) {
                 throw new BusinessException("AI_UNAVAILABLE", "模型返回为空");
+            }
+            JsonNode usage = response.path("usage");
+            if (usage.isObject()) {
+                TokenCount.add(usage.path("prompt_tokens").asInt(), usage.path("completion_tokens").asInt());
             }
             String content = response.path("choices").path(0).path("message").path("content").asText(null);
             if (content == null || content.isBlank()) {

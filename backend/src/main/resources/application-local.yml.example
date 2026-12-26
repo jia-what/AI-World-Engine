@@ -15,3 +15,16 @@ app:
     model: deepseek-v4-flash
     timeout-ms: 60000
     temperature: 0.4
+
+# Mailbox that sends the codes for signing up, new passwords and new addresses (QQ mail shown here).
+# Remove the # signs and fill in your address and its 授权码, which is not the password of the mailbox:
+#   QQ 邮箱网页版 → 设置 → 账号与安全 → 开启 SMTP 服务 → 生成授权码
+# Until then the codes are written to the log of the backend.
+#spring:
+#  mail:
+#    host: smtp.qq.com
+#    port: 465
+#    username: your-address@qq.com
+#    password: your-authorization-code
+#    properties:
+#      mail.smtp.ssl.enable: true

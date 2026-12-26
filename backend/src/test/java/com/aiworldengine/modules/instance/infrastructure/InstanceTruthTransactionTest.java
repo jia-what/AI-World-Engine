@@ -73,7 +73,7 @@ class InstanceTruthTransactionTest {
         config.addMapper(InstanceStateMapper.class);
         config.addMapper(CommittedEventMapper.class);
         config.addMapper(InteractionTurnMapper.class);
-        config.addMapper(AiCallLogMapper.class);
+        config.addMapper(com.aiworldengine.modules.ai.infrastructure.AiCallMapper.class);
         config.addMapper(LearningFeedbackMapper.class);
         var factory = new SqlSessionFactoryBean();
         factory.setDataSource(ds);
@@ -319,17 +319,17 @@ class InstanceTruthTransactionTest {
         properties.setProvider("mock");
         var service = new com.aiworldengine.modules.instance.application.feedback.LearningFeedbackService(properties,
                 org.mockito.Mockito.mock(com.aiworldengine.modules.ai.infrastructure.OpenAiCompatibleChatClient.class),
-                session.getMapper(LearningFeedbackMapper.class), session.getMapper(AiCallLogMapper.class),
+                session.getMapper(LearningFeedbackMapper.class), aiCalls(),
                 new com.aiworldengine.shared.json.JsonSupport(new com.fasterxml.jackson.databind.ObjectMapper()));
         repository.complete(completion(0));
-        assertThrows(RuntimeException.class, () -> service.generateAfterComplete(1L, "Hotel", "Check in", "A2", java.util.List.of()));
+        assertThrows(RuntimeException.class, () -> service.generateAfterComplete(7L, 1L, "Hotel", "Check in", "A2", java.util.List.of()));
         assertEquals("failed", jdbc.queryForObject("SELECT status FROM learning_feedbacks", String.class));
         assertTruth("completed", "completed", 1, 1);
         jdbc.execute("ALTER TABLE learning_feedbacks DROP " + (mysqlAdmin == null ? "CONSTRAINT" : "CHECK") + " fail_feedback");
-        service.generateAfterComplete(1L, "Hotel", "Check in", "A2", java.util.List.of());
+        service.generateAfterComplete(7L, 1L, "Hotel", "Check in", "A2", java.util.List.of());
         assertEquals("generated", jdbc.queryForObject("SELECT status FROM learning_feedbacks", String.class));
         String token = jdbc.queryForObject("SELECT generation_token FROM learning_feedbacks", String.class);
-        service.generateAfterComplete(1L, "Hotel", "Check in", "A2", java.util.List.of());
+        service.generateAfterComplete(7L, 1L, "Hotel", "Check in", "A2", java.util.List.of());
         assertEquals(token, jdbc.queryForObject("SELECT generation_token FROM learning_feedbacks", String.class));
         assertTruth("completed", "completed", 1, 1);
     }
@@ -402,7 +402,8 @@ class InstanceTruthTransactionTest {
                 + "ADD input_text TEXT, ADD created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP, "
                 + "ADD UNIQUE(instance_id,client_turn_key)");
         jdbc.execute("CREATE TABLE ai_call_logs(id BIGINT AUTO_INCREMENT PRIMARY KEY, turn_id BIGINT, "
-                + "instance_id BIGINT, provider VARCHAR(255), status VARCHAR(32), latency_ms INT, error_summary TEXT)");
+                + "instance_id BIGINT, user_id BIGINT, kind VARCHAR(16), prompt_tokens INT, completion_tokens INT, "
+                + "provider VARCHAR(255), status VARCHAR(32), latency_ms INT, error_summary TEXT, created_at DATETIME DEFAULT CURRENT_TIMESTAMP)");
         jdbc.update("UPDATE instance_states SET completion_status='in_progress', "
                 + "task_progress_json=JSON_OBJECT('greeted',true,'providedName',false), "
                 + "facts_json=JSON_OBJECT('location','front_desk','reservationName',NULL)");
@@ -415,7 +416,7 @@ class InstanceTruthTransactionTest {
         var runtime = new com.aiworldengine.modules.runtime.domain.WorldRuntime(instances,
                 session.getMapper(InstanceStateMapper.class), session.getMapper(InteractionTurnMapper.class), events,
                 scenarios, provider, new com.aiworldengine.modules.runtime.domain.ProposalValidator(json), repository,
-                session.getMapper(AiCallLogMapper.class), json);
+                aiCalls(), new com.aiworldengine.shared.text.SensitiveWords(), json);
         // Compare JSON as text, not driver-specific byte[] identity.
         String beforeJson = jdbc.queryForObject("SELECT CONCAT(CAST(task_progress_json AS CHAR),CAST(facts_json AS CHAR)) FROM instance_states", String.class);
         var bad = java.util.List.of(
@@ -455,5 +456,11 @@ class InstanceTruthTransactionTest {
         repository.complete(completion(1));
         assertEquals(result.turnId(), runtime.handleTurn(replay).turnId());
         assertTruth("completed", "completed", 2, 2);
+    }
+
+    private com.aiworldengine.modules.ai.application.AiCalls aiCalls() {
+        return new com.aiworldengine.modules.ai.application.AiCalls(
+                session.getMapper(com.aiworldengine.modules.ai.infrastructure.AiCallMapper.class),
+                new com.aiworldengine.modules.ai.infrastructure.AiProperties());
     }
 }

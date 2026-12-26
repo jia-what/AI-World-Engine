@@ -44,7 +44,8 @@ class AnalyticsFlowTest {
                     lifecycle_status VARCHAR(32), started_at DATETIME, passed BOOLEAN, level VARCHAR(2));
                 CREATE TABLE interaction_turns(instance_id BIGINT, user_id BIGINT, status VARCHAR(32), created_at DATETIME);
                 CREATE TABLE interaction_hints(instance_id BIGINT);
-                CREATE TABLE ai_call_logs(status VARCHAR(32), latency_ms INT, created_at DATETIME);
+                CREATE TABLE ai_call_logs(kind VARCHAR(16), status VARCHAR(32), latency_ms INT, prompt_tokens INT,
+                    completion_tokens INT, created_at DATETIME);
                 CREATE TABLE sentence_corrections(id BIGINT, user_id BIGINT, original_text VARCHAR(500),
                     corrected_text VARCHAR(1000), created_at DATETIME);
                 CREATE TABLE vocabulary_words(id BIGINT, user_id BIGINT, word VARCHAR(64), meaning VARCHAR(200));
@@ -62,7 +63,7 @@ class AnalyticsFlowTest {
         db.update("INSERT INTO interaction_turns VALUES(10,1,'committed',?),(10,1,'committed',?),(10,1,'failed',?),"
                         + "(12,1,'committed',?)",
                 TODAY.minusDays(1), TODAY.minusDays(1).atTime(23, 59), TODAY, TODAY.minusDays(60));
-        db.update("INSERT INTO ai_call_logs VALUES('success',100,?),('failed',300,?),('success',900,?)",
+        db.update("INSERT INTO ai_call_logs VALUES('turn','success',100,30,5,?),('hint','failed',300,NULL,NULL,?),('turn','success',900,9,9,?)",
                 TODAY, TODAY, TODAY.minusDays(60));
         db.update("INSERT INTO sentence_corrections VALUES(5,1,'I has it.','I have it.',?)", TODAY);
         db.update("INSERT INTO review_logs VALUES(1,'good',?),(1,'again',?),(1,'hard',?),(1,'again',?),(2,'good',?)",
@@ -109,6 +110,8 @@ class AnalyticsFlowTest {
         assertEquals("{\"users\":3,\"disabledUsers\":1,\"newUsers\":1,\"activeUsers\":2,\"publishedScenarios\":1,\"draftScenarios\":1,"
                 + "\"practices\":3,\"completedPractices\":1}", report.path("totals").toString());
         assertEquals("{\"total\":2,\"failed\":1,\"averageLatencyMs\":200.0}", report.path("aiCalls").toString());
+        assertEquals("[{\"kind\":\"hint\",\"total\":1,\"failed\":1,\"averageLatencyMs\":300.0,\"tokens\":0},"
+                + "{\"kind\":\"turn\",\"total\":1,\"failed\":0,\"averageLatencyMs\":100.0,\"tokens\":35}]", report.path("aiKinds").toString());
         assertEquals("{\"activeUsers\":2,\"started\":1,\"aiCalls\":2}", report.at("/days/29/counts").toString());
         assertEquals("{\"activeUsers\":1,\"started\":1,\"aiCalls\":0}", report.at("/days/28/counts").toString());
     }

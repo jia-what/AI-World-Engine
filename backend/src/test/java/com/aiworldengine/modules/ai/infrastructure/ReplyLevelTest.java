@@ -38,7 +38,8 @@ class ReplyLevelTest {
         var props = new AiProperties();
         props.setApiKey("test-only");
         props.setBaseUrl("https://model.example.test");
-        provider = new LlmProposalProvider(props, builder.build(), json);
+        var client = builder.build();
+        provider = new LlmProposalProvider(props, new OpenAiCompatibleChatClient(props, client, client, json), json);
     }
 
     private String answer(String text, boolean named) {

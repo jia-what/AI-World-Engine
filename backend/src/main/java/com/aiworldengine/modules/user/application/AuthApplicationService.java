@@ -1,66 +1,124 @@
 package com.aiworldengine.modules.user.application;
 
+import com.aiworldengine.modules.user.application.EmailCodeService.Purpose;
 import com.aiworldengine.modules.user.domain.User;
 import com.aiworldengine.modules.user.domain.port.UserRepository;
+import com.aiworldengine.modules.user.infrastructure.UserMapper;
 import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.security.JwtTokenService;
-import java.util.LinkedHashMap;
-import java.util.Map;
+import com.aiworldengine.shared.text.SensitiveWords;
+import java.util.Locale;
+import org.springframework.dao.DuplicateKeyException;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+/** Everything that can be done before signing in. */
 @Service
 public class AuthApplicationService {
-    private final UserRepository userRepository;
-    private final PasswordEncoder passwordEncoder;
-    private final JwtTokenService jwtTokenService;
+    private final UserRepository users;
+    private final UserMapper accounts;
+    private final PasswordEncoder passwords;
+    private final JwtTokenService tokens;
+    private final CaptchaService captchas;
+    private final EmailCodeService codes;
+    private final PasswordGuard guard;
+    private final SensitiveWords words;
+    /** Compared with when there is no such account, so that the answer takes as long as for a wrong password. */
+    private final String nobody;
 
-    public AuthApplicationService(UserRepository userRepository, PasswordEncoder passwordEncoder, JwtTokenService jwtTokenService) {
-        this.userRepository = userRepository;
-        this.passwordEncoder = passwordEncoder;
-        this.jwtTokenService = jwtTokenService;
+    public AuthApplicationService(UserRepository users, UserMapper accounts, PasswordEncoder passwords, JwtTokenService tokens,
+                                  CaptchaService captchas, EmailCodeService codes, PasswordGuard guard, SensitiveWords words) {
+        this.users = users;
+        this.accounts = accounts;
+        this.passwords = passwords;
+        this.tokens = tokens;
+        this.captchas = captchas;
+        this.codes = codes;
+        this.guard = guard;
+        this.words = words;
+        this.nobody = passwords.encode("nobody");
+    }
+
+    public record Registered(Long userId, String username, String role) {
+    }
+
+    public record UserView(Long userId, String username, String role, String stamp) {
+    }
+
+    public record SignedIn(String accessToken, String tokenType, long expiresIn, UserView user) {
+    }
+
+    /** @return without a word about whether the address belongs to an account, when the code is for a new password */
+    public void sendCode(Purpose purpose, String address, String captchaId, String captcha) {
+        captchas.check(captchaId, captcha);
+        String email = EmailCodeService.normalize(address);
+        boolean taken = accounts.findIdByEmail(email) != null;
+        if (purpose == Purpose.REGISTER && taken) {
+            throw new BusinessException("EMAIL_ALREADY_IN_USE", "这个邮箱已经注册过了，可以直接登录或找回密码");
+        }
+        codes.send(purpose, email, purpose == Purpose.REGISTER || taken);
     }
 
     @Transactional
-    public Map<String, Object> register(String username, String password, String email) {
-        if (this.userRepository.existsByUsername(username)) {
-            throw new BusinessException("VALIDATION_ERROR", "\u7528\u6237\u540d\u5df2\u5b58\u5728");
+    public Registered register(String name, String password, String address, String code) {
+        String username = name.strip();
+        String email = EmailCodeService.normalize(address);
+        words.checkName(username);
+        PasswordGuard.requireUsable(password);
+        if (users.existsByUsername(username)) {
+            throw new BusinessException("VALIDATION_ERROR", "用户名已存在");
         }
+        codes.verify(Purpose.REGISTER, email, code);
         User user = new User();
         user.setUsername(username);
         user.setEmail(email);
-        user.setPasswordHash(this.passwordEncoder.encode((CharSequence)password));
+        user.setPasswordHash(passwords.encode(password));
         user.setRole("learner");
         user.setStatus("active");
-        this.userRepository.save(user);
-        LinkedHashMap<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("userId", user.getId());
-        data.put("username", user.getUsername());
-        data.put("role", user.getRole());
-        return data;
+        try {
+            users.save(user);
+        } catch (DuplicateKeyException ex) {
+            throw new BusinessException("VALIDATION_ERROR", "用户名或邮箱刚被别人注册了，请换一个");
+        }
+        return new Registered(user.getId(), user.getUsername(), user.getRole());
     }
 
-    public Map<String, Object> login(String username, String password) {
-        User user = this.userRepository.findByUsername(username).orElseThrow(() -> new BusinessException("LOGIN_FAILED", "\u7528\u6237\u540d\u6216\u5bc6\u7801\u9519\u8bef"));
-        if (!this.passwordEncoder.matches((CharSequence)password, user.getPasswordHash())) {
-            throw new BusinessException("LOGIN_FAILED", "\u7528\u6237\u540d\u6216\u5bc6\u7801\u9519\u8bef");
+    public SignedIn login(String name, String password, String captchaId, String captcha) {
+        captchas.check(captchaId, captcha);
+        User user = users.findByUsername(name.strip()).orElse(null);
+        // The database takes "Anna" and "anna" for the same name, so an account is counted by its number.
+        Object account = user == null ? name.strip().toLowerCase(Locale.ROOT) : user.getId();
+        long left = guard.attempt(account);
+        if (!passwords.matches(password, user == null ? nobody : user.getPasswordHash()) || user == null) {
+            throw new BusinessException("LOGIN_FAILED", left > 2 ? "用户名或密码错误"
+                    : left > 0 ? "用户名或密码错误，再错 " + left + " 次要等 15 分钟" : "用户名或密码错误，请 15 分钟后再试");
         }
+        guard.clear(account);
         if (!"active".equals(user.getStatus())) {
             throw new BusinessException("ACCOUNT_DISABLED", "账号已停用，请联系管理员");
         }
-        String token = this.jwtTokenService.createToken(user.getId(), user.getUsername(), user.getRole(), user.getTokenVersion());
-        LinkedHashMap<String, Object> userView = new LinkedHashMap<String, Object>();
-        userView.put("userId", user.getId());
-        userView.put("username", user.getUsername());
-        userView.put("role", user.getRole());
-        userView.put("stamp", user.getStamp());
-        LinkedHashMap<String, Object> data = new LinkedHashMap<String, Object>();
-        data.put("accessToken", token);
-        data.put("tokenType", "Bearer");
-        data.put("expiresIn", this.jwtTokenService.getExpireSeconds());
-        data.put("user", userView);
-        return data;
+        return new SignedIn(tokens.createToken(user.getId(), user.getUsername(), user.getRole(), user.getTokenVersion()),
+                "Bearer", tokens.getExpireSeconds(), new UserView(user.getId(), user.getUsername(), user.getRole(), user.getStamp()));
+    }
+
+    /**
+     * Signs the account out everywhere.
+     *
+     * @return the name to sign in with, which its owner may have forgotten as well
+     */
+    @Transactional
+    public String resetPassword(String address, String code, String password) {
+        String email = EmailCodeService.normalize(address);
+        PasswordGuard.requireUsable(password);
+        codes.verify(Purpose.RESET, email, code);
+        Long id = accounts.findIdByEmail(email);
+        if (id == null) {
+            throw new BusinessException("CODE_WRONG", "邮箱验证码不对，或者已经过期");
+        }
+        int version = accounts.lockCredentials(id).tokenVersion() + 1;
+        accounts.setPassword(id, passwords.encode(password), version);
+        guard.clear(id);
+        return accounts.findProfile(id).username();
     }
 }
-

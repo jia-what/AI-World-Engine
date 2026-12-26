@@ -1,6 +1,6 @@
 package com.aiworldengine.modules.runtime.domain;
 
-import com.aiworldengine.modules.instance.infrastructure.AiCallLogMapper;
+import com.aiworldengine.modules.ai.application.AiCalls;
 import com.aiworldengine.modules.instance.infrastructure.CommittedEventEntity;
 import com.aiworldengine.modules.instance.infrastructure.CommittedEventMapper;
 import com.aiworldengine.modules.instance.infrastructure.InstanceStateEntity;
@@ -18,6 +18,7 @@ import com.aiworldengine.modules.runtime.domain.port.ProposalProvider;
 import com.aiworldengine.modules.scenario.infrastructure.ScenarioMapper;
 import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.json.JsonSupport;
+import com.aiworldengine.shared.text.SensitiveWords;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.LinkedHashMap;
@@ -38,10 +39,11 @@ public class WorldRuntime {
     private final ProposalProvider proposalProvider;
     private final ProposalValidator proposalValidator;
     private final InstanceTruthRepository instanceTruthRepository;
-    private final AiCallLogMapper aiCallLogMapper;
+    private final AiCalls calls;
+    private final SensitiveWords words;
     private final JsonSupport jsonSupport;
 
-    public WorldRuntime(LearningInstanceMapper learningInstanceMapper, InstanceStateMapper instanceStateMapper, InteractionTurnMapper interactionTurnMapper, CommittedEventMapper committedEventMapper, ScenarioMapper scenarioMapper, ProposalProvider proposalProvider, ProposalValidator proposalValidator, InstanceTruthRepository instanceTruthRepository, AiCallLogMapper aiCallLogMapper, JsonSupport jsonSupport) {
+    public WorldRuntime(LearningInstanceMapper learningInstanceMapper, InstanceStateMapper instanceStateMapper, InteractionTurnMapper interactionTurnMapper, CommittedEventMapper committedEventMapper, ScenarioMapper scenarioMapper, ProposalProvider proposalProvider, ProposalValidator proposalValidator, InstanceTruthRepository instanceTruthRepository, AiCalls calls, SensitiveWords words, JsonSupport jsonSupport) {
         this.learningInstanceMapper = learningInstanceMapper;
         this.instanceStateMapper = instanceStateMapper;
         this.interactionTurnMapper = interactionTurnMapper;
@@ -50,7 +52,8 @@ public class WorldRuntime {
         this.proposalProvider = proposalProvider;
         this.proposalValidator = proposalValidator;
         this.instanceTruthRepository = instanceTruthRepository;
-        this.aiCallLogMapper = aiCallLogMapper;
+        this.calls = calls;
+        this.words = words;
         this.jsonSupport = jsonSupport;
     }
 
@@ -69,6 +72,7 @@ public class WorldRuntime {
         if (!"active".equals(instance.getLifecycleStatus())) {
             throw new BusinessException("INSTANCE_NOT_ACTIVE", "当前实例不可互动");
         }
+        words.check(command.inputText());
         String token = java.util.UUID.randomUUID().toString();
         if (turn == null) {
             turn = new InteractionTurnEntity();
@@ -140,14 +144,15 @@ public class WorldRuntime {
             throw new BusinessException("GOAL_REACHED", "沟通目标已达成，补充互动已用完，请完成情景");
         }
         Proposal proposal;
-        long started = System.currentTimeMillis();
         try {
-            proposal = this.proposalProvider.propose(new ProposalProvider.ProposalContext(command.instanceId(),
+            var context = new ProposalProvider.ProposalContext(command.instanceId(),
                     buildScenarioContext(version, rules, instance), buildCurrentStateJson(state),
-                    buildRecentEventsJson(command.instanceId()), command.inputText(), DialogueLevel.of(instance.getLevel())));
-            logAiAttempt(turn, started, "success", null);
+                    buildRecentEventsJson(command.instanceId()), command.inputText(), DialogueLevel.of(instance.getLevel()));
+            Proposal answer = calls.run(AiCalls.Kind.TURN, new AiCalls.Caller(command.userId(), command.instanceId(), turn.getId()),
+                    () -> this.proposalProvider.propose(context));
+            proposal = answer == null || answer.presentationText() == null ? answer : new Proposal(
+                    words.cover(answer.presentationText()), answer.candidateEffectsJson(), answer.lightweightHintsJson());
         } catch (RuntimeException ex) {
-            logAiAttempt(turn, started, "failed", ex instanceof BusinessException b ? b.getCode() : "AI_UNAVAILABLE");
             if (ex instanceof BusinessException business) throw business;
             throw new BusinessException("AI_UNAVAILABLE", "模型服务暂时不可用，请重试");
         }
@@ -164,15 +169,6 @@ public class WorldRuntime {
                         validated.acceptedEffectsJson(), turn.getAttemptToken()));
         return this.toTurnResult(turn.getId(), committed.stateVersion(), validated.presentationText(),
                 validated.taskProgressJson(), validated.factsJson(), validated.completionStatus(), validated.lightweightHintsJson(), after);
-    }
-
-    private void logAiAttempt(InteractionTurnEntity turn, long started, String status, String errorCode) {
-        try {
-            this.aiCallLogMapper.insert(turn.getId(), turn.getInstanceId(), this.proposalProvider.getClass().getSimpleName(),
-                    status, (int) (System.currentTimeMillis() - started), errorCode);
-        } catch (RuntimeException unavailable) {
-            // Auxiliary logging must not determine whether an attempt may commit or retry.
-        }
     }
 
     @Transactional

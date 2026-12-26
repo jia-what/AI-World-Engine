@@ -3,7 +3,9 @@ import { http, type ApiEnvelope } from './http'
 export async function register(payload: {
   username: string
   password: string
-  email?: string
+  email: string
+  /** From the mail to that address */
+  code: string
 }) {
   const { data } = await http.post<ApiEnvelope<{ userId: number; username: string; role: string }>>(
     '/auth/register',
@@ -12,7 +14,9 @@ export async function register(payload: {
   return data
 }
 
-export async function login(payload: { username: string; password: string }) {
+export type Credentials = { username: string; password: string; captchaId: string; captcha: string }
+
+export async function login(payload: Credentials) {
   const { data } = await http.post<
     ApiEnvelope<{
       accessToken: string

@@ -38,6 +38,10 @@ public interface AnalyticsMapper {
     record AiCalls(long total, long failed, Double averageLatencyMs) {
     }
 
+    /** @param tokens what the model service reported, 0 in demo mode */
+    record AiKind(String kind, long total, long failed, Double averageLatencyMs, long tokens) {
+    }
+
     @Select("""
             SELECT CAST(created_at AS DATE) AS activity_day, 'turns' AS kind, COUNT(*) AS total
             FROM interaction_turns WHERE user_id = #{user} AND status = 'committed' AND created_at >= #{since}
@@ -159,4 +163,12 @@ public interface AnalyticsMapper {
             FROM ai_call_logs WHERE created_at >= #{since}
             """)
     AiCalls aiCalls(@Param("since") LocalDate since);
+
+    @Select("""
+            SELECT kind, COUNT(*) AS total, COUNT(CASE WHEN status <> 'success' THEN 1 END) AS failed,
+                   AVG(latency_ms) AS average_latency,
+                   COALESCE(SUM(COALESCE(prompt_tokens, 0) + COALESCE(completion_tokens, 0)), 0) AS tokens
+            FROM ai_call_logs WHERE created_at >= #{since} GROUP BY kind ORDER BY total DESC, kind
+            """)
+    List<AiKind> aiKinds(@Param("since") LocalDate since);
 }

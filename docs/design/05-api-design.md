@@ -83,6 +83,9 @@
 | `AI_UNAVAILABLE` | 模型调用失败/超时 |
 | `PROPOSAL_REJECTED` | 提案未通过校验，状态未改 |
 | `CONFLICT` | 状态冲突（如重复完成） |
+| `STEP_LOCKED` | 这一关在闯关地图上还没解锁 |
+| `SENSITIVE_WORD` | 用户名或输入的句子里有不当用词 |
+| `AI_DAILY_LIMIT` | 这个账号今天的 AI 用量到上限，明天恢复 |
 
 ### 2.4 传输方式
 
@@ -98,7 +101,7 @@
 
 | # | 方法 | 路径 | 用途 |
 |---|------|------|------|
-| 1 | POST | `/auth/register` | 注册 |
+| 1 | POST | `/auth/register` | 注册（验证码等见第 4 节） |
 | 2 | POST | `/auth/login` | 登录 |
 | 3 | GET | `/scenarios` | 已发布情景列表 |
 | 4 | GET | `/scenarios/{scenarioId}` | 情景详情 |
@@ -123,55 +126,35 @@
 
 ## 4. 认证
 
-### 4.1 `POST /auth/register`
+### 4.1 接口
 
-请求：
+| 接口 | 前端提交 | 返回 |
+|---|---|---|
+| `GET /auth/captcha` | — | `id` 和图片 `image`（data URL）。答案只在后端 |
+| `POST /auth/email-code` | `purpose`（`register` 或 `reset`）、`email`、`captchaId`、`captcha` | `mailed`，没有配置发信邮箱时为 `false`，验证码在后端日志里 |
+| `POST /auth/register` | `username`、`password`、`email`、`code` | `userId`、`username`、`role` |
+| `POST /auth/login` | `username`、`password`、`captchaId`、`captcha` | `accessToken`、`tokenType`、`expiresIn` 和 `user` |
+| `POST /auth/password-reset` | `email`、`code`、`password` | `username` |
+| `POST /users/me/email-code` | `email`（新邮箱，需登录） | `mailed` |
+| `PUT /users/me/email` | `email`、`code`、`password`（现在的密码，需登录） | 个人资料 |
 
-```json
-{
-  "username": "alice",
-  "password": "********",
-  "email": "alice@example.com"
-}
-```
+### 4.2 后端的处理
 
-响应 `data`：
+**图形验证码**：随机 4 个字符，后端画成带干扰线的图片，答案以 `id` 为键保存 5 分钟。核对时先取出并删除，所以无论对错，一张图只能用一次；不对返回 `CAPTCHA_WRONG`，前端换一张新图。
 
-```json
-{
-  "userId": 1,
-  "username": "alice",
-  "role": "learner"
-}
-```
+**邮箱验证码**
 
-### 4.2 `POST /auth/login`
+1. 核对图形验证码，防止程序批量发信。
+2. 检查频率：同一邮箱 60 秒内只能发一次（`CODE_TOO_SOON`），每天最多 10 次（`CODE_TOO_MANY`）。
+3. 注册和更换邮箱时，已被使用的邮箱返回 `EMAIL_ALREADY_IN_USE`。找回密码时，没有注册过的邮箱得到同样的成功回答，但不发信，避免被用来探测谁注册过。
+4. 生成 6 位数字，保存 10 分钟并寄出。寄信失败返回 `MAIL_FAILED`，可以马上重发；找回密码时在后台寄信，不等结果，否则从快慢就能看出邮箱有没有注册过。
+5. 使用时输错 5 次即作废，用过一次也作废，不对返回 `CODE_WRONG`。每种用途的验证码互不通用。
 
-请求：
+**登录**：先核对图形验证码，再查这个账号的错误次数。15 分钟内错 5 次后返回 `PASSWORD_LOCKED`，此时正确的密码也不能登录；凭邮箱重设密码可以立即解除。不存在的用户名按同样规则处理，回答也一样。密码以 BCrypt 摘要保存，核对成功后签发 24 小时有效的 JWT。
 
-```json
-{
-  "username": "alice",
-  "password": "********"
-}
-```
+**重设密码**：核对邮箱验证码后保存新摘要，并把 `token_version` 加一，之前签发的 JWT 全部失效。
 
-响应 `data`：
-
-```json
-{
-  "accessToken": "<jwt>",
-  "tokenType": "Bearer",
-  "expiresIn": 86400,
-  "user": {
-    "userId": 1,
-    "username": "alice",
-    "role": "learner"
-  }
-}
-```
-
-说明：V1 不强制 refresh token。
+这些短期数据通过 `ShortLivedStore` 接口保存，目前放在内存里，后端重启后清空。
 
 ---
 
@@ -534,8 +517,8 @@ Controller → InteractionApplicationService → WorldRuntime
 
 | 接口 | 用途 |
 |---|---|
-| `GET /users/me` | 查看本人用户名、角色、邮箱、注册时间、邮票 `stamp` 和每天的目标 `dailyTurns`、`dailyReviews` |
-| `PUT /users/me` | 修改本人的邮箱、邮票和目标（各 1–100）。邮箱空值表示清除，已占用的邮箱返回冲突 |
+| `GET /users/me` | 查看本人用户名、角色、邮箱（遮住中间几位）、注册时间、邮票 `stamp` 和每天的目标 `dailyTurns`、`dailyReviews` |
+| `PUT /users/me` | 修改本人的邮票和目标（各 1–100）。邮箱用第 4 节的接口更换 |
 | `PUT /users/me/password` | 用 `currentPassword` 验证后改为 `newPassword`，返回新的 `accessToken`；原密码不对返回 `WRONG_PASSWORD` |
 | `GET /analytics/today` | 今天的对话轮数和复习次数、对应目标、待复习数量 `dueReviews` 和累计学习天数 `studyDays` |
 | `GET /admin/users?page=1&filter=&keyword=` | 分页查看用户名、邮票、角色、状态、注册时间、练习次数和最近学习日期。`filter` 可选 `learner`、`admin`、`disabled`，`counts` 给出各筛选项的数量 |
@@ -634,6 +617,20 @@ Controller → InteractionApplicationService → WorldRuntime
 - 模型返回的内容和手工填写的内容用同样的规则检查，不合格时返回 `AI_UNAVAILABLE`，不会写入数据库
 - 名称至少 2 个字且不能全是数字或符号，`idea` 至少 8 个字，否则返回 `VALIDATION_ERROR`，不调用模型
 - 模型认为内容无法变成一段对话时返回 `IDEA_UNCLEAR`，`message` 说明缺什么，不保存草稿
+
+## 19. AI 调用的用量、记录和用词检查
+
+对话、小结、提示、纠错、起草情景都经过同一个入口 `AiCalls`：
+
+1. 查这个账号当天的调用次数，达到 `app.ai.daily-limit`（默认 200，0 为不限）时返回 `AI_DAILY_LIMIT`，不再请求模型。
+2. 请求模型，记下耗时和模型服务返回的 token 用量。回复太难需要重写时，两次的用量加在一起。
+3. 写入 `ai_call_logs`。记录失败只留一条警告，不影响学习者拿到结果。
+
+`GET /admin/analytics` 的 `aiKinds` 按用途给出次数、失败、平均耗时和用量。
+
+对话和纠错在请求模型前检查用词，命中词库返回 `SENSITIVE_WORD`，句子留在输入框里供修改，不产生回合；模型回复里的不当用词用星号遮住。英文按整个单词比较，中文忽略中间的空格和符号，词库在 `sensitive-words.txt`。
+
+创建练习（`POST /instances`）和从地图进入（`POST /study-map/{scenarioId}`）使用同一个解锁检查，没有解锁时返回 `STEP_LOCKED`。
 
 ## Document History
 

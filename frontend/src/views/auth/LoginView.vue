@@ -36,7 +36,15 @@
                   <button type="button" :aria-pressed="shown" @click="shown = !shown">{{ shown ? '隐藏' : '显示' }}</button>
                 </span>
               </label>
-              <p class="note" :class="{ bad: error }" role="status">{{ error || notice }}</p>
+              <label for="login-captcha">图形验证码 <small lang="en" aria-hidden="true">CHECK</small></label>
+              <div class="check">
+                <input id="login-captcha" ref="checkField" v-model="captcha" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="4" />
+                <CaptchaPicture ref="check" />
+              </div>
+              <div class="foot">
+                <p class="note" :class="{ bad: error }" role="status">{{ error || notice }}</p>
+                <RouterLink to="/reset-password">忘记密码？</RouterLink>
+              </div>
             </div>
           </div>
           <div class="half stub">
@@ -68,6 +76,7 @@ import { passage } from '../../world/passage'
 import { picture } from '../../world/pictures'
 import { PLACES } from '../../world/places'
 import { useToonStyle } from '../../world/toon'
+import CaptchaPicture from './CaptchaPicture.vue'
 
 useToonStyle()
 const auth = useAuthStore()
@@ -78,11 +87,12 @@ const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const newcomer = typeof history.state?.newcomer === 'string' ? history.state.newcomer : ''
 const username = ref(newcomer)
 const password = ref('')
+const captcha = ref('')
 const shown = ref(false)
 const loading = ref(false)
 const departing = ref(false)
 const error = ref('')
-const notice = ref(newcomer ? '护照办好了，输入密码就可以出发。' : '')
+const notice = ref(!newcomer ? '' : history.state.renewed ? '新密码设好了，输入它就可以出发。' : '护照办好了，输入密码就可以出发。')
 const today = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: '2-digit', day: '2-digit' }).replace(/\//g, '.')
 
 const world = ref<HTMLElement>()
@@ -91,6 +101,8 @@ const light = ref<HTMLElement>()
 const ticket = ref<HTMLElement>()
 const nameField = ref<HTMLInputElement>()
 const wordField = ref<HTMLInputElement>()
+const checkField = ref<HTMLInputElement>()
+const check = ref<InstanceType<typeof CaptchaPicture>>()
 
 function refuse(message: string, field?: HTMLInputElement) {
   error.value = message
@@ -103,12 +115,16 @@ async function onSubmit() {
   error.value = ''
   if (!username.value.trim()) return refuse('请填写用户名', nameField.value)
   if (!password.value) return refuse('请填写密码', wordField.value)
+  if (captcha.value.trim().length < 4) return refuse('请填写图片里的 4 位验证码', checkField.value)
   loading.value = true
   try {
-    await auth.login({ username: username.value.trim(), password: password.value })
+    await auth.login({ username: username.value.trim(), password: password.value, captchaId: check.value?.id ?? '', captcha: captcha.value.trim() })
   } catch (e) {
     loading.value = false
-    return refuse(e instanceof Error ? e.message : '登录失败', wordField.value)
+    captcha.value = ''
+    void check.value?.reload()
+    const { code } = e as Error & { code?: string }
+    return refuse(e instanceof Error ? e.message : '登录失败', code === 'CAPTCHA_WRONG' ? checkField.value : wordField.value)
   }
   const to = typeof route.query.redirect === 'string' ? route.query.redirect : '/study'
   departing.value = true
@@ -197,7 +213,7 @@ header p { margin: 6px 0 0; text-align: center; font-size: 19px; font-weight: 90
 .route path { fill: none }
 .route .train { fill: #e2a93f }
 label { display: block; margin-top: 13px }
-label > span { font-size: 16px; font-weight: 900 }
+label > span, label[for] { font-size: 16px; font-weight: 900 }
 label small { margin-left: 6px; font-size: 14px; font-weight: 700; letter-spacing: 0.08em; color: #8a6a44 }
 input { width: 100%; height: 48px; margin-top: 3px; padding: 0 14px; font: inherit; font-size: 19px; color: var(--ink); background: #fffdf5; border: 3px solid var(--ink); border-radius: 15px 13px 16px 12px; box-shadow: inset 0 3px 0 #2b1f1814 }
 .gate input:focus-visible { outline: 3px solid var(--red); outline-offset: 1px }
@@ -206,7 +222,12 @@ input { width: 100%; height: 48px; margin-top: 3px; padding: 0 14px; font: inher
 .secret button { position: absolute; right: 8px; top: 11px; height: 32px; padding: 0 10px; font-size: 15px; font-weight: 900; color: #1f5075; border-radius: 10px }
 .secret button:hover { background: #f6d98799 }
 .gate .secret button:focus-visible { outline: 3px solid #1f5075; outline-offset: 0 }
-.note { min-height: 24px; margin: 10px 0 0; font-size: 16px; font-weight: 900; color: #46692c }
+.check { display: flex; gap: 10px; margin-top: 3px }
+.check input { flex: 1; min-width: 0; margin: 0; letter-spacing: 0.2em }
+.foot { display: flex; align-items: flex-start; justify-content: space-between; gap: 14px; margin-top: 10px; font-size: 16px; font-weight: 900 }
+.foot a { flex: none; color: #1f5075; text-decoration: underline; text-underline-offset: 4px }
+.foot a:focus-visible { outline: 3px solid var(--red); outline-offset: 2px }
+.note { min-height: 24px; margin: 0; color: #46692c }
 .note.bad { color: #a8301b }
 dl { display: grid; gap: 8px; margin: 0 }
 dt { font-size: 14px; color: #6d5434 }
@@ -222,7 +243,7 @@ nav a { height: 50px; padding: 0 18px }
   .world .balloon { left: 68.6%; top: 32.5%; height: 10% }
   .world .cloud { display: none }
   .front { padding: 18px 16px }
-  .front::before { margin-top: max(0px, 100dvh - 604px - 6vh) }
+  .front::before { margin-top: max(0px, 100dvh - 684px - 6vh) }
   .halves { width: min(620px, 100%) }
   .ticket { width: min(620px, 100%) }
 }

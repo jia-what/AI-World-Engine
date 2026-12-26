@@ -2,6 +2,7 @@ package com.aiworldengine.modules.analytics.application;
 
 import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper;
 import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper.AiCalls;
+import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper.AiKind;
 import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper.DayCount;
 import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper.LearnerTotals;
 import com.aiworldengine.modules.analytics.infrastructure.AnalyticsMapper.ReviewTotals;
@@ -36,7 +37,7 @@ public class AnalyticsService {
                                 List<ScenarioStats> scenarios, List<WeakItem> weakItems) {
     }
 
-    public record SiteReport(SiteTotals totals, AiCalls aiCalls, List<Day> days, List<ScenarioStats> scenarios) {
+    public record SiteReport(SiteTotals totals, AiCalls aiCalls, List<AiKind> aiKinds, List<Day> days, List<ScenarioStats> scenarios) {
     }
 
     public LearnerReport learner(long user, int days) {
@@ -54,7 +55,7 @@ public class AnalyticsService {
 
     public SiteReport site(int days) {
         LocalDate since = since(days);
-        return new SiteReport(mapper.siteTotals(since), mapper.aiCalls(since),
+        return new SiteReport(mapper.siteTotals(since), mapper.aiCalls(since), mapper.aiKinds(since),
                 fill(since, days, List.of("activeUsers", "started", "aiCalls"), mapper.siteDays(since)),
                 mapper.scenarios(null));
     }

@@ -2,6 +2,7 @@ package com.aiworldengine.modules.user;
 
 import com.aiworldengine.modules.scenario.infrastructure.AdminScenarioMapper;
 import com.aiworldengine.shared.security.JwtTokenService;
+import com.aiworldengine.shared.store.ShortLivedStore;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -35,9 +36,11 @@ class AccountManagementFlowTest {
     @Autowired private JwtTokenService tokens;
     @Autowired private AdminScenarioMapper scenarios;
     @Autowired private PasswordEncoder passwords;
+    @Autowired private ShortLivedStore store;
 
     @BeforeEach
     void setUp() {
+        store.remove("wrong-password:1");
         jdbc.execute("DROP ALL OBJECTS");
         jdbc.execute("""
                 CREATE TABLE users (
@@ -134,32 +137,25 @@ class AccountManagementFlowTest {
     }
 
     @Test
-    void profileUpdatesOnlyTheOwnAccountAndRejectsAnOccupiedAddress() throws Exception {
+    void profileUpdatesOnlyTheOwnAccount() throws Exception {
         var learner = bearer(1, "learner", "learner");
         mvc.perform(put("/api/v1/users/me").header("Authorization", learner)
                         .contentType("application/json").content("""
-                                {"email":"updated@example.test","stamp":"aurora","dailyTurns":20,"dailyReviews":30}
+                                {"stamp":"aurora","dailyTurns":20,"dailyReviews":30}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.userId").value(1))
-                .andExpect(jsonPath("$.data.email").value("updated@example.test"))
+                .andExpect(jsonPath("$.data.email").value("or***l@example.test"))
                 .andExpect(jsonPath("$.data.role").value("learner"));
-        mvc.perform(put("/api/v1/users/me").header("Authorization", learner)
-                        .contentType("application/json").content("""
-                                {"email":"occupied@example.test","stamp":"snow","dailyTurns":5,"dailyReviews":5}
-                                """))
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.error.code").value("EMAIL_ALREADY_IN_USE"));
         mvc.perform(get("/api/v1/users/me").header("Authorization", learner))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.email").value("updated@example.test"))
                 .andExpect(jsonPath("$.data.stamp").value("aurora"))
                 .andExpect(jsonPath("$.data.dailyTurns").value(20))
                 .andExpect(jsonPath("$.data.dailyReviews").value(30));
         assertEquals("meadow", jdbc.queryForObject("SELECT stamp FROM users WHERE id = 2", String.class));
         for (String bad : new String[]{"{\"stamp\":\"../x\",\"dailyTurns\":5,\"dailyReviews\":5}",
                 "{\"stamp\":\"snow\",\"dailyTurns\":0,\"dailyReviews\":5}",
-                "{\"stamp\":\"snow\",\"dailyTurns\":5,\"dailyReviews\":101}", "{\"email\":\"a@example.test\"}"}) {
+                "{\"stamp\":\"snow\",\"dailyTurns\":5,\"dailyReviews\":101}", "{}"}) {
             mvc.perform(put("/api/v1/users/me").header("Authorization", learner).contentType("application/json").content(bad))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
         }
@@ -250,9 +246,12 @@ class AccountManagementFlowTest {
                 .andExpect(jsonPath("$.error.code").value("SERVICE_UNAVAILABLE"));
     }
 
+    /** The answer to the picture is taken from the store, where only the server can see it. */
     private ResultActions login(String password) throws Exception {
+        String id = JsonPath.read(mvc.perform(get("/api/v1/auth/captcha")).andReturn().getResponse().getContentAsString(), "$.data.id");
         return mvc.perform(post("/api/v1/auth/login").contentType("application/json")
-                .content("{\"username\":\"learner\",\"password\":\"" + password + "\"}"));
+                .content("{\"username\":\"learner\",\"password\":\"" + password + "\",\"captchaId\":\"" + id
+                        + "\",\"captcha\":\"" + store.get("captcha:" + id) + "\"}"));
     }
 
     private ResultActions setStatus(String token, long id, String status) throws Exception {

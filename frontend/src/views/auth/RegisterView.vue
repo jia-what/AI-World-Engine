@@ -11,7 +11,7 @@
             <div><dt>签发日期</dt><dd>{{ today }}</dd></div>
           </dl>
         </div>
-        <p class="lines" lang="en">{{ code[0] }}<br />{{ code[1] }}</p>
+        <p class="lines" lang="en">{{ strip[0] }}<br />{{ strip[1] }}</p>
         <div v-if="stamped" class="mark"><b>准予出发</b><span lang="en">DEPARTURE</span><i>{{ today }}</i></div>
       </section>
 
@@ -23,10 +23,6 @@
           <small id="name-hint">3 到 32 个字符</small>
         </label>
         <label>
-          <span>邮箱（可选）</span>
-          <input v-model="email" name="email" type="email" autocomplete="email" />
-        </label>
-        <label>
           <span>密码</span>
           <span class="secret">
             <input ref="wordField" v-model="password" name="password" :type="shown ? 'text' : 'password'" autocomplete="new-password" maxlength="64" :aria-invalid="wrong === 'password'" aria-describedby="word-hint" />
@@ -34,6 +30,11 @@
           </span>
           <small id="word-hint">6 到 64 个字符</small>
         </label>
+        <label>
+          <span>邮箱</span>
+          <input ref="mailField" v-model="email" name="email" type="email" autocomplete="email" maxlength="128" :aria-invalid="wrong === 'email'" />
+        </label>
+        <MailProof v-model="code" purpose="register" :email="email" @problem="refuse($event, '')" />
         <p class="bad" role="alert">{{ error }}</p>
         <button type="submit" class="toon-key is-go" :disabled="loading || stamped">{{ stamped ? '护照办好了' : loading ? '正在办理…' : '盖章，注册' }}</button>
         <p class="other">已经有护照？<RouterLink to="/login">去登录</RouterLink></p>
@@ -49,6 +50,7 @@ import { useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 import { picture } from '../../world/pictures'
 import { useToonStyle } from '../../world/toon'
+import MailProof from './MailProof.vue'
 
 useToonStyle()
 const auth = useAuthStore()
@@ -57,6 +59,7 @@ const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 const username = ref('')
 const email = ref('')
+const code = ref('')
 const password = ref('')
 const shown = ref(false)
 const loading = ref(false)
@@ -67,7 +70,7 @@ const today = new Date().toLocaleDateString('zh-CN', { year: 'numeric', month: '
 
 const initial = computed(() => [...username.value.trim()][0]?.toUpperCase() ?? '?')
 /** The two machine-readable lines at the foot of a real passport. */
-const code = computed(() => {
+const strip = computed(() => {
   const name = username.value.trim().toUpperCase().replace(/[^A-Z0-9]/g, '<')
   return [`P<ENG${name}`, `AWE${today.replace(/\D/g, '')}<A1B2`].map((row) => row.padEnd(34, '<').slice(0, 34))
 })
@@ -76,13 +79,14 @@ const book = ref<HTMLElement>()
 const stamp = ref<HTMLElement>()
 const nameField = ref<HTMLInputElement>()
 const wordField = ref<HTMLInputElement>()
+const mailField = ref<HTMLInputElement>()
 let alive = true
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, calm ? 0 : ms))
 
-function refuse(message: string, field: 'username' | 'password' | '') {
+function refuse(message: string, field: 'username' | 'password' | 'email' | '') {
   error.value = message
   wrong.value = field
-  if (field) (field === 'username' ? nameField : wordField).value?.focus()
+  if (field) ({ username: nameField, password: wordField, email: mailField })[field].value?.focus()
 }
 
 async function onSubmit() {
@@ -90,10 +94,13 @@ async function onSubmit() {
   refuse('', '')
   const name = username.value.trim()
   if (name.length < 3) return refuse('用户名至少要 3 个字符', 'username')
+  if (!/^[\p{L}\p{N}_-]+$/u.test(name)) return refuse('用户名只能用文字、数字、下划线和短横线', 'username')
   if (password.value.length < 6) return refuse('密码至少要 6 个字符', 'password')
+  if (!email.value.trim()) return refuse('请填写邮箱', 'email')
+  if (!/^\s*\d{6}\s*$/.test(code.value)) return refuse('请先发送邮箱验证码，再填写收到的 6 位数字', '')
   loading.value = true
   try {
-    await auth.register({ username: name, password: password.value, email: email.value.trim() || undefined })
+    await auth.register({ username: name, password: password.value, email: email.value.trim(), code: code.value.trim() })
   } catch (e) {
     return refuse(e instanceof Error ? e.message : '注册失败', '')
   } finally {

@@ -37,6 +37,20 @@
         </div>
       </div>
 
+      <div v-if="kind === 'aiCalls' && report.aiKinds.length" class="sheet panel uses">
+        <h2>AI 都用在了哪里<small>近 {{ days }} 天</small></h2>
+        <ul class="scenarios">
+          <li v-for="row in report.aiKinds" :key="row.kind">
+            <strong>{{ USES[row.kind] }}</strong>
+            <div class="progress"><span class="bar" aria-hidden="true"><i :style="{ flex: `0 0 ${row.total / report.aiCalls.total * 100}%`, background: '#a8412c' }" /></span></div>
+            <p><b>{{ row.total }}</b>次</p>
+            <p><b>{{ row.failed }}</b>失败</p>
+            <p><b>{{ row.averageLatencyMs === null ? '—' : seconds(row.averageLatencyMs) }}</b>平均等待</p>
+            <p><b>{{ row.tokens ? row.tokens.toLocaleString('zh-CN') : '—' }}</b>用量 token</p>
+          </li>
+        </ul>
+      </div>
+
       <div class="sheet panel">
         <h2>各个情景练得怎么样<small>全部时间，按练习次数排列{{ report.scenarios.length >= 20 ? '，前 20 个' : '' }}</small></h2>
         <p v-if="!report.scenarios.length" class="empty">还没有练习记录。</p>
@@ -58,7 +72,7 @@
           <el-button v-if="report.scenarios.length > SHORT" class="more" @click="all = !all">{{ all ? '收起' : `显示全部 ${report.scenarios.length} 个` }}</el-button>
         </template>
       </div>
-      <p class="note">活跃指当天有对话、复习或纠错。AI 调用只统计情景对话。</p>
+      <p class="note">活跃指当天有对话、复习或纠错。演示模式下 AI 调用只有对话，因为提示、纠错和小结都用固定内容。</p>
     </div>
   </section>
 </template>
@@ -78,6 +92,7 @@ const PARTS = [
   { key: 'abandoned', name: '放弃', color: '#e0912f' },
   { key: 'open', name: '没练完', color: '#cbbd9b' },
 ] as const
+const USES = { turn: '情景对话', feedback: '学习小结', hint: '提示', correction: '句子纠错', draft: '起草情景' }
 const days = ref(30)
 const kind = ref<keyof SiteReport['days'][number]['counts']>('activeUsers')
 const report = ref<SiteReport | null>(null)
@@ -102,7 +117,7 @@ const figures = computed(() => {
       lines: [`一共练过 ${totals.practices} 次，完成 ${percent(totals.completedPractices, totals.practices)}`, `可练的情景 ${totals.publishedScenarios} 个`],
     },
     {
-      kind: 'aiCalls', title: '对话 AI 调用', unit: '次', color: '#a8412c', value: aiCalls.total,
+      kind: 'aiCalls', title: 'AI 调用', unit: '次', color: '#a8412c', value: aiCalls.total,
       lines: aiCalls.total
         ? [`失败 ${aiCalls.failed} 次（${percent(aiCalls.failed, aiCalls.total)}）`, aiCalls.averageLatencyMs === null ? '没有耗时记录' : `平均等 ${seconds(aiCalls.averageLatencyMs)}`]
         : ['这段时间没有调用'],
@@ -177,6 +192,10 @@ summary { width: fit-content; color: #1f5075; cursor: pointer }
 .scenarios li { display: grid; grid-template-columns: 62px minmax(150px, 1fr) minmax(200px, 2fr) repeat(3, 84px); align-items: center; gap: 0 18px; padding: 8px 0 }
 .scenarios li + li { border-top: 2px solid #e2d5b4 }
 .scenarios img { width: 62px; height: 62px; object-fit: contain }
+.uses { margin-bottom: 20px }
+.uses li { grid-template-columns: 110px minmax(120px, 1fr) repeat(2, 70px) 110px 120px }
+.uses strong { font-size: 18px; font-weight: 900 }
+.uses .bar { margin: 0; background: #ece0c2 }
 .name { display: flex; align-items: center; gap: 10px; min-width: 0 }
 .name strong { font-size: 18px; font-weight: 900; line-height: 1.3 }
 .progress { font-size: 15px; color: var(--soft) }
@@ -203,5 +222,8 @@ summary { width: fit-content; color: #1f5075; cursor: pointer }
   .name { grid-column: 2 / -1 }
   .progress { grid-column: 1 / -1 }
   .scenarios p:first-of-type { grid-column: 1 / 3 }
+  .uses li { grid-template-columns: repeat(4, 1fr) }
+  .uses strong { grid-column: 1 / -1 }
+  .uses .scenarios p:first-of-type { grid-column: auto }
 }
 </style>

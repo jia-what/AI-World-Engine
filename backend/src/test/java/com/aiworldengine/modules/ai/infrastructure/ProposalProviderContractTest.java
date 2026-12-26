@@ -30,7 +30,8 @@ class ProposalProviderContractTest {
         String output = "{\"presentationText\":\"Welcome\",\"candidateEffects\":{},\"lightweightHints\":{}}";
         server.expect(requestTo("https://model.example.test/chat/completions"))
                 .andRespond(withSuccess(json.write(Map.of("choices", List.of(Map.of("message", Map.of("content", output))))), MediaType.APPLICATION_JSON));
-        var provider = new LlmProposalProvider(props, builder.build(), json);
+        var client = builder.build();
+        var provider = new LlmProposalProvider(props, new OpenAiCompatibleChatClient(props, client, client, json), json);
         var proposal = provider.propose(new ProposalProvider.ProposalContext(1L, "{}", "{}", "[]", "hi", DialogueLevel.A2));
         assertEquals("{}", proposal.lightweightHintsJson());
         assertEquals("PROPOSAL_REJECTED", assertThrows(BusinessException.class,

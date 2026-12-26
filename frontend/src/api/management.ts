@@ -3,6 +3,7 @@ import { http, type ApiEnvelope } from './http'
 export type Profile = {
   userId: number
   username: string
+  /** With its middle covered */
   email: string | null
   role: string
   createdAt: string
@@ -80,7 +81,7 @@ export async function getProfile() {
   return (await http.get<ApiEnvelope<Profile>>('/users/me')).data.data
 }
 
-export async function updateProfile(changes: Pick<Profile, 'email' | 'stamp' | 'dailyTurns' | 'dailyReviews'>) {
+export async function updateProfile(changes: Pick<Profile, 'stamp' | 'dailyTurns' | 'dailyReviews'>) {
   return (await http.put<ApiEnvelope<Profile>>('/users/me', changes)).data.data
 }
 

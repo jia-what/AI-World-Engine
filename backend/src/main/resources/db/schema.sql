@@ -138,14 +138,23 @@ CREATE TABLE IF NOT EXISTS learning_feedbacks (
 );
 
 CREATE TABLE IF NOT EXISTS ai_call_logs (
-  id             BIGINT PRIMARY KEY AUTO_INCREMENT,
-  turn_id        BIGINT       NULL,
-  instance_id    BIGINT       NOT NULL,
-  provider       VARCHAR(64)  NOT NULL,
-  status         VARCHAR(32)  NOT NULL,
-  latency_ms     INT          NULL,
-  error_summary  VARCHAR(512) NULL,
-  created_at     DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  id                BIGINT PRIMARY KEY AUTO_INCREMENT,
+  user_id           BIGINT       NOT NULL,
+  -- turn, feedback, hint, correction or draft
+  kind              VARCHAR(16)  NOT NULL,
+  -- Both empty for calls outside of a practice
+  instance_id       BIGINT       NULL,
+  turn_id           BIGINT       NULL,
+  provider          VARCHAR(64)  NOT NULL,
+  status            VARCHAR(32)  NOT NULL,
+  latency_ms        INT          NULL,
+  -- As reported by the model service, empty in demo mode
+  prompt_tokens     INT          NULL,
+  completion_tokens INT          NULL,
+  error_summary     VARCHAR(512) NULL,
+  created_at        DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_acl_user_day (user_id, created_at),
+  CONSTRAINT fk_acl_user FOREIGN KEY (user_id) REFERENCES users(id),
   CONSTRAINT fk_acl_turn FOREIGN KEY (turn_id) REFERENCES interaction_turns(id),
   CONSTRAINT fk_acl_instance FOREIGN KEY (instance_id) REFERENCES learning_instances(id)
 );

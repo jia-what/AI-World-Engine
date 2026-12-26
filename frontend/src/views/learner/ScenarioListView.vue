@@ -28,6 +28,7 @@
             <img class="peg" :src="picture('peg')" alt="" draggable="false" />
             <RouterLink v-if="item" :to="`/scenarios/${item.scenarioId}`" class="card" :class="{ away: shown === item.scenarioId }" :data-card="item.scenarioId">
               <img :src="picture(roomOf(item.place).replace('room-', 'card-'))" alt="" draggable="false" />
+              <i v-if="before(item.scenarioId)" class="shut" role="img" aria-label="还没解锁"><ToonIcon name="lock" :size="21" :weight="3" /></i>
               <strong>{{ item.title }}</strong><b :aria-label="`建议难度 ${item.difficulty}`">{{ item.difficulty }}</b>
             </RouterLink>
             <RouterLink v-else to="/level-test" class="card note"><strong>不知道从哪张开始？</strong><span>坐热气球测一测</span></RouterLink>
@@ -37,7 +38,7 @@
     </div>
 
     <TravelBars :inert="shown !== null" />
-    <ScenarioCard v-if="shown !== null" ref="big" :key="shown" :scenario-id="shown" :item="items.find((item) => item.scenarioId === shown)"
+    <ScenarioCard v-if="shown !== null" ref="big" :key="shown" :scenario-id="shown" :item="items.find((item) => item.scenarioId === shown)" :before="before(shown)"
       :origin="origin" @close="router.push('/scenarios')" />
   </div>
 </template>
@@ -46,10 +47,13 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { listScenarios, type ScenarioItem } from '../../api/learning'
+import { levelBefore, studyMap, type Chapter } from '../../api/study'
+import { useAuthStore } from '../../stores/auth'
 import { hourOf, inLight } from '../../world/lands'
 import { picture } from '../../world/pictures'
 import { roomOf } from '../../world/places'
 import { useToonStyle } from '../../world/toon'
+import ToonIcon from '../../world/ToonIcon.vue'
 import TravelBars from '../../world/TravelBars.vue'
 import ScenarioCard from './ScenarioCard.vue'
 
@@ -60,9 +64,13 @@ const router = useRouter()
 const loading = ref(true)
 const error = ref('')
 const items = ref<ScenarioItem[]>([])
+/** Visitors have no map of their own, so nothing looks locked to them. */
+const map = ref<Chapter[]>([])
+const before = (id: number) => levelBefore(map.value, id)
 async function load() {
   loading.value = true
   error.value = ''
+  if (useAuthStore().isAuthenticated) void studyMap().then((chapters) => { map.value = chapters }, () => {})
   try {
     items.value = (await listScenarios()).data?.items ?? []
   } catch (e) {
@@ -181,6 +189,9 @@ header p { margin: 2px 0 0; font-size: 18px; -webkit-text-stroke: 5px #2b1f18; p
 .card img { display: block; width: 100%; aspect-ratio: 1.5; object-fit: cover; border: 2.5px solid var(--ink); border-radius: 5px }
 .card strong { display: block; padding: 5px 2px 8px; font-size: clamp(17px, 1.6vw, 24px); font-weight: 900; line-height: 1.35; text-align: center }
 .card b { position: absolute; right: -9px; top: -9px; display: grid; place-items: center; width: 46px; height: 46px; font-size: 17px; font-weight: 900; color: #fff7e2; background: var(--red); border: 3px solid var(--ink); border-radius: 50%; transform: rotate(9deg) }
+.shut { position: absolute; left: -9px; top: -9px; display: grid; place-items: center; width: 42px; height: 42px; background: #f6e3ae; border: 3px solid var(--ink); border-radius: 14px 12px 15px 11px; transform: rotate(-6deg) }
+/* The rule for the washing lines would stretch it. */
+.card .shut svg { position: static; width: 21px; height: 21px; filter: none }
 .card:hover { transform: translateY(5px) rotate(-1.4deg) scale(1.04) }
 .away { visibility: hidden }
 .note { display: grid; align-content: center; min-height: 128px; padding: 14px; text-align: center; background-color: var(--yellow) }

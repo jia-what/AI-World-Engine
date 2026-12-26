@@ -196,7 +196,7 @@ class StudyFlowTest {
         mvc.perform(get("/api/v1/admin/study-map").header("Authorization", user)).andExpect(status().isForbidden());
         map().andExpect(jsonPath(SPRING + "[*].hasPrep", contains(true, false)));
         mvc.perform(post("/api/v1/study-map/20").header("Authorization", user))
-                .andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
+                .andExpect(jsonPath("$.error.code").value("STEP_LOCKED"));
         mvc.perform(post("/api/v1/study-map/30").header("Authorization", user))
                 .andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
         // Finished with too much help: the level can be tried again and the next one stays locked.

@@ -417,7 +417,7 @@ async function send() {
     await reload()
   } catch (e) {
     const { code } = e as Error & { code?: string }
-    if (['PROPOSAL_REJECTED', 'VALIDATION_ERROR', 'GOAL_REACHED', 'INSTANCE_NOT_ACTIVE'].includes(code || '')) {
+    if (['PROPOSAL_REJECTED', 'VALIDATION_ERROR', 'SENSITIVE_WORD', 'AI_DAILY_LIMIT', 'GOAL_REACHED', 'INSTANCE_NOT_ACTIVE'].includes(code || '')) {
       forgetPending()
       await reload()
     }

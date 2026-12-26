@@ -1,5 +1,6 @@
 package com.aiworldengine.modules.coach.application;
 
+import com.aiworldengine.modules.ai.application.AiCalls;
 import com.aiworldengine.modules.ai.application.ModelOutput;
 import com.aiworldengine.modules.ai.infrastructure.AiProperties;
 import com.aiworldengine.modules.ai.infrastructure.OpenAiCompatibleChatClient;
@@ -54,13 +55,14 @@ public class CoachService {
     private final ProposalValidator validator;
     private final SentenceCorrectionService corrections;
     private final OpenAiCompatibleChatClient model;
+    private final AiCalls calls;
     private final AiProperties ai;
     private final JsonSupport json;
 
     public CoachService(CoachMapper mapper, LearningInstanceMapper instances, InstanceStateMapper states,
                         CommittedEventMapper events, ScenarioMapper scenarios, ProposalValidator validator,
-                        SentenceCorrectionService corrections, OpenAiCompatibleChatClient model, AiProperties ai,
-                        JsonSupport json) {
+                        SentenceCorrectionService corrections, OpenAiCompatibleChatClient model, AiCalls calls,
+                        AiProperties ai, JsonSupport json) {
         this.mapper = mapper;
         this.instances = instances;
         this.states = states;
@@ -69,6 +71,7 @@ public class CoachService {
         this.validator = validator;
         this.corrections = corrections;
         this.model = model;
+        this.calls = calls;
         this.ai = ai;
         this.json = json;
     }
@@ -163,7 +166,9 @@ public class CoachService {
         String source = "llm";
         if ("llm".equalsIgnoreCase(ai.getProvider())) {
             try {
-                hint = askModel(instance, version, label);
+                String task = label;
+                hint = calls.run(AiCalls.Kind.HINT, new AiCalls.Caller(instance.getUserId(), instanceId, null),
+                        () -> askModel(instance, version, task));
             } catch (BusinessException ex) {
                 log.warn("Hint model call failed instanceId={}: {}", instanceId, ex.getMessage());
             }
