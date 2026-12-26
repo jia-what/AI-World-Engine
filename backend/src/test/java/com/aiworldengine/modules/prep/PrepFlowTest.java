@@ -52,11 +52,11 @@ class PrepFlowTest {
                 CREATE TABLE users(id BIGINT PRIMARY KEY, role VARCHAR(16), status VARCHAR(16), token_version INT DEFAULT 0);
                 INSERT INTO users(id, role, status) VALUES(1,'learner','active'),(2,'admin','active');
                 CREATE TABLE scenarios(id BIGINT PRIMARY KEY, title VARCHAR(128), publish_status VARCHAR(32),
-                    current_version_id BIGINT);
+                    current_version_id BIGINT, room VARCHAR(16), owner_id BIGINT, idea VARCHAR(200));
                 CREATE TABLE admin_logs(id BIGINT PRIMARY KEY AUTO_INCREMENT, admin_id BIGINT, action VARCHAR(32), target VARCHAR(200),
                     detail VARCHAR(500), created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
                 CREATE TABLE scenario_versions(id BIGINT PRIMARY KEY, communication_goal VARCHAR(512));
-                INSERT INTO scenarios VALUES(10,'Hotel','published',11),(20,'Cafe','draft',22);
+                INSERT INTO scenarios(id, title, publish_status, current_version_id) VALUES(10,'Hotel','published',11),(20,'Cafe','draft',22);
                 INSERT INTO scenario_versions VALUES(11,'Check in'),(22,'Order');
                 CREATE TABLE scenario_preps(scenario_id BIGINT PRIMARY KEY, revision INT DEFAULT 1 NOT NULL);
                 CREATE TABLE scenario_prep_items(scenario_id BIGINT NOT NULL, position INT NOT NULL,

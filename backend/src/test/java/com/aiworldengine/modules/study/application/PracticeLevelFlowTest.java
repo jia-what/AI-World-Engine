@@ -54,7 +54,7 @@ class PracticeLevelFlowTest {
                 CREATE TABLE study_chapters(id BIGINT PRIMARY KEY AUTO_INCREMENT, title VARCHAR(20), position INT, revision INT DEFAULT 1);
                 CREATE TABLE study_islands(id BIGINT PRIMARY KEY AUTO_INCREMENT, chapter_id BIGINT, season VARCHAR(6), title VARCHAR(20));
                 CREATE TABLE study_places(scenario_id BIGINT PRIMARY KEY, island_id BIGINT, plot INT, UNIQUE(island_id, plot));
-                CREATE TABLE scenarios(id BIGINT, title VARCHAR(128), publish_status VARCHAR(32), current_version_id BIGINT, place VARCHAR(16));
+                CREATE TABLE scenarios(id BIGINT, title VARCHAR(128), publish_status VARCHAR(32), current_version_id BIGINT, place VARCHAR(16), room VARCHAR(16), owner_id BIGINT, idea VARCHAR(200));
                 CREATE TABLE scenario_versions(id BIGINT, communication_goal VARCHAR(100), rules_json VARCHAR(100));
                 CREATE TABLE scenario_prep_items(scenario_id BIGINT);
                 CREATE TABLE learning_instances(id BIGINT PRIMARY KEY AUTO_INCREMENT, user_id BIGINT, scenario_id BIGINT,
@@ -68,8 +68,8 @@ class PracticeLevelFlowTest {
                 INSERT INTO study_chapters(title, position) VALUES('启程',1);
                 INSERT INTO study_islands(chapter_id, season, title) VALUES(1,'spring','湖畔绿野'),(1,'summer','椰风海湾'),
                     (1,'autumn','红叶山谷'),(1,'winter','雪原小镇');
-                INSERT INTO study_places VALUES(10,1,1),(20,1,2);
-                INSERT INTO scenarios VALUES(10,'Hotel','published',11,'hotel'),(20,'Cafe','published',22,'coffee');
+                INSERT INTO study_places VALUES(10,1,1),(20,2,1);
+                INSERT INTO scenarios(id, title, publish_status, current_version_id, place) VALUES(10,'Hotel','published',11,'hotel'),(20,'Cafe','published',22,'coffee');
                 INSERT INTO scenario_versions VALUES(11,'Check in','{}'),(22,'Order','{}');
                 ALTER TABLE scenarios ADD COLUMN focus VARCHAR(8);
                 """);
@@ -92,7 +92,8 @@ class PracticeLevelFlowTest {
     }
 
     private JsonNode step(int index) throws Exception {
-        return call(get("/api/v1/study-map"), null).at("/data/0/islands/0/steps/" + index);
+        // Each house on an island of its own
+        return call(get("/api/v1/study-map"), null).at("/data/0/islands/" + index + "/steps/0");
     }
 
     private String stored(String column, long id) {

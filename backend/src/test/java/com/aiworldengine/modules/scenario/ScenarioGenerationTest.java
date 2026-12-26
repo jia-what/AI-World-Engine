@@ -92,11 +92,11 @@ class ScenarioGenerationTest {
                 CREATE TABLE users(id BIGINT PRIMARY KEY, role VARCHAR(16), status VARCHAR(16), token_version INT DEFAULT 0);
                 INSERT INTO users(id, role, status) VALUES(1,'learner','active'),(2,'admin','active');
                 CREATE TABLE scenarios(id BIGINT PRIMARY KEY, title VARCHAR(128), publish_status VARCHAR(32),
-                    current_version_id BIGINT);
+                    current_version_id BIGINT, room VARCHAR(16), owner_id BIGINT, idea VARCHAR(200));
                 CREATE TABLE admin_logs(id BIGINT PRIMARY KEY AUTO_INCREMENT, admin_id BIGINT, action VARCHAR(32), target VARCHAR(200),
                     detail VARCHAR(500), created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
                 CREATE TABLE scenario_versions(id BIGINT PRIMARY KEY, communication_goal VARCHAR(512));
-                INSERT INTO scenarios VALUES(50,'At the Bank','draft',51);
+                INSERT INTO scenarios(id, title, publish_status, current_version_id) VALUES(50,'At the Bank','draft',51);
                 INSERT INTO scenario_versions VALUES(51,'Open an account.');
                 CREATE TABLE scenario_preps(scenario_id BIGINT PRIMARY KEY, revision INT DEFAULT 1 NOT NULL);
                 CREATE TABLE scenario_prep_items(scenario_id BIGINT NOT NULL, position INT NOT NULL,
@@ -118,7 +118,8 @@ class ScenarioGenerationTest {
             return new StoredScenario(50L, "draft", 51L, 1, draft.title(), draft.summary(), draft.difficulty(),
                     draft.topic(), draft.background(), draft.learnerRole(), draft.aiRole(), draft.communicationGoal(),
                     draft.openingText(), (String) version.get("rules"), (String) version.get("initialState"),
-                    (String) version.get("completionRules"), null, draft.place(), draft.focus());
+                    (String) version.get("completionRules"), null, draft.place(), draft.focus(),
+                    draft.room(), null, null);
         });
     }
 
@@ -182,6 +183,15 @@ class ScenarioGenerationTest {
         assertEquals(0, db.queryForObject("SELECT COUNT(*) FROM scenario_preps", Integer.class));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"cinema", "workshop", "trail", "castle"})
+    void thePictureTheModelChoosesIsKeptWhenThereIsOne(String room) throws Exception {
+        when(model.completeLongJson(anyString(), anyString()))
+                .thenReturn(((ObjectNode) json.readTree(ANSWER)).put("room", room).toString());
+        generate("admin", "银行开户", IDEA).andExpect(status().isOk());
+        assertEquals("castle".equals(room) ? null : room, ((ScenarioDraft) version.get("draft")).room());
+    }
+
     @Test
     void modelFailuresAreReportedAndLearnersMayNotGenerate() throws Exception {
         generate("learner", "银行开户", IDEA).andExpect(status().isForbidden());
@@ -228,7 +238,7 @@ class ScenarioGenerationTest {
         assertEquals("library", placeAfter(post("/api/v1/admin/scenarios"), "library"));
 
         // Saving again without a place keeps the building; a chosen one replaces it.
-        when(scenarios.lock(50L)).thenReturn(new AdminScenarioMapper.LockedScenario(51L));
+        when(scenarios.lock(50L)).thenReturn(new AdminScenarioMapper.LockedScenario(51L, null, "draft"));
         assertEquals("library", placeAfter(put("/api/v1/admin/scenarios/50"), null));
         assertEquals("station", placeAfter(put("/api/v1/admin/scenarios/50"), "station"));
         save(put("/api/v1/admin/scenarios/50"), "castle")
@@ -252,7 +262,7 @@ class ScenarioGenerationTest {
                 .andExpect(jsonPath("$.data.draft.tasks[1].key").value("greeted"))
                 .andExpect(jsonPath("$.data.draft.tasks[1].optional").value(true));
 
-        when(scenarios.lock(50L)).thenReturn(new AdminScenarioMapper.LockedScenario(51L));
+        when(scenarios.lock(50L)).thenReturn(new AdminScenarioMapper.LockedScenario(51L, null, "draft"));
         save(put("/api/v1/admin/scenarios/50"), draft(null, List.of(
                 new Task("asked", "询问费用", "问到费用", "Is it free?", false),
                 new Task(null, "道谢", "说了谢谢", "Thank you for your help.", true)))).andExpect(status().isOk());
@@ -270,7 +280,7 @@ class ScenarioGenerationTest {
     void scenariosWithTheirOwnOfflineScriptGetNoKeywordsUntilTheirTasksChange() throws Exception {
         save(post("/api/v1/admin/scenarios"), "house").andExpect(status().isOk());
         version.put("rules", "{}");
-        when(scenarios.lock(50L)).thenReturn(new AdminScenarioMapper.LockedScenario(51L));
+        when(scenarios.lock(50L)).thenReturn(new AdminScenarioMapper.LockedScenario(51L, null, "draft"));
         var asked = new Task("asked", "询问", "问到", "Is it free?", false);
         save(put("/api/v1/admin/scenarios/50"), draft(null, List.of(asked))).andExpect(status().isOk());
         assertFalse(json.readTree((String) version.get("rules")).has("demoKeywords"));
@@ -301,16 +311,16 @@ class ScenarioGenerationTest {
     }
 
     private static ScenarioDraft with(ScenarioDraft draft, Map<String, String> openings, List<String> surprises) {
-        return new ScenarioDraft(51L, "Bank", "S", "A2", "bank", "B", "L", "A", "G", openings, "", surprises, draft.tasks(), null, null);
+        return new ScenarioDraft(51L, "Bank", "S", "A2", "bank", "B", "L", "A", "G", openings, "", surprises, draft.tasks(), null, null, null);
     }
 
     private static ScenarioDraft draft(String place, List<Task> tasks) {
-        return new ScenarioDraft(51L, "Bank", "S", "A2", "bank", "B", "L", "A", "G", Map.of("basic", "Hi"), null, null, tasks, place, null);
+        return new ScenarioDraft(51L, "Bank", "S", "A2", "bank", "B", "L", "A", "G", Map.of("basic", "Hi"), null, null, tasks, place, null, null);
     }
 
     private static ScenarioDraft titled(String title) {
         return new ScenarioDraft(51L, title, "S", "A2", "bank", "B", "L", "A", "G", Map.of("basic", "Hi"), null, null,
-                List.of(new Task("asked", "询问", "问到", "Is it free?", false)), null, null);
+                List.of(new Task("asked", "询问", "问到", "Is it free?", false)), null, null, null);
     }
 
     private String bearerOfAdmin() {

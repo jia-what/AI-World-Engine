@@ -44,7 +44,7 @@ class LearnerLifecycleFlowTest {
                 INSERT INTO users(id, status) VALUES(1,'active'),(2,'active');
                 CREATE TABLE scenarios(id BIGINT PRIMARY KEY, title VARCHAR(128), summary VARCHAR(512),
                     difficulty VARCHAR(32), topic VARCHAR(64), place VARCHAR(32), publish_status VARCHAR(32),
-                    current_version_id BIGINT);
+                    current_version_id BIGINT, room VARCHAR(16), owner_id BIGINT, idea VARCHAR(200));
                 CREATE TABLE scenario_versions(id BIGINT PRIMARY KEY, scenario_id BIGINT, background VARCHAR(500),
                     learner_role VARCHAR(128), ai_role VARCHAR(128), communication_goal VARCHAR(500),
                     opening_text VARCHAR(500), rules_json VARCHAR(2000), completion_rules_json VARCHAR(500));
@@ -60,7 +60,7 @@ class LearnerLifecycleFlowTest {
                     client_turn_key VARCHAR(128), status VARCHAR(32), input_text VARCHAR(500), failure_code VARCHAR(64),
                     failure_message VARCHAR(500), committed_event_id BIGINT, created_at TIMESTAMP, finished_at TIMESTAMP,
                     attempt_token VARCHAR(36), attempt_started_at TIMESTAMP);
-                INSERT INTO scenarios VALUES(10,'Hotel','Check in','A2','hotel','hotel','published',11),
+                INSERT INTO scenarios(id, title, summary, difficulty, topic, place, publish_status, current_version_id) VALUES(10,'Hotel','Check in','A2','hotel','hotel','published',11),
                     (20,'Hidden','Draft','A2','draft','house','draft',21);
                 CREATE TABLE study_chapters(id BIGINT PRIMARY KEY, title VARCHAR(20), position INT);
                 CREATE TABLE study_islands(id BIGINT PRIMARY KEY, chapter_id BIGINT);
@@ -99,7 +99,7 @@ class LearnerLifecycleFlowTest {
 
     @Test
     void theListFollowsTheMapAndNamesTheChapter() throws Exception {
-        db.update("INSERT INTO scenarios VALUES(5,'Lost','','A2','x','house','published',11),(30,'Late','','A2','x','house','published',11),(40,'Early','','A2','x','house','published',11)");
+        db.update("INSERT INTO scenarios(id, title, summary, difficulty, topic, place, publish_status, current_version_id) VALUES(5,'Lost','','A2','x','house','published',11),(30,'Late','','A2','x','house','published',11),(40,'Early','','A2','x','house','published',11)");
         db.update("INSERT INTO study_places VALUES(10,70,4),(30,70,2),(40,80,6),(20,80,1)");
         mvc.perform(get("/api/v1/scenarios")).andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.items[*].scenarioId", org.hamcrest.Matchers.contains(40, 30, 10, 5)))

@@ -31,7 +31,7 @@ class AiCallsTest {
     }
 
     private void limit(int calls) {
-        when(settings.current()).thenReturn(new SystemSettings.Settings(calls, true, 10, 15));
+        when(settings.current()).thenReturn(new SystemSettings.Settings(calls, true, 10, 15, true, 3));
     }
 
     @Test

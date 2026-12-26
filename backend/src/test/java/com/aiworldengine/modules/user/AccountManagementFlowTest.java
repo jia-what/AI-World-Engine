@@ -46,7 +46,7 @@ class AccountManagementFlowTest {
                 CREATE TABLE users (
                     id BIGINT PRIMARY KEY, username VARCHAR(64) UNIQUE, email VARCHAR(128) UNIQUE,
                     password_hash VARCHAR(100), role VARCHAR(32), status VARCHAR(32),
-                    stamp VARCHAR(16) DEFAULT 'meadow', daily_turns INT DEFAULT 10, daily_reviews INT DEFAULT 15,
+                    stamp VARCHAR(16) DEFAULT 'sail', daily_turns INT DEFAULT 10, daily_reviews INT DEFAULT 15, toured BOOLEAN DEFAULT FALSE, start_level VARCHAR(2),
                     token_version INT DEFAULT 0, created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
                 )
                 """);
@@ -71,9 +71,23 @@ class AccountManagementFlowTest {
     }
 
     @Test
+    void theIntroductionIsShownOnceAndSkippingItKeepsTheChosenLevel() throws Exception {
+        var learner = bearer(1, "learner", "learner");
+        mvc.perform(get("/api/v1/users/me").header("Authorization", learner)).andExpect(jsonPath("$.data.toured").value(false));
+        for (String body : new String[]{"{\"level\":\"A2\"}", "{}"}) {
+            mvc.perform(put("/api/v1/users/me/tour").header("Authorization", learner).contentType("application/json").content(body))
+                    .andExpect(status().isOk());
+            mvc.perform(get("/api/v1/users/me").header("Authorization", learner))
+                    .andExpect(jsonPath("$.data.toured").value(true)).andExpect(jsonPath("$.data.startLevel").value("A2"));
+        }
+        mvc.perform(put("/api/v1/users/me/tour").header("Authorization", learner).contentType("application/json").content("{\"level\":\"D1\"}"))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
     void accountsAreFilteredSearchedAndShownWithTheirLastDayOfStudy() throws Exception {
         createStudyTables();
-        jdbc.update("INSERT INTO users(id, username, role, status, stamp) VALUES(3,'Lea%','learner','disabled','star')");
+        jdbc.update("INSERT INTO users(id, username, role, status, stamp) VALUES(3,'Lea%','learner','disabled','light')");
         jdbc.execute("""
                 INSERT INTO learning_instances VALUES(1,5),(1,6);
                 INSERT INTO interaction_turns VALUES(1,'committed','2026-12-01 10:00:00'),(1,'failed','2026-12-09 10:00:00');
@@ -84,7 +98,7 @@ class AccountManagementFlowTest {
         accounts(admin, "").andExpect(jsonPath("$.data.items", hasSize(3)))
                 .andExpect(jsonPath("$.data.counts.all").value(3)).andExpect(jsonPath("$.data.counts.learner").value(2))
                 .andExpect(jsonPath("$.data.counts.admin").value(1)).andExpect(jsonPath("$.data.counts.disabled").value(1))
-                .andExpect(jsonPath("$.data.items[0].stamp").value("star"))
+                .andExpect(jsonPath("$.data.items[0].stamp").value("light"))
                 .andExpect(jsonPath("$.data.items[0].lastStudy").isEmpty())
                 .andExpect(jsonPath("$.data.items[2].lastStudy").value("2026-12-03"))
                 .andExpect(jsonPath("$.data.items[2].practices").value(2));
@@ -112,12 +126,12 @@ class AccountManagementFlowTest {
     void scenariosAreCountedFilteredAndSearched() throws Exception {
         jdbc.execute("""
                 CREATE TABLE scenarios(id BIGINT, code VARCHAR(64), title VARCHAR(128), difficulty VARCHAR(2), topic VARCHAR(64),
-                    publish_status VARCHAR(32), current_version_id BIGINT, place VARCHAR(16));
+                    publish_status VARCHAR(32), current_version_id BIGINT, place VARCHAR(16), room VARCHAR(16), owner_id BIGINT, idea VARCHAR(200));
                 CREATE TABLE scenario_versions(id BIGINT, version_no INT);
                 CREATE TABLE scenario_prep_items(scenario_id BIGINT);
                 CREATE TABLE learning_instances(scenario_id BIGINT);
                 CREATE TABLE study_places(scenario_id BIGINT, island_id BIGINT, plot INT);
-                INSERT INTO scenarios VALUES(1,'hotel','酒店入住','A2','travel','published',11,'hotel'),
+                INSERT INTO scenarios(id, code, title, difficulty, topic, publish_status, current_version_id, place) VALUES(1,'hotel','酒店入住','A2','travel','published',11,'hotel'),
                     (2,'ai-1','Library Card','A2','library','draft',12,'library'),(3,'bank','银行','B1','bank','archived',13,'house');
                 INSERT INTO scenario_versions VALUES(11,4),(12,1),(13,1);
                 INSERT INTO scenario_prep_items VALUES(1),(1);
@@ -151,7 +165,7 @@ class AccountManagementFlowTest {
         var learner = bearer(1, "learner", "learner");
         mvc.perform(put("/api/v1/users/me").header("Authorization", learner)
                         .contentType("application/json").content("""
-                                {"stamp":"aurora","dailyTurns":20,"dailyReviews":30}
+                                {"stamp":"palm","dailyTurns":20,"dailyReviews":30}
                                 """))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.data.userId").value(1))
@@ -159,13 +173,13 @@ class AccountManagementFlowTest {
                 .andExpect(jsonPath("$.data.role").value("learner"));
         mvc.perform(get("/api/v1/users/me").header("Authorization", learner))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.stamp").value("aurora"))
+                .andExpect(jsonPath("$.data.stamp").value("palm"))
                 .andExpect(jsonPath("$.data.dailyTurns").value(20))
                 .andExpect(jsonPath("$.data.dailyReviews").value(30));
-        assertEquals("meadow", jdbc.queryForObject("SELECT stamp FROM users WHERE id = 2", String.class));
+        assertEquals("sail", jdbc.queryForObject("SELECT stamp FROM users WHERE id = 2", String.class));
         for (String bad : new String[]{"{\"stamp\":\"../x\",\"dailyTurns\":5,\"dailyReviews\":5}",
-                "{\"stamp\":\"snow\",\"dailyTurns\":0,\"dailyReviews\":5}",
-                "{\"stamp\":\"snow\",\"dailyTurns\":5,\"dailyReviews\":101}", "{}"}) {
+                "{\"stamp\":\"bike\",\"dailyTurns\":0,\"dailyReviews\":5}",
+                "{\"stamp\":\"bike\",\"dailyTurns\":5,\"dailyReviews\":101}", "{}"}) {
             mvc.perform(put("/api/v1/users/me").header("Authorization", learner).contentType("application/json").content(bad))
                     .andExpect(status().isBadRequest()).andExpect(jsonPath("$.error.code").value("VALIDATION_ERROR"));
         }
@@ -190,7 +204,7 @@ class AccountManagementFlowTest {
                 .andExpect(jsonPath("$.data.userId").value(1));
         login("right-password").andExpect(jsonPath("$.error.code").value("LOGIN_FAILED"));
         String again = login("new-password").andExpect(status().isOk())
-                .andExpect(jsonPath("$.data.user.stamp").value("meadow")).andReturn().getResponse().getContentAsString();
+                .andExpect(jsonPath("$.data.user.stamp").value("sail")).andReturn().getResponse().getContentAsString();
         mvc.perform(get("/api/v1/users/me").header("Authorization", "Bearer " + JsonPath.read(again, "$.data.accessToken")))
                 .andExpect(status().isOk());
         // Nobody else is signed out.
@@ -274,7 +288,7 @@ class AccountManagementFlowTest {
         jdbc.execute("""
                 CREATE TABLE scenarios (
                     id BIGINT, publish_status VARCHAR(32), current_version_id BIGINT,
-                    title VARCHAR(128), summary VARCHAR(512), difficulty VARCHAR(32), topic VARCHAR(64), place VARCHAR(16), focus VARCHAR(8)
+                    title VARCHAR(128), summary VARCHAR(512), difficulty VARCHAR(32), topic VARCHAR(64), place VARCHAR(16), focus VARCHAR(8), room VARCHAR(16), owner_id BIGINT, idea VARCHAR(200)
                 )
                 """);
         jdbc.execute("""
@@ -285,7 +299,7 @@ class AccountManagementFlowTest {
                     completion_rules_json VARCHAR(500), feedback_policy_json VARCHAR(500)
                 )
                 """);
-        jdbc.update("INSERT INTO scenarios VALUES (3,'published',9,'Title','Summary','A2','Topic','hotel','tone')");
+        jdbc.update("INSERT INTO scenarios(id, publish_status, current_version_id, title, summary, difficulty, topic, place, focus) VALUES (3,'published',9,'Title','Summary','A2','Topic','hotel','tone')");
         jdbc.update("""
                 INSERT INTO scenario_versions VALUES
                     (9,2,'Background','Learner','Partner','Goal','Opening','{}','{}','{}',NULL)

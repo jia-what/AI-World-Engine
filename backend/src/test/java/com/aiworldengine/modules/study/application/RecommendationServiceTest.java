@@ -42,7 +42,7 @@ class RecommendationServiceTest {
     }
 
     private static Step step(long scenario, String status, String focus) {
-        return new Step(1, 1, scenario, "情景" + scenario, "goal", status, null, false, "hotel", List.of(), null, null, List.of(), focus);
+        return new Step(1, 1, scenario, "情景" + scenario, "goal", status, null, false, "hotel", List.of(), null, null, List.of(), focus, null);
     }
 
     @Test

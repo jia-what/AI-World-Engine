@@ -7,51 +7,44 @@ echo   AI English Learning - start
 echo ========================================
 echo.
 
-set "JAVA_HOME=C:\Program Files\Java\jdk-17.0.2"
-set "PATH=%JAVA_HOME%\bin;%PATH%"
+rem JDK 17: taken from JAVA_HOME, or from the PATH when JAVA_HOME is not set.
+if defined JAVA_HOME set "PATH=%JAVA_HOME%\bin;%PATH%"
 
-if not exist "%JAVA_HOME%\bin\java.exe" (
-  echo [ERROR] JDK 17 not found: %JAVA_HOME%
-  echo Edit JAVA_HOME in start-dev.bat if needed.
-  pause
-  exit /b 1
+for %%T in (java mvn npm) do (
+  where %%T >nul 2>&1
+  if errorlevel 1 (
+    echo [ERROR] %%T not found. Install it or add it to PATH.
+    pause
+    exit /b 1
+  )
 )
 
-where mvn >nul 2>&1
-if errorlevel 1 (
-  echo [ERROR] mvn not found. Add Maven to PATH.
-  pause
-  exit /b 1
-)
-
-where npm >nul 2>&1
-if errorlevel 1 (
-  echo [ERROR] npm not found. Install Node.js.
-  pause
-  exit /b 1
-)
-
-if not exist "%~dp0backend\src\main\resources\application-local.yml" (
-  echo [WARN] application-local.yml not found - backend may use mock.
-  echo        Copy application-local.yml.example and set API key for DeepSeek.
+if not defined SPRING_DATASOURCE_PASSWORD (
+  echo [WARN] SPRING_DATASOURCE_PASSWORD is not set. The backend will try MySQL without a password.
   echo.
 )
 
-echo [1/3] Starting backend  http://localhost:8080  (profile: local)
-start "AI-Backend" /D "%~dp0backend" cmd /k "set JAVA_HOME=C:\Program Files\Java\jdk-17.0.2&& set PATH=%JAVA_HOME%\bin;%PATH%&& echo Backend starting with profile=local ...&& mvn spring-boot:run "-Dspring-boot.run.profiles=local""
+rem The jar is started by a relative path: mvn spring-boot:run fails when the folder name has Chinese characters.
+set "OPTIONS="
+if exist "backend\src\main\resources\application-local.yml" (
+  set "OPTIONS=--spring.profiles.active=local"
+) else (
+  echo [INFO] application-local.yml not found: AI replies are simulated and mail codes are written to the log.
+  echo.
+)
+
+echo [1/3] Starting backend  http://localhost:8080
+start "AI-Backend" /D "%~dp0backend" cmd /k "mvn -q -DskipTests package && java -jar target\ai-english-learning-backend-0.1.0-SNAPSHOT.jar %OPTIONS%"
 
 echo [2/3] Starting frontend http://localhost:5173
-start "AI-Frontend" /D "%~dp0frontend" cmd /k "echo Frontend starting...&& npm run dev"
+start "AI-Frontend" /D "%~dp0frontend" cmd /k "(if not exist node_modules npm ci) && npm run dev"
 
 echo [3/3] Waiting then opening browser...
-timeout /t 15 /nobreak >nul
+timeout /t 25 /nobreak >nul
 start "" "http://localhost:5173/"
 
 echo.
-echo Opened two windows: AI-Backend and AI-Frontend
-echo Backend uses spring.profiles.active=local
-echo Wait until backend shows: Started AiWorldEngineApplication
-echo Wait until frontend shows: http://localhost:5173/
-echo Close those windows to stop, or run stop-dev.bat
+echo Wait until the backend window shows: Started AiWorldEngineApplication
+echo Close both windows to stop, or run stop-dev.bat
 echo.
 pause

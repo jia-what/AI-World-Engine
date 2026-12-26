@@ -47,7 +47,7 @@ class AdministrationFlowTest {
         db.execute("""
                 CREATE TABLE users(id BIGINT PRIMARY KEY AUTO_INCREMENT, username VARCHAR(64), email VARCHAR(128), password_hash VARCHAR(100),
                     role VARCHAR(16), status VARCHAR(16), stamp VARCHAR(16), daily_turns INT DEFAULT 10,
-                    daily_reviews INT DEFAULT 15, token_version INT DEFAULT 0, created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
+                    daily_reviews INT DEFAULT 15, toured BOOLEAN DEFAULT FALSE, start_level VARCHAR(2), token_version INT DEFAULT 0, created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
                 INSERT INTO users(username, role, status) VALUES('learner','learner','active'),('admin','admin','active'),
                     ('other','admin','active');
                 CREATE TABLE admin_logs(id BIGINT PRIMARY KEY AUTO_INCREMENT, admin_id BIGINT, action VARCHAR(32), target VARCHAR(200),
@@ -57,13 +57,13 @@ class AdministrationFlowTest {
                     starts_at DATETIME, ends_at DATETIME, created_at DATETIME DEFAULT CURRENT_TIMESTAMP);
                 CREATE TABLE notice_reads(notice_id BIGINT, user_id BIGINT, read_at DATETIME DEFAULT CURRENT_TIMESTAMP,
                     PRIMARY KEY(notice_id, user_id), FOREIGN KEY(notice_id) REFERENCES notices(id));
-                CREATE TABLE scenarios(id BIGINT PRIMARY KEY, title VARCHAR(128), publish_status VARCHAR(32), current_version_id BIGINT);
+                CREATE TABLE scenarios(id BIGINT PRIMARY KEY, title VARCHAR(128), publish_status VARCHAR(32), current_version_id BIGINT, room VARCHAR(16), owner_id BIGINT, idea VARCHAR(200));
                 CREATE TABLE scenario_versions(id BIGINT PRIMARY KEY, scenario_id BIGINT, FOREIGN KEY(scenario_id) REFERENCES scenarios(id));
                 CREATE TABLE scenario_preps(scenario_id BIGINT PRIMARY KEY, FOREIGN KEY(scenario_id) REFERENCES scenarios(id));
                 CREATE TABLE scenario_prep_items(scenario_id BIGINT, FOREIGN KEY(scenario_id) REFERENCES scenario_preps(scenario_id));
                 CREATE TABLE learning_instances(scenario_id BIGINT);
                 CREATE TABLE study_places(scenario_id BIGINT);
-                INSERT INTO scenarios VALUES(1,'草稿','draft',11),(2,'练过的草稿','draft',12),(3,'酒店','published',13),(4,'旧情景','archived',14);
+                INSERT INTO scenarios(id, title, publish_status, current_version_id) VALUES(1,'草稿','draft',11),(2,'练过的草稿','draft',12),(3,'酒店','published',13),(4,'旧情景','archived',14);
                 INSERT INTO scenario_versions VALUES(11,1),(12,2),(13,3),(14,4),(15,1);
                 INSERT INTO scenario_preps VALUES(1),(3);
                 INSERT INTO scenario_prep_items VALUES(1),(1),(3);
@@ -111,9 +111,10 @@ class AdministrationFlowTest {
     @Test
     void aSettingCountsAtOnceAndOnlyChangesAreLogged() throws Exception {
         JsonNode page = call(2, HttpMethod.GET, "/admin/settings", null).path("data");
-        assertEquals("{\"aiDailyLimit\":77,\"signUpOpen\":true,\"dailyTurns\":10,\"dailyReviews\":15}", page.path("settings").toString());
+        assertEquals("{\"aiDailyLimit\":77,\"signUpOpen\":true,\"dailyTurns\":10,\"dailyReviews\":15,\"ownScenarios\":true,\"ownDaily\":3}", page.path("settings").toString());
         assertTrue(page.path("aiModel").isNull());
-        var next = new HashMap<String, Object>(Map.of("aiDailyLimit", 0, "signUpOpen", false, "dailyTurns", 5, "dailyReviews", 15));
+        var next = new HashMap<String, Object>(Map.of("aiDailyLimit", 0, "signUpOpen", false, "dailyTurns", 5, "dailyReviews", 15,
+                "ownScenarios", true, "ownDaily", 3));
         assertEquals("", error(call(2, HttpMethod.PUT, "/admin/settings", next)));
         assertEquals("", error(call(2, HttpMethod.PUT, "/admin/settings", next)));
         assertEquals(1, logged().size());

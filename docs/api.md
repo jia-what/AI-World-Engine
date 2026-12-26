@@ -1,36 +1,15 @@
-# API 设计（V1 核心流程）
+# 接口说明
 
-> 2026 年 12 月新增的路线、关卡与签到设计见[答辩后设计修订](09-study-paths-and-checkins.md)。
+前端和后端之间的 90 个接口，以及主要流程中后端做了什么。表结构见 [schema.sql](../backend/src/main/resources/db/schema.sql)。
 
-> 文档状态：Draft  
-> 产品阶段：毕业设计 V1  
-> 依据：[00-design-consistency-review.md](./00-design-consistency-review.md)  
-> 依赖：System Design / Database Schema / Repository Structure  
-> 范围：学习者主流程、个人资料和后台基础管理
-> 最后更新：2026-07-21
+- [约定和错误码](#2-约定)
+- [全部接口](#3-全部接口)
+- 学习者：[账号](#4-认证)、[情景](#5-情景只读)、[对话](#7-核心互动提交英文行动)、[小结](#8-历史完成与反馈)、[提示与过关](#12-对话提示与过关)、[难度](#13-对话难度)、[评分和推荐](#16-评分错误归类和推荐下一关)、[水平测试](#11-水平测试)、[复习](#20-预习生词点评和复习)
+- 管理员：[新建情景](#14-新建与编辑情景)、[地图](#19-签到和闯关地图)、[题库、公告、设置和日志](#17-后台题库公告设置和操作日志)
 
----
+## 1. 说明
 
-## 1. 文档目的
-
-定义支撑垂直切片的最小 API 集合：
-
-```text
-注册登录
- → 选择英语情景
- → 创建学习实例
- → 进入互动
- → 用户输入英文行动
- → AI 提案
- → Runtime 校验提交
- → 返回结果 / 反馈
- → 保存进度
- → 恢复学习
-```
-
-不追求完整平台 API。管理端接口本阶段不设计。
-
----
+接口统一以 `/api/v1` 开头。除了 `/auth` 开头的和注明“免登录”的，都要带登录令牌；`/admin` 下的只有管理员能用。
 
 ## 2. 约定
 
@@ -41,8 +20,8 @@
 | Base URL | `/api/v1` |
 | 数据格式 | JSON |
 | 认证 | 登录后使用 `Authorization: Bearer <JWT>` |
-| 时间 | ISO-8601，UTC 或统一服务端时区 |
-| ID | 长整型或 UUID均可，实现时固定一种 |
+| 时间 | ISO-8601 |
+| 编号 | 数据库主键，长整型 |
 
 ### 2.2 统一响应
 
@@ -69,7 +48,7 @@
 }
 ```
 
-### 2.3 常见错误码（最小集）
+### 2.3 常见错误码
 
 | code | 含义 |
 |------|------|
@@ -79,7 +58,9 @@
 | `NOT_FOUND` | 资源不存在 |
 | `SCENARIO_NOT_PUBLISHED` | 情景不可用 |
 | `INSTANCE_NOT_ACTIVE` | 非进行中，不能提交互动 |
-| `DUPLICATE_TURN` | 幂等键重复 |
+| `IDEMPOTENCY_CONFLICT` | 同一个提交编号带了不同的内容 |
+| `TURN_PROCESSING`、`TURN_RETRYABLE` | 这句话还在处理、结果暂时无法确认，用原编号重试 |
+| `GOAL_REACHED` | 任务已经全部完成，补充互动也用完了 |
 | `AI_UNAVAILABLE` | 模型调用失败/超时 |
 | `PROPOSAL_REJECTED` | 提案未通过校验，状态未改 |
 | `CONFLICT` | 状态冲突（如重复完成） |
@@ -91,42 +72,127 @@
 | `QUESTION_USED` | 有人做过这组题，只能停用 |
 | `QUESTION_NEEDED` | 停用、删除或改难度后，这一难度的这类题不够组成一次水平测试 |
 
-### 2.4 传输方式
+## 3. 全部接口
 
-- 除互动提交外，默认同步 HTTP。
-- 互动提交：
-  - **V1 主契约先支持同步** `POST .../turns`
-  - 可选增强：同路径或 `POST .../turns:stream` 使用 SSE 推送 `processing` / `committed` / `failed`
-- 垂直切片可先只实现同步，不阻塞主流程。
-
----
-
-## 3. API 清单（最小）
-
-| # | 方法 | 路径 | 用途 |
-|---|------|------|------|
-| 1 | POST | `/auth/register` | 注册（验证码等见第 4 节） |
-| 2 | POST | `/auth/login` | 登录 |
-| 3 | GET | `/scenarios` | 已发布情景列表 |
-| 4 | GET | `/scenarios/{scenarioId}` | 情景详情 |
-| 5 | POST | `/instances` | 创建学习实例 |
-| 6 | GET | `/instances` | 我的实例列表 |
-| 7 | GET | `/instances/{instanceId}` | 恢复/查看实例（含当前状态） |
-| 8 | POST | `/instances/{instanceId}/pause` | 暂停 |
-| 9 | POST | `/instances/{instanceId}/resume` | 恢复为进行中 |
-| 10 | POST | `/instances/{instanceId}/turns` | 提交英文行动（核心） |
-| 11 | GET | `/instances/{instanceId}/events` | 已提交历史（回放） |
-| 12 | POST | `/instances/{instanceId}/complete` | 确认完成（若条件满足） |
-| 13 | GET | `/instances/{instanceId}/feedback` | 获取学习反馈 |
-
-可选（垂直切片后置）：
+**账号**（12 个）
 
 | 方法 | 路径 | 用途 |
-|------|------|------|
-| POST | `/instances/{instanceId}/abandon` | 放弃 |
-| POST | `/instances/{instanceId}/feedback/mark` | 反馈有用/无用 |
+|---|---|---|
+| GET | `/auth/options` | 是否开放注册 |
+| GET | `/auth/captcha` | 取一张图形验证码 |
+| POST | `/auth/email-code` | 发送注册或找回密码的邮箱验证码 |
+| POST | `/auth/register` | 注册 |
+| POST | `/auth/login` | 登录，返回 JWT |
+| POST | `/auth/password-reset` | 凭邮箱验证码重设密码 |
+| GET | `/users/me` | 个人资料 |
+| PUT | `/users/me` | 修改邮票和每日目标 |
+| PUT | `/users/me/tour` | 结束新人引导 |
+| POST | `/users/me/email-code` | 向新邮箱发送验证码 |
+| PUT | `/users/me/email` | 更换邮箱 |
+| PUT | `/users/me/password` | 修改密码 |
 
----
+**情景、地图和签到**（11 个）
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| GET | `/scenarios` | 已上架的情景（免登录） |
+| GET | `/scenarios/{scenarioId}` | 情景详情（免登录） |
+| GET | `/scenarios/{id}/prep` | 预习素材 |
+| GET | `/my/scenarios` | 自建情景列表和剩余次数 |
+| POST | `/my/scenarios` | 用一句话写一个情景 |
+| DELETE | `/my/scenarios/{id}` | 删除自建情景 |
+| GET | `/study-map` | 闯关地图和每一关的状态 |
+| GET | `/study-map/next` | 推荐下一关 |
+| POST | `/study-map/{scenarioId}` | 进入一关：继续、回看或重新开始 |
+| GET | `/checkins` | 签到日历 |
+| POST | `/checkins` | 签到 |
+
+**对话**（16 个）
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| POST | `/instances` | 开始一次对话 |
+| GET | `/instances` | 我的练习记录 |
+| GET | `/instances/stats` | 练习和纠错的总数 |
+| GET | `/instances/{instanceId}` | 对话的当前状态，用于恢复 |
+| POST | `/instances/{instanceId}/pause` | 暂停 |
+| POST | `/instances/{instanceId}/resume` | 继续 |
+| POST | `/instances/{instanceId}/abandon` | 放弃 |
+| POST | `/instances/{instanceId}/complete` | 完成并判断是否过关 |
+| POST | `/instances/{instanceId}/turns` | 说一句话（核心接口） |
+| GET | `/instances/{instanceId}/events` | 对话历史 |
+| GET | `/instances/{instanceId}/feedback` | 小结和评分 |
+| POST | `/instances/{instanceId}/feedback/retry` | 重新生成小结 |
+| GET | `/instances/{instanceId}/coaching` | 已用的提示和点评 |
+| POST | `/instances/{instanceId}/hints` | 思路和句子开头 |
+| POST | `/instances/{instanceId}/hints/example` | 完整例句 |
+| POST | `/instances/{instanceId}/events/{sequenceNo}/comment` | 点评一句话 |
+
+**纠错、生词和复习**（12 个）
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| POST | `/corrections` | 句子纠错 |
+| GET | `/corrections` | 纠错本 |
+| POST | `/corrections/{id}/review` | 加入复习 |
+| DELETE | `/corrections/{id}/review` | 移出复习 |
+| GET | `/vocabulary` | 生词本 |
+| POST | `/vocabulary` | 添加生词 |
+| PUT | `/vocabulary/{id}` | 编辑生词 |
+| DELETE | `/vocabulary/{id}` | 删除生词 |
+| GET | `/reviews/summary` | 今天到期的生词和句子各有多少 |
+| GET | `/reviews/today` | 今天要复习的内容 |
+| POST | `/reviews/{cardId}/check` | 对照答案 |
+| POST | `/reviews/{cardId}/rating` | 自评，安排下次日期 |
+
+**水平测试、分析和公告**（8 个）
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| GET | `/level-tests/latest` | 最近一次测试结果 |
+| POST | `/level-tests` | 开始或接着测试 |
+| POST | `/level-tests/{id}/stages/{stage}` | 交一段答案 |
+| DELETE | `/level-tests/unfinished` | 放弃未完成的测试 |
+| GET | `/analytics` | 学习分析 |
+| GET | `/analytics/today` | 今天的进度 |
+| GET | `/notices` | 正在显示的公告 |
+| POST | `/notices/{id}/read` | 公告记为看过 |
+
+**管理员**（31 个）
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| GET | `/admin/scenarios` | 情景列表 |
+| POST | `/admin/scenarios` | 新建情景 |
+| GET | `/admin/scenarios/generate` | 是否接入了模型 |
+| POST | `/admin/scenarios/generate` | 由 AI 起草情景 |
+| GET | `/admin/scenarios/{id}` | 情景详情 |
+| PUT | `/admin/scenarios/{id}` | 编辑，保存为新版本 |
+| DELETE | `/admin/scenarios/{id}` | 删除草稿 |
+| PUT | `/admin/scenarios/{id}/status` | 上架、下架 |
+| GET | `/admin/scenarios/{id}/prep` | 预习素材 |
+| PUT | `/admin/scenarios/{id}/prep` | 保存预习素材 |
+| GET | `/admin/study-map` | 整张大地图 |
+| PUT | `/admin/study-map` | 保存大地图 |
+| GET | `/admin/questions` | 题库 |
+| POST | `/admin/questions` | 新建一组题 |
+| PUT | `/admin/questions/{ref}` | 编辑一组题 |
+| PUT | `/admin/questions/{ref}/active` | 停用、启用 |
+| DELETE | `/admin/questions/{ref}` | 删除没人做过的题 |
+| GET | `/admin/questions/template` | 下载导入模板 |
+| GET | `/admin/questions/export` | 导出题库 |
+| POST | `/admin/questions/import` | 导入题库 |
+| GET | `/admin/users` | 用户列表 |
+| GET | `/admin/users/export` | 导出用户名单 |
+| PUT | `/admin/users/{id}/status` | 停用、启用账号 |
+| GET | `/admin/analytics` | 数据统计 |
+| GET | `/admin/notices` | 公告列表 |
+| POST | `/admin/notices` | 发布公告 |
+| PUT | `/admin/notices/{id}` | 编辑公告 |
+| DELETE | `/admin/notices/{id}` | 删除公告 |
+| GET | `/admin/settings` | 系统设置 |
+| PUT | `/admin/settings` | 修改系统设置 |
+| GET | `/admin/logs` | 操作日志 |
 
 ## 4. 认证
 
@@ -161,13 +227,9 @@
 
 这些短期数据通过 `ShortLivedStore` 接口保存，目前放在内存里，后端重启后清空。
 
----
-
 ## 5. 情景（只读）
 
 ### 5.1 `GET /scenarios`
-
-查询参数（可选）：`topic`, `difficulty`
 
 响应 `data`：
 
@@ -187,7 +249,7 @@
 }
 ```
 
-只返回 `published` 情景，按大地图上的顺序排列。`place` 是情景所在的建筑，页面用它选择图片。已放上地图的情景另有 `chapter`（第几章，从 1 开始）和 `chapterTitle`（章名），没放上地图的排在最后，不带这两项。
+只返回已上架（`published`）的情景，按大地图上的顺序排列。`place` 是情景所在的建筑，页面用它选择图片。已放上地图的情景另有 `chapter`（第几章，从 1 开始）和 `chapterTitle`（章名），没放上地图的排在最后，不带这两项。
 
 ### 5.2 `GET /scenarios/{scenarioId}`
 
@@ -202,7 +264,6 @@
   "topic": "hotel",
   "place": "hotel",
   "learnerRole": "Traveler",
-
   "aiRole": "Front desk clerk",
   "background": "...",
   "communicationGoal": "...",
@@ -210,9 +271,7 @@
 }
 ```
 
-不返回仅供 Runtime 使用的隐藏规则全文（若有）。
-
----
+聊天边界、小插曲和完成条件不在返回内容里。
 
 ## 6. 学习实例与恢复
 
@@ -230,7 +289,7 @@
 行为：
 
 - 绑定当前发布的 `scenario_version`
-- `level` 是学习者选的难度，A1 到 C1；不传时取情景的建议难度。见[对话难度](#17-对话难度)
+- `level` 是学习者选的难度，A1 到 C1；不传时取情景的建议难度。见[对话难度](#13-对话难度)
 - 初始化 `learning_instances` + `instance_states` + 创建事件
 - 返回开场展示与当前状态摘要
 
@@ -308,8 +367,6 @@
 
 将 `paused → active`。不重新生成世界，只恢复生命周期。
 
----
-
 ## 7. 核心互动：提交英文行动
 
 ### 7.1 `POST /instances/{instanceId}/turns`
@@ -326,16 +383,15 @@
 | 字段 | 要求 |
 |------|------|
 | `clientTurnKey` | 必填；同一实例内唯一，用于幂等 |
-| `inputText` | 必填；非空；限制最大长度（实现时定，如 1000） |
+| `inputText` | 必填，最多 1000 个字符 |
 
-**服务端必须走：**
+**后端的处理顺序：**
 
-```text
-Controller → InteractionApplicationService → WorldRuntime
- → ProposalProvider → Validate → Commit → 返回结果
-```
-
-禁止 Controller / AI 直接更新 `instance_states`。
+1. 核对这次练习属于本人、正在进行，检查用词，在 `interaction_turns` 记下这一句，状态 `processing`。
+2. `WorldRuntime` 把情景、难度、当前进度和最近的对话交给模型。
+3. 模型返回回复和建议的进度变化，这只是提案，不直接写入。
+4. `ProposalValidator` 检查提案：字段是否认识、任务是否存在、类型对不对、有没有把已完成的任务改回未完成。
+5. 通过后在一个事务里保存事件、更新 `instance_states`、把这一句标为 `committed`。任何一步失败都全部撤销。
 
 #### 成功响应 `data`
 
@@ -391,28 +447,15 @@ Controller → InteractionApplicationService → WorldRuntime
 }
 ```
 
-此时 `instance_states` 与已提交事件保持不变；可写 `interaction_turns.failed` 与 `ai_call_logs`。
+此时学习进度和已有的对话保持不变，这一句在 `interaction_turns` 标为 `failed`，调用记在 `ai_call_logs`。
 
-#### 幂等
+#### 重复提交
 
-同一 `clientTurnKey` 必须携带相同原文，否则返回 `IDEMPOTENCY_CONFLICT`。若已 `committed`，返回原回合回复和最新权威状态，不二次 Commit，即使实例已完成也允许查询该提交结果。前端随后重读实例历史，避免重复追加回复。
-
-网络失败后前端保留原文与编号，刷新后可确认/重试。失败回合可原键重试；处理中的回合返回 `TURN_PROCESSING`，仅处理租期过后可接管。新尝试通过数据库条件更新取得 token；提交和失败标记均校验 token，旧工作者不能覆盖新尝试。租期至少 180 秒，并随 AI 超时配置延长。
-
-### 7.2 SSE 可选增强
-
-若实现流式：
-
-事件类型建议：
-
-- `turn.accepted`：已受理
-- `turn.processing`：正在生成
-- `turn.committed`：最终成功（载荷同同步成功 `data`）
-- `turn.failed`：失败（载荷含 error code）
-
-最终权威仍以 `committed` 事件为准；流中途断开不得留下半提交状态。
-
----
+1. 前端为每句话生成一个 `clientTurnKey`。网络断开时保留原文和编号，刷新后用同一个编号重试。
+2. 编号已经处理完：直接返回原来的回复，不会再调用模型，也不会记两次进度。
+3. 编号相同但内容不同：返回 `IDEMPOTENCY_CONFLICT`。
+4. 还在处理：返回 `TURN_PROCESSING`。超过 180 秒（模型超时设得更长时随之延长）仍没有结果，才允许重新处理。
+5. 每次处理都有自己的 `attempt_token`，保存时一并核对，所以迟到的旧结果不能覆盖新的。
 
 ## 8. 历史、完成与反馈
 
@@ -431,8 +474,8 @@ Controller → InteractionApplicationService → WorldRuntime
 行为：
 
 1. Runtime 校验并在同一事务中更新生命周期、快照、递增版本，保存 `INSTANCE_COMPLETED` 事件；重复完成返回冲突
-2. 触发生成并保存 `learning_feedbacks`（可异步，但接口可阻塞等待 V1 简化）
-3. 返回反馈摘要
+2. 生成小结和四项评分，保存到 `learning_feedbacks`、`learning_scores`
+3. 返回小结（格式同 8.3），另有 `first` 表示这是不是第一次完成。是否过关用 `GET /instances/{instanceId}` 的 `passed` 查看
 
 若条件不满足：`CONFLICT` / 业务错误码。
 
@@ -464,60 +507,13 @@ Controller → InteractionApplicationService → WorldRuntime
 }
 ```
 
-若反馈尚未生成、处理中或失败：返回 `status=pending|processing|failed`，**不影响**已完成实例的世界状态。GET 不触发生成。评分和错误归类的处理过程见第 20 节。
+若反馈尚未生成、处理中或失败：返回 `status=pending|processing|failed`，**不影响**已完成实例的世界状态。GET 不触发生成。评分和错误归类的处理过程见第 16 节。
 
 ### 8.4 `POST /instances/{instanceId}/feedback/retry`
 
 恢复入口，无请求体，响应同 GET feedback。仅实例所有者且生命周期为 completed 时允许调用；未完成返回 CONFLICT。已生成反馈复用，失败/尚未生成反馈尝试生成，处理中返回当前状态，过期处理允许接管。反馈写入校验本次 generation token，不重复执行完成操作，也不修改快照或新增事件。前端提供“检查/重新生成反馈”。
 
----
-
-## 9. 与表 / 模块的对应
-
-| API | 主写/读表 | 主模块 |
-|-----|-----------|--------|
-| register/login | `users` | `user` |
-| scenarios | `scenarios`, `scenario_versions` | `scenario` |
-| create/get instances | `learning_instances`, `instance_states`, `committed_events` | `instance` + `runtime` |
-| turns | `interaction_turns`, `instance_states`, `committed_events`, `ai_call_logs` | `interaction` + `runtime` + `ai` |
-| feedback | `learning_feedbacks` | `feedback` |
-
----
-
-## 10. 本阶段明确不做的 API
-
-- 管理端用户启停、情景编辑发布
-- 自定义开放世界 / 插件
-- 语音上传与发音评分
-- 社交、多人、排行榜
-- 完整 OpenAPI 全量资源 CRUD
-
-演示所需情景数据可通过数据库种子或手工 SQL 准备。
-
----
-
-## 11. 垂直切片建议实现顺序
-
-1. register / login  
-2. GET scenarios（种子数据）  
-3. POST/GET instances（创建与恢复）  
-4. POST turns（同步 Commit 主路径）  
-5. GET events  
-6. complete + GET feedback  
-
-完成以上即可进入编码骨架与垂直切片，不必等管理端 API。
-
----
-
-## 12. 待确认问题
-
-1. 是否同意互动主契约先同步 HTTP，SSE 仅作可选增强？
-2. 是否同意本阶段 13 个核心接口足够支撑编码第一刀？
-3. 是否同意管理端 API 继续后置，情景先用种子数据？
-
----
-
-## 13. 独立句子纠错
+## 9. 独立句子纠错
 
 | 接口 | 请求 | 成功结果 |
 |---|---|---|
@@ -526,7 +522,7 @@ Controller → InteractionApplicationService → WorldRuntime
 
 接口使用 JWT。后端校验原句和结构化模型结果后保存，失败时前端保留原句供重试。同一用户以相同请求编号和原句重试时，已保存的结果直接返回。编号与原句不匹配时返回 `IDEMPOTENCY_CONFLICT`。模型暂不可用或返回结果无效时返回 `AI_UNAVAILABLE`。模拟模式支持页面中的示例句，其他句子使用真实模型处理。
 
-## 14. 个人资料和后台管理
+## 10. 个人资料和后台管理
 
 | 接口 | 用途 |
 |---|---|
@@ -540,11 +536,11 @@ Controller → InteractionApplicationService → WorldRuntime
 | `POST /admin/scenarios` | 新建草稿并保存首个版本 |
 | `PUT /admin/scenarios/{id}` | 依据 `versionId` 检查编辑冲突，保存新版本 |
 | `PUT /admin/scenarios/{id}/status` | 发布或下架情景 |
-| `DELETE /admin/scenarios/{id}` | 删除从没发布过、也没人练过的草稿，见第 21 节 |
+| `DELETE /admin/scenarios/{id}` | 删除从没发布过、也没人练过的草稿，见第 17 节 |
 
 个人资料接口从 JWT 取用户编号。JWT 带有账号的 `token_version`，修改密码会使它加一，之前签发的令牌随即失效。后台接口同时校验签发的身份和数据库中的当前管理员角色。账号列表每页最多 20 条。情景下架后，已创建的会话继续读取绑定版本。
 
-## 15. 水平测试
+## 11. 水平测试
 
 | 接口 | 用途 |
 |---|---|
@@ -563,8 +559,7 @@ Controller → InteractionApplicationService → WorldRuntime
 
 正确答案和解析只在测试完成后返回，没有作答的题 `answer` 和 `explanation` 为 `null`。重复提交已交过的一段不会改变答案，只返回当前进度。
 
-
-## 16. 对话提示与过关
+## 12. 对话提示与过关
 
 - `POST /instances/{instanceId}/hints`：返回当前任务的思路 `hint` 和句子开头 `starter`，不限次数，不影响过关。例句没有看过时 `example` 为空
 - `POST /instances/{instanceId}/hints/example`：查看当前任务的完整例句，并记下这个任务看过例句。没有例句时返回 `NOT_FOUND`
@@ -572,7 +567,7 @@ Controller → InteractionApplicationService → WorldRuntime
 - 过关条件：看过例句的任务数不超过上限。A1 是总数的一半加 1（至少留一个任务自己完成），A2 和 B1 是一半，B2 是四分之一，C1 是 0，都向下取整。按任务计算，同一任务反复看只算一个。`free` 为真时不受限制，已经过的关不会收回
 - 完成练习时在同一事务中写入 `learning_instances.passed`。超出限制仍可完成并得到反馈，但 `passed` 为 `false`，闯关地图不解锁下一关
 
-## 17. 对话难度
+## 13. 对话难度
 
 难度写在 `learning_instances.level`，一次练习中不变。情景和任务不随难度变化，变化的是下面几项：
 
@@ -601,9 +596,9 @@ Controller → InteractionApplicationService → WorldRuntime
 - 预习：`GET /scenarios/{id}/prep?level=B1` 只返回该档和不分难度（`band` 为 `null`）的素材，不传 `level` 时返回全部
 - 小插曲：B1 及以上的练习按练习编号从 `surprises` 中固定选一个发给模型，同一次练习中不变；A1、A2 不发
 
-`GET /study-map` 的每一关带有 `level`（进行中练习的难度）、`runningId`（进行中练习的编号）和 `passedLevels`（通过的难度）。任一难度过关即解锁同一座岛的下一关。
+`GET /study-map` 的每一关带有 `level`（进行中练习的难度）、`runningId`（进行中练习的编号）和 `passedLevels`（通过的难度）。任一难度过关即解锁下一关。
 
-## 18. 新建与编辑情景
+## 14. 新建与编辑情景
 
 | 接口 | 用途 |
 |---|---|
@@ -632,7 +627,7 @@ Controller → InteractionApplicationService → WorldRuntime
 - 名称至少 2 个字且不能全是数字或符号，`idea` 至少 8 个字，否则返回 `VALIDATION_ERROR`，不调用模型
 - 模型认为内容无法变成一段对话时返回 `IDEA_UNCLEAR`，`message` 说明缺什么，不保存草稿
 
-## 19. AI 调用的用量、记录和用词检查
+## 15. AI 调用的用量、记录和用词检查
 
 对话、小结、提示、纠错、起草情景都经过同一个入口 `AiCalls`：
 
@@ -646,7 +641,13 @@ Controller → InteractionApplicationService → WorldRuntime
 
 创建练习（`POST /instances`）和从地图进入（`POST /study-map/{scenarioId}`）使用同一个解锁检查，没有解锁时返回 `STEP_LOCKED`。
 
-## 20. 评分、错误归类和推荐下一关
+**解锁顺序**
+
+1. 每一章的第一关和第二关一开始就开着，它们在这一章的春天岛上。
+2. 从第三关起，通过上一关才会打开。顺序跟着小路走，春、夏、秋、冬四座岛首尾相接，空地跳过不算。
+3. 春天岛没有房子时，从下一座有房子的岛算起。已经通过的和正在练的关，管理员搬动房子后仍然开着。
+
+## 16. 评分、错误归类和推荐下一关
 
 一次对话结束后的流程：
 
@@ -677,7 +678,7 @@ Controller → InteractionApplicationService → WorldRuntime
 
 `GET /analytics` 增加 `skills`（四项最近 10 次的平均星数和次数）和 `mistakes`（每种错误的句数和最近一个例子）。
 
-## 21. 后台：题库、公告、设置和操作日志
+## 17. 后台：题库、公告、设置和操作日志
 
 所有接口都在 `/admin` 下，只有管理员能用（学习者读公告的两个除外）。
 
@@ -718,7 +719,7 @@ Controller → InteractionApplicationService → WorldRuntime
 
 **系统设置**
 
-`{ "aiDailyLimit": 200, "signUpOpen": true, "dailyTurns": 10, "dailyReviews": 15 }`
+`{ "aiDailyLimit": 200, "signUpOpen": true, "dailyTurns": 10, "dailyReviews": 15, "ownScenarios": true, "ownDaily": 3 }`
 
 设置保存在 `system_settings`，每次使用时读取，所以改完立即生效。没有改过的项使用默认值。每日目标只用于之后注册的账号。关闭注册后，索取注册验证码和注册都返回 `SIGN_UP_CLOSED`。返回里的 `aiModel` 和 `mailReady` 只说明模型和邮箱有没有配置好；密钥和授权码只在本地配置文件里，接口不返回也不能修改。
 
@@ -732,8 +733,107 @@ Controller → InteractionApplicationService → WorldRuntime
 
 `GET /admin/analytics` 的用户、活跃和练习数据只统计学习者，不含管理员自己的试练；AI 调用仍统计全部账号，因为它反映实际用量。
 
-## Document History
+## 18. 新人引导和自建情景
 
-| Date | Change |
-|------|--------|
-| 2026-07-21 | 创建 Draft：仅核心学习者流程 API |
+| 接口 | 用途 |
+|---|---|
+| `GET /users/me` | 增加 `toured`（引导是否结束）和 `startLevel`（引导里选的难度，可空） |
+| `PUT /users/me/tour` | 结束引导，看完和跳过都调用。请求体 `{ "level": "A2" }`，没选难度时传 `null` |
+| `GET /my/scenarios` | 自己写的情景，以及 `limit`（最多存几个）、`open`（是否允许新建）、`daily` 和 `left`（每天几个、今天还剩几个）、`sample`（没有接入模型，只会得到固定示例） |
+| `POST /my/scenarios` | 写一个新的。请求体 `{ "idea": "下周去国外租车，要问清楚保险和押金", "replaces": null }`，重写时 `replaces` 传旧情景的编号 |
+| `DELETE /my/scenarios/{id}` | 删除自己的情景 |
+
+**引导的流程**
+
+1. 学习者打开闯关地图，前端读取 `GET /users/me`。`toured` 为 `false` 时，等地图加载和入场动画结束后显示引导。
+2. 第一步选难度，或者去做水平测试。去做测试时引导不算结束，测完回到地图从第二步接着走，并显示测出的等级。
+3. 后面四步依次指出第一关、任务卡片、今日目标和底部菜单。
+4. 看完、跳过或按 Esc 都会调用 `PUT /users/me/tour`，之后不再自动出现，可以从头像菜单重看。重看时也从第一关讲起，结束后回到原来的进度。公告等引导结束后才弹出。
+5. 默认难度的顺序：学习者上次自己选的、水平测试的结果、引导里选的、情景的建议难度。
+6. `POST /instances/{id}/complete` 返回 `first`，表示这是第一次完成的对话，小结里会多一句今日复习的说明。
+
+**自建情景的流程**
+
+1. 学习者写一句话。后端依次检查：长度和内容、不当用词、是否允许新建、当天的次数、已存的数量。同一个人上一个还没写完时返回 `CONFLICT`。
+2. 通过后走和管理员起草相同的生成过程（第 14 节），用途记为 `OWN`，同时计入每天的 AI 次数。模型写出的内容也要通过格式和用词检查。
+3. 在一个事务里保存情景、版本和预习素材，直接可以练，不经过草稿。重写时新情景保存成功才移除旧的，生成失败则旧的不变。
+4. 练习、评分、复习和学习记录与其他情景相同，仍用 `POST /instances` 开始。自建情景不在地图上，不解锁任何关卡，也不参与推荐。
+5. 删除时，没练过的连同版本和预习素材一起删掉；练过的只从列表里移除，以前的学习记录还能看。
+
+只有主人能看到和练习自己的情景，其他学习者访问时返回 `NOT_FOUND`。管理员可以查看、下架和恢复，不能修改内容；下架后主人能看到它被下架，但不能练。系统设置的 `ownScenarios` 控制是否允许新建，`ownDaily` 是每人每天几个；关闭后已有的照常能练。
+
+| 错误码 | 原因 |
+|---|---|
+| `OWN_SCENARIOS_CLOSED` | 管理员关闭了新建 |
+| `OWN_SCENARIOS_LIMIT` | 今天的次数用完了 |
+| `OWN_SCENARIOS_FULL` | 已经存满 10 个 |
+| `IDEA_UNCLEAR`、`SENSITIVE_WORD` | 内容写不成对话、含有不当用词 |
+
+**对话画面**
+
+情景的 `room` 决定对话背景和明信片正面，共 26 张，取值见 `ScenarioDraft.ROOMS`。画面按下面的顺序确定：
+
+1. AI 生成情景时，先选地点相同的专用画面（如 `cinema`、`camp`）。
+2. 没有相同的，选最接近的通用画面：室内 `parlour`、`kitchen`、`club`、`classroom`、`workshop`，室外 `yard`、`park`、`trail`。
+3. `room` 为空时，前端按建筑（`place`）决定。通用小屋、磨坊等建筑各有两三张备选，按情景编号固定取一张，所以同一情景每次都相同。
+
+管理员可以在编辑页另选一张。
+
+**自动签到**
+
+1. 登录后，或已登录时打开网站，页面先用 `GET /checkins` 查今天有没有签到，没有就用 `POST /checkins` 签上，并提示连续天数。
+2. 网站一直开着时，过了北京时间 0 点会再签一次。
+3. 同一天重复提交只算一次。右上角的签到按钮只打开日历，不需要手动签到。
+
+## 19. 签到和闯关地图
+
+**签到**
+
+`GET /checkins` 返回北京时间的今天 `today`、今天是否已签 `checked`、连续天数 `streak`、累计天数 `total` 和当月日期 `monthDays`。`POST /checkins` 按服务端日期签到，返回刷新后的日历。不接受补签日期，同一天重复提交只算一次（用户编号和日期是联合主键）。连续天数从今天往前数，今天没签时从昨天往前数，遇到第一个缺的日期停止。
+
+**地图**
+
+一章是一张大地图，上面有春、夏、秋、冬四座岛，每座岛 6 块空地。`GET /study-map` 返回章节、岛和每一关的状态：`done` 已通过、`started` 聊到一半、`ready` 可以开始、`locked` 未解锁。解锁顺序见第 15 节。
+
+进入一关用 `POST /study-map/{scenarioId}`。后端先锁住用户这一行，再检查有没有解锁，所以同时点两次也只会产生一次练习。
+
+**后台的大地图**
+
+`GET /admin/study-map` 返回整张地图、修订号 `revision` 和还没摆放的情景 `waiting`。下架的房子 `open` 为 `false`，位置保留。`PUT /admin/study-map` 一次保存整张地图：
+
+```json
+{
+  "revision": 3,
+  "chapters": [
+    { "id": 1, "title": "启程", "islands": [
+      { "title": "湖畔绿野", "houses": [{ "plot": 1, "scenarioId": 3 }] },
+      { "title": "椰风海湾", "houses": [] },
+      { "title": "红叶山谷", "houses": [] },
+      { "title": "雪原小镇", "houses": [] }
+    ] }
+  ]
+}
+```
+
+1. 四座岛固定按春、夏、秋、冬排列。新开辟的章节 `id` 为 `null`，没有列出的章节会被去掉，它的房子回到待摆放。
+2. `revision` 是读取时的修订号，每次保存加一。和数据库里的不一致说明别人先保存过，返回 `CONFLICT`。
+3. 保存前检查位置、情景和名字没有重复，并且情景已经上架或原本就在地图上。
+4. 搬动房子不影响学习进度，因为是否通过由学习者自己的练习记录算出来，不存在地图里。
+
+## 20. 预习、生词、点评和复习
+
+**预习素材**：`GET /scenarios/{id}/prep?level=A2` 返回适合这个难度的单词 `word`、句型 `sentence` 和文化提示 `culture`。管理员用 `PUT /admin/scenarios/{id}/prep` 整份保存，带上 `revision` 检查别人有没有先改过。
+
+**逐句点评**：`POST /instances/{instanceId}/events/{sequenceNo}/comment` 点评对话里自己说的一句话，返回改好的句子、说明和错误类型。结果存进纠错本，同一句再点只返回已有的结果。
+
+**生词本**：`GET /vocabulary?keyword=&filter=all&page=1&size=20`，`filter` 可选 `all`、`due`（今天要浇水）、`sprout`、`leaf`、`bud`、`bloom`。单词或短语只能用英文字母、空格、连字符和撇号，每人不能重复（`WORD_ALREADY_SAVED`）。添加后立即生成一张复习卡片，删除时卡片一起删掉。
+
+**复习的流程**
+
+1. `GET /reviews/today?type=word` 取今天到期的卡片，`type` 可选 `word`、`correction`，不传时两种都有。返回里没有答案。
+2. 学习者写出答案，`POST /reviews/{cardId}/check` 返回对不对、正确答案、说明，以及四种自评各自会排到几天后。这一步不写数据库。
+3. 学习者自评“忘了、困难、记得、简单”，`POST /reviews/{cardId}/rating` 提交 `rating`（`again`、`hard`、`good`、`easy`）、答案和 `reviewCount`。
+4. 后端用 FSRS 算出新的记忆稳定度、难度和下次日期，写回 `review_cards`，并在 `review_logs` 记一行。忘了的第二天再来，最长间隔 365 天。
+5. `reviewCount` 是取卡片时的复习次数。更新时一并比较，同一张卡片在两个页面里同时提交，只有一次生效，另一次返回 `REVIEW_ALREADY_DONE`。
+
+生词的花有四个阶段，按稳定度（还有九成把握记得的天数）划分：不到 3 天刚发芽，3 天长叶，10 天有花苞，30 天开花。

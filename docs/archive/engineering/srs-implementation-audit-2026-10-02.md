@@ -27,7 +27,7 @@
 
 ### 2.1 完成操作没有形成完整的权威提交
 
-证据：[InstanceApplicationService](../../backend/src/main/java/com/aiworldengine/modules/instance/application/InstanceApplicationService.java) 的 `markInstanceCompleted`，以及 [TruthRepository](../../backend/src/main/java/com/aiworldengine/modules/instance/infrastructure/MyBatisInstanceTruthRepository.java)。
+证据：[InstanceApplicationService](../../../backend/src/main/java/com/aiworldengine/modules/instance/application/InstanceApplicationService.java) 的 `markInstanceCompleted`，以及 [TruthRepository](../../../backend/src/main/java/com/aiworldengine/modules/instance/infrastructure/MyBatisInstanceTruthRepository.java)。
 
 完成操作直接修改生命周期和快照：没有写入完成事件，快照版本号原值写回，且忽略快照条件更新的影响行数。普通互动提交虽然有事务和版本检查，但事务内没有重新保护生命周期。
 
@@ -39,7 +39,7 @@
 
 ### 2.2 “最近历史”实际读取最早历史
 
-证据：[CommittedEventMapper](../../backend/src/main/java/com/aiworldengine/modules/instance/infrastructure/CommittedEventMapper.java)、[WorldRuntime](../../backend/src/main/java/com/aiworldengine/modules/runtime/domain/WorldRuntime.java)。
+证据：[CommittedEventMapper](../../../backend/src/main/java/com/aiworldengine/modules/instance/infrastructure/CommittedEventMapper.java)、[WorldRuntime](../../../backend/src/main/java/com/aiworldengine/modules/runtime/domain/WorldRuntime.java)。
 
 查询使用 `ORDER BY sequence_no ASC LIMIT n`。用于 AI 上下文时得到最早 10 条，实例页面读取最早 50 条，反馈及收尾计数最多读取最早 200 条。长对话会漏掉近期信息，页面恢复不完整，不同位置的收尾计数也可能不同。
 
@@ -49,7 +49,7 @@
 
 ### 2.3 Proposal 校验还不足以保证合法状态变化
 
-证据：[ProposalValidator](../../backend/src/main/java/com/aiworldengine/modules/runtime/domain/ProposalValidator.java)。
+证据：[ProposalValidator](../../../backend/src/main/java/com/aiworldengine/modules/runtime/domain/ProposalValidator.java)。
 
 已有 JSON、任务键、完成状态检查，但 `facts` 缺少字段及类型限制；任务整数值可被转换为布尔值；部分错误结构会被忽略；任务完成标记可回退。情景 `rules_json` 没有形成确定性的校验约束。附加提示还可能在 Commit 后转换为列表时才报错，造成“已提交但客户端收到失败”。
 
@@ -59,7 +59,7 @@
 
 ### 2.4 版本绑定存在，但种子脚本可修改旧版本
 
-证据：[data.sql](../../backend/src/main/resources/db/data.sql)。实例锁定 `scenario_version_id`，但重复导入脚本会更新既有版本的 `opening_text`、`completion_rules_json`，并重置情景当前版本指针。
+证据：[data.sql](../../../backend/src/main/resources/db/data.sql)。实例锁定 `scenario_version_id`，但重复导入脚本会更新既有版本的 `opening_text`、`completion_rules_json`，并重置情景当前版本指针。
 
 建议已使用版本保持不可变，内容变更创建新版本；重复初始化不覆盖旧规则，也不重置已经维护过的当前版本。现有绑定模型保留。
 
@@ -67,7 +67,7 @@
 
 ### 2.5 停用账号、配置与日志边界未闭合
 
-证据：[JWT 过滤器](../../backend/src/main/java/com/aiworldengine/shared/security/JwtAuthenticationFilter.java)、[安全配置](../../backend/src/main/java/com/aiworldengine/shared/security/SecurityConfig.java)、[模型客户端](../../backend/src/main/java/com/aiworldengine/modules/ai/infrastructure/OpenAiCompatibleChatClient.java)。
+证据：[JWT 过滤器](../../../backend/src/main/java/com/aiworldengine/shared/security/JwtAuthenticationFilter.java)、[安全配置](../../../backend/src/main/java/com/aiworldengine/shared/security/SecurityConfig.java)、[模型客户端](../../../backend/src/main/java/com/aiworldengine/modules/ai/infrastructure/OpenAiCompatibleChatClient.java)。
 
 登录检查账号状态，但后续 JWT 请求不重新检查数据库停用状态，已有有效 Token 仍可继续操作。管理功能的角色鉴权尚未实现。
 
@@ -77,7 +77,7 @@
 
 ### 2.6 重试和反馈失败恢复还需补齐
 
-证据：[WorldRuntime](../../backend/src/main/java/com/aiworldengine/modules/runtime/domain/WorldRuntime.java)、[InteractionView](../../frontend/src/views/learner/InteractionView.vue)、[反馈服务](../../backend/src/main/java/com/aiworldengine/modules/instance/application/feedback/LearningFeedbackService.java)。
+证据：[WorldRuntime](../../../backend/src/main/java/com/aiworldengine/modules/runtime/domain/WorldRuntime.java)、[InteractionView](../../../frontend/src/views/learner/InteractionView.vue)、[反馈服务](../../../backend/src/main/java/com/aiworldengine/modules/instance/application/feedback/LearningFeedbackService.java)。
 
 服务端有 clientTurnKey 和唯一约束，但前端每次发送生成新键；请求已经提交、响应丢失后，手动再发可能成为新回合。提交处只处理部分异常，其他数据库故障可能留下 processing 回合。失败回合重开与并发幂等仍缺少数据库级验证。
 

@@ -27,6 +27,7 @@ class StudyFlowTest {
     @Autowired JdbcTemplate db;
     @Autowired JwtTokenService tokens;
     private static final String SPRING = "$.data[0].islands[0].steps";
+    private static final String WINTER = "$.data[0].islands[3].steps";
     String user;
     String admin;
 
@@ -44,7 +45,7 @@ class StudyFlowTest {
                 CREATE TABLE study_chapters(id BIGINT PRIMARY KEY AUTO_INCREMENT, title VARCHAR(20), position INT, revision INT DEFAULT 1);
                 CREATE TABLE study_islands(id BIGINT PRIMARY KEY AUTO_INCREMENT, chapter_id BIGINT, season VARCHAR(6), title VARCHAR(20));
                 CREATE TABLE study_places(scenario_id BIGINT PRIMARY KEY, island_id BIGINT, plot INT, UNIQUE(island_id, plot));
-                CREATE TABLE scenarios(id BIGINT,title VARCHAR,publish_status VARCHAR,current_version_id BIGINT,place VARCHAR);
+                CREATE TABLE scenarios(id BIGINT,title VARCHAR,publish_status VARCHAR,current_version_id BIGINT,place VARCHAR, room VARCHAR(16), owner_id BIGINT, idea VARCHAR(200));
                 CREATE TABLE scenario_prep_items(scenario_id BIGINT);
                 INSERT INTO scenario_prep_items VALUES(10);
                 CREATE TABLE scenario_versions(id BIGINT, communication_goal VARCHAR, rules_json VARCHAR);
@@ -54,7 +55,7 @@ class StudyFlowTest {
                 INSERT INTO study_islands(chapter_id, season, title) VALUES(1,'spring','湖畔绿野'),(1,'summer','椰风海湾'),
                     (1,'autumn','红叶山谷'),(1,'winter','雪原小镇');
                 INSERT INTO study_places VALUES(10,1,2),(20,1,5);
-                INSERT INTO scenarios VALUES(10,'Hotel','published',11,'hotel'),(20,'Cafe','published',22,'coffee'),
+                INSERT INTO scenarios(id, title, publish_status, current_version_id, place) VALUES(10,'Hotel','published',11,'hotel'),(20,'Cafe','published',22,'coffee'),
                     (30,'Debate','published',33,'library'),(40,'Draft','draft',44,'house');
                 INSERT INTO scenario_versions VALUES(11,'Check in',
                   '{"mustStayInRole":true,"taskLabels":[{"key":"name","label":"报姓名"},{"key":"key","label":"拿房卡"}]}'),(22,'Order','{}'),(33,'Argue','{}'),(44,'Plan','{}');
@@ -130,16 +131,33 @@ class StudyFlowTest {
     }
 
     @Test
-    void everyIslandUnlocksOnItsOwnAlongTheRoad() throws Exception {
+    void theHousesOfAChapterFollowEachOtherAlongTheRoad() throws Exception {
         map().andExpect(jsonPath("$.data[0].title").value("启程"))
                 .andExpect(jsonPath("$.data[0].islands[*].season", contains("spring", "summer", "autumn", "winter")))
                 .andExpect(jsonPath(SPRING + "[*].plot", contains(2, 5)))
                 .andExpect(jsonPath(SPRING + "[*].number", contains(1, 2)))
-                .andExpect(jsonPath(SPRING + "[*].status", contains("ready", "locked")));
+                .andExpect(jsonPath(SPRING + "[*].status", contains("ready", "ready")));
         save(1, chapter(1, "启程", house(6, 10) + "," + house(3, 20), "", "", house(4, 30))).andExpect(status().isOk());
         map().andExpect(jsonPath(SPRING + "[*].scenarioId", contains(20, 10)))
-                .andExpect(jsonPath(SPRING + "[*].status", contains("ready", "locked")))
-                .andExpect(jsonPath("$.data[0].islands[3].steps[*].status", contains("ready")));
+                .andExpect(jsonPath(SPRING + "[*].status", contains("ready", "ready")))
+                .andExpect(jsonPath(WINTER + "[*].status", contains("locked")));
+        // The first house alone does not open the third one.
+        db.update("INSERT INTO learning_instances VALUES(18,1,20,22,'completed',TRUE,'A2')");
+        map().andExpect(jsonPath(WINTER + "[*].status", contains("locked")));
+        db.update("INSERT INTO learning_instances VALUES(19,1,10,11,'completed',TRUE,'A2')");
+        map().andExpect(jsonPath(WINTER + "[*].status", contains("ready")))
+                .andExpect(jsonPath(WINTER + "[0].number").value(1));
+    }
+
+    @Test
+    void aChapterWithoutSpringBeginsOnItsNextIslandAndEveryChapterBeginsOpen() throws Exception {
+        save(1, chapter(1, "启程", "", house(1, 10), house(2, 20)), chapter(null, "归航", house(5, 30)))
+                .andExpect(status().isOk());
+        map().andExpect(jsonPath("$.data[0].islands[*].steps[*].status", contains("ready", "locked")))
+                .andExpect(jsonPath("$.data[1].islands[*].steps[*].status", contains("ready")));
+        // Begun while the house stood elsewhere
+        db.update("INSERT INTO learning_instances VALUES(18,1,20,22,'paused',NULL,'B1')");
+        map().andExpect(jsonPath("$.data[0].islands[2].steps[0].status").value("started"));
     }
 
     @Test
@@ -198,16 +216,17 @@ class StudyFlowTest {
     void theNextHouseOpensOnlyAfterTheOneBeforeWasPassed() throws Exception {
         mvc.perform(get("/api/v1/admin/study-map").header("Authorization", user)).andExpect(status().isForbidden());
         map().andExpect(jsonPath(SPRING + "[*].hasPrep", contains(true, false)));
+        save(1, chapter(1, "启程", house(2, 10), house(5, 20))).andExpect(status().isOk());
         mvc.perform(post("/api/v1/study-map/20").header("Authorization", user))
                 .andExpect(jsonPath("$.error.code").value("STEP_LOCKED"));
         mvc.perform(post("/api/v1/study-map/30").header("Authorization", user))
                 .andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
         // Finished with too much help: the level can be tried again and the next one stays locked.
         db.update("INSERT INTO learning_instances VALUES(16,1,10,11,'completed',FALSE,'A2')");
-        map().andExpect(jsonPath(SPRING + "[*].status", contains("ready", "locked")));
+        map().andExpect(jsonPath("$.data[0].islands[*].steps[*].status", contains("ready", "locked")));
         db.update("INSERT INTO learning_instances VALUES(18,1,10,11,'completed',TRUE,'A2'),(19,1,10,11,'completed',FALSE,'B2')");
         map().andExpect(jsonPath(SPRING + "[0].instanceId").value(18))
                 .andExpect(jsonPath(SPRING + "[0].passedLevels", contains("A2")))
-                .andExpect(jsonPath(SPRING + "[1].status").value("ready"));
+                .andExpect(jsonPath("$.data[0].islands[1].steps[0].status").value("ready"));
     }
 }

@@ -59,8 +59,8 @@ class SignUpAndResetFlowTest {
         db.execute("DROP ALL OBJECTS");
         db.execute("""
                 CREATE TABLE users(id BIGINT PRIMARY KEY AUTO_INCREMENT, username VARCHAR(64) UNIQUE, email VARCHAR(128) UNIQUE,
-                    password_hash VARCHAR(100), role VARCHAR(32), status VARCHAR(32), stamp VARCHAR(16) DEFAULT 'meadow',
-                    daily_turns INT DEFAULT 10, daily_reviews INT DEFAULT 15, token_version INT DEFAULT 0,
+                    password_hash VARCHAR(100), role VARCHAR(32), status VARCHAR(32), stamp VARCHAR(16) DEFAULT 'sail',
+                    daily_turns INT DEFAULT 10, daily_reviews INT DEFAULT 15, toured BOOLEAN DEFAULT FALSE, start_level VARCHAR(2), token_version INT DEFAULT 0,
                     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP)
                 """);
         db.execute("CREATE TABLE system_settings(name VARCHAR(32) PRIMARY KEY, setting_value VARCHAR(100))");

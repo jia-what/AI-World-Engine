@@ -120,6 +120,8 @@ learning_instances ──────── n:1 ── scenario_versions ── 
 | `status` | `active` / `disabled` |
 | `stamp` | 当头像用的邮票名称 |
 | `daily_turns` / `daily_reviews` | 每天的对话和复习目标，默认 10 轮、15 项 |
+| `toured` | 新人引导是否已经结束（看完或跳过） |
+| `start_level` | 引导里选的难度，可空。没做过水平测试时用作对话的默认难度 |
 | `token_version` | 修改密码时加一，使之前签发的令牌失效 |
 | `created_at` / `updated_at` | 时间戳 |
 
@@ -133,11 +135,15 @@ learning_instances ──────── n:1 ── scenario_versions ── 
 | `summary` | 简介 |
 | `difficulty` | 难度 |
 | `topic` | 主题（如 hotel / interview） |
+| `place` / `room` | 地图上的建筑、对话时的室内画面。`room` 为空时用建筑自带的画面 |
 | `focus` | 重点练哪一项：`grammar` / `words` / `tone`，可空。用于推荐下一关 |
 | `publish_status` | `draft` / `published` / `disabled` |
 | `current_version_id` | 当前发布版本（可空；FK → scenario_versions，注意创建顺序） |
 | `created_by` | 管理员用户 ID |
+| `owner_id` / `idea` | 学习者自建情景的主人和当时写的那句话。预置和管理员建的情景这两项为空 |
 | `created_at` / `updated_at` | 时间戳 |
+
+新人引导和自建情景的字段，现有库执行 [体验迁移](../../../backend/src/main/resources/db/migrations/20270106-experience.sql)，再执行 [对话画面迁移](../../../backend/src/main/resources/db/migrations/20270107-rooms.sql)。
 
 说明：`current_version_id` 仅表示“新实例应使用哪个版本”，旧实例不读此字段。
 
@@ -281,7 +287,7 @@ learning_instances ──────── n:1 ── scenario_versions ── 
 | `error_type` | 错误类型，如 `tense`、`article`；没有改动或旧记录为空 |
 | `explanation`、`source` | 修改说明（最多 1000 字符）与模型来源（`llm` 或 `mock`） |
 
-模型返回有效结果后一次写入该表。按 `(user_id, id)` 索引倒序分页读取历史。学习统计可直接按 `user_id` 聚合。新库执行 [schema.sql](../../backend/src/main/resources/db/schema.sql)，现有库执行 [独立纠错迁移](../../backend/src/main/resources/db/migrations/20261126-sentence-corrections.sql)。对话小结里要改的句子也写入该表。
+模型返回有效结果后一次写入该表。按 `(user_id, id)` 索引倒序分页读取历史。学习统计可直接按 `user_id` 聚合。新库执行 [schema.sql](../../../backend/src/main/resources/db/schema.sql)，现有库执行 [独立纠错迁移](../../../backend/src/main/resources/db/migrations/20261126-sentence-corrections.sql)。对话小结里要改的句子也写入该表。
 
 ### 5.11 `learning_scores`
 
@@ -292,7 +298,7 @@ learning_instances ──────── n:1 ── scenario_versions ── 
 | `stars` | 1 到 5 |
 | `reason` | 打分理由（最多 200 字符） |
 
-主键是 `(instance_id, skill)`，一次对话最多四行。单独成表是为了按项目求平均，学习分析和推荐下一关都要用。现有库执行 [评分迁移](../../backend/src/main/resources/db/migrations/20270104-scores.sql)。
+主键是 `(instance_id, skill)`，一次对话最多四行。单独成表是为了按项目求平均，学习分析和推荐下一关都要用。现有库执行 [评分迁移](../../../backend/src/main/resources/db/migrations/20270104-scores.sql)。
 
 ### 5.12 后台管理的表
 
@@ -303,7 +309,7 @@ learning_instances ──────── n:1 ── scenario_versions ── 
 | `notices` | `title`、`body`、`pinned`、`starts_at`、`ends_at` | 公告。`body` 是段落的 JSON，`ends_at` 为空表示一直显示 |
 | `notice_reads` | `notice_id` FK、`user_id` FK、`read_at` | 主键是 `(notice_id, user_id)`，记录谁看过，用来决定是否弹出 |
 
-水平测试的 `level_passages` 增加 `active`，短文可以和单题一样停用。现有库执行 [后台管理迁移](../../backend/src/main/resources/db/migrations/20270105-administration.sql)。
+水平测试的 `level_passages` 增加 `active`，短文可以和单题一样停用。现有库执行 [后台管理迁移](../../../backend/src/main/resources/db/migrations/20270105-administration.sql)。
 
 ## 6. InstanceState / Event 存储策略
 

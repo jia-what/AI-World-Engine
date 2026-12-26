@@ -38,8 +38,8 @@ class AnalyticsFlowTest {
         db.execute("DROP ALL OBJECTS");
         db.execute("""
                 CREATE TABLE users(id BIGINT PRIMARY KEY, role VARCHAR(16), status VARCHAR(16), created_at DATETIME, daily_turns INT DEFAULT 10, daily_reviews INT DEFAULT 15, token_version INT DEFAULT 0);
-                CREATE TABLE scenarios(id BIGINT PRIMARY KEY, title VARCHAR(128), difficulty VARCHAR(2), publish_status VARCHAR(32), place VARCHAR(16));
-                INSERT INTO scenarios VALUES(1,'Hotel','A2','published','hotel'),(2,'Cafe','A1','draft','coffee');
+                CREATE TABLE scenarios(id BIGINT PRIMARY KEY, title VARCHAR(128), difficulty VARCHAR(2), publish_status VARCHAR(32), place VARCHAR(16), room VARCHAR(16), owner_id BIGINT, idea VARCHAR(200));
+                INSERT INTO scenarios(id, title, difficulty, publish_status, place) VALUES(1,'Hotel','A2','published','hotel'),(2,'Cafe','A1','draft','coffee');
                 CREATE TABLE learning_instances(id BIGINT PRIMARY KEY, user_id BIGINT, scenario_id BIGINT,
                     lifecycle_status VARCHAR(32), started_at DATETIME, passed BOOLEAN, level VARCHAR(2));
                 CREATE TABLE interaction_turns(instance_id BIGINT, user_id BIGINT, status VARCHAR(32), created_at DATETIME);

@@ -66,6 +66,7 @@ dist/
 docs/reviews/*.doc
 docs/reviews/*.docx
 docs/reviews/*.pdf
+/docs/thesis/
 output/
 _migration/
 .codex-attachments/
