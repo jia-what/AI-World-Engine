@@ -1,6 +1,6 @@
 <template>
   <div class="toon scene">
-    <img class="back" :src="picture(room)" alt="" draggable="false" :style="{ objectPosition: focus }" />
+    <LivePicture class="back" :name="room" :style="{ objectPosition: focus }" />
     <div class="body">
       <header>
         <h1>{{ title }}</h1>
@@ -13,13 +13,11 @@
 </template>
 
 <script setup lang="ts">
-import { picture } from './pictures'
-import { useToonStyle } from './toon'
+import LivePicture from './LivePicture.vue'
 import TravelBars from './TravelBars.vue'
 
 /** A page with a painted room behind it. `focus` is the part of the picture that stays in view on narrow screens. */
 withDefaults(defineProps<{ room: string; title: string; lead?: string; focus?: string }>(), { lead: '', focus: '50% 50%' })
-useToonStyle()
 </script>
 
 <style scoped>

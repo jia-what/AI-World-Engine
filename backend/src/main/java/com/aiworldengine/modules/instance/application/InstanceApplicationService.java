@@ -69,7 +69,8 @@ public class InstanceApplicationService {
     public Map<String, Object> create(Long scenarioId, String level) {
         Long userId = SecurityUtils.currentUser().getUserId();
         Map<String, Object> bundle = this.scenarioMapper.findCurrentVersionBundle(scenarioId);
-        if (bundle == null || bundle.isEmpty()) {
+        Object owner = bundle == null ? null : bundle.get("ownerId");
+        if (bundle == null || bundle.isEmpty() || owner != null && ((Number) owner).longValue() != userId) {
             throw new BusinessException("NOT_FOUND", "\u60c5\u666f\u4e0d\u5b58\u5728");
         }
         if (!"published".equals(String.valueOf(bundle.get("publishStatus")))) {
@@ -153,6 +154,7 @@ public class InstanceApplicationService {
         data.put("scenarioId", instance.getScenarioId());
         data.put("title", version == null ? null : version.get("title"));
         data.put("place", version == null ? null : version.get("place"));
+        data.put("room", version == null ? null : version.get("room"));
         data.put("level", instance.getLevel());
         data.put("lifecycleStatus", instance.getLifecycleStatus());
         data.put("passed", instance.getPassed());
@@ -246,7 +248,10 @@ public class InstanceApplicationService {
     public Map<String, Object> complete(Long instanceId) {
         Long userId = SecurityUtils.currentUser().getUserId();
         this.worldRuntime.complete(instanceId, userId);
-        return retryFeedback(instanceId);
+        // The very first summary explains what happens to the corrected sentences.
+        Map<String, Object> data = new LinkedHashMap<>(retryFeedback(instanceId));
+        data.put("first", learningInstanceMapper.countByUser(userId, "completed") == 1);
+        return data;
     }
 
     public Map<String, Object> retryFeedback(Long instanceId) {

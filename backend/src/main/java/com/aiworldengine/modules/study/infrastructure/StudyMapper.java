@@ -28,14 +28,14 @@ public interface StudyMapper {
 
     record HouseRow(long islandId, int plot, long scenarioId, String title, String goal,
                     Long completedId, Long currentId, boolean hasPrep, String place, String rules,
-                    String progress, String level, String passedLevels, String focus) {}
+                    String progress, String level, String passedLevels, String focus, String room) {}
 
     /** Houses the learner can see. Only an attempt of the current version is gone on with. */
     @Select("""
             SELECT h.island_id, h.plot, s.id AS scenario_id, s.title, v.communication_goal AS goal,
                    a.completed_id, a.current_id,
                    EXISTS(SELECT 1 FROM scenario_prep_items m WHERE m.scenario_id=s.id) AS has_prep,
-                   s.place, v.rules_json AS rules, i.task_progress_json AS progress, c.level, a.passed_levels, s.focus
+                   s.place, v.rules_json AS rules, i.task_progress_json AS progress, c.level, a.passed_levels, s.focus, s.room
             FROM study_places h JOIN scenarios s ON s.id=h.scenario_id AND s.publish_status='published'
             JOIN scenario_versions v ON v.id=s.current_version_id
             LEFT JOIN (
@@ -87,7 +87,7 @@ public interface StudyMapper {
 
     @Select("""
             SELECT s.id, s.title, s.place FROM scenarios s
-            WHERE s.publish_status='published' AND s.current_version_id IS NOT NULL
+            WHERE s.publish_status='published' AND s.current_version_id IS NOT NULL AND s.owner_id IS NULL
               AND NOT EXISTS (SELECT 1 FROM study_places h WHERE h.scenario_id=s.id)
             ORDER BY s.id DESC
             """)

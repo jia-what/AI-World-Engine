@@ -5,13 +5,23 @@
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"}}</script>
 <script type="module">
 import * as E from './engine.js'
-import { room, street } from './rooms.js'
+import { room, rooms, street } from './rooms.js'
 import { gate } from './pages.js'
+import './halls.js'
+import './interiors.js'
+import { outside } from './outside.js'
+import { inside } from './inn.js'
+import { motion } from './motion.js'
 /** await go('coffee', 2400, 1350): one room with a soft bloom around each lamp, saved as r-coffee. */
+const styleOf = (name) => (name === 'restaurant' ? inside : name === 'directions' ? street : name === 'gate' ? gate : outside[name] ?? room(name))
 window.go = async (name, W = 2400, H = 1350, ss = 2, dome = 40, tag = '') => {
-  const t = performance.now(), s = name === 'directions' ? street(W, H) : name === 'gate' ? gate(W, H) : room(name)(W, H), cv = await E.shoot({ ...s, ss, dome }), g = cv.getContext('2d'); g.globalCompositeOperation = 'screen'
+  const t = performance.now(), s = styleOf(name)(W, H), cv = await E.shoot({ ...s, ss, dome }), g = cv.getContext('2d'); g.globalCompositeOperation = 'screen'
   for (const [x, y, r, c] of s.nodes.glow) { const X = (x / 100) * W, Y = (y / 100) * H, R = (r / 100) * H, l = g.createRadialGradient(X, Y, 0, X, Y, R); l.addColorStop(0, c + 'a0'); l.addColorStop(0.18, c + '48'); l.addColorStop(0.5, c + '16'); l.addColorStop(1, c + '00'); g.fillStyle = l; g.fillRect(X - R, Y - R, 2 * R, 2 * R) }
   g.globalCompositeOperation = 'source-over'; return { size: await E.save('r-' + name + tag, cv, 0.86), ms: Math.round(performance.now() - t) }
 }
+/** await draw(['camp', 'park']): small and quick, to look at first. */
+window.draw = async (list, W = 1200, H = 676, ss = 2, dome = 16) => { window.log = []; for (const n of list) { try { log.push([n, (await go(n, W, H, ss, dome)).ms]) } catch (e) { log.push([n, String(e.stack).slice(0, 400)]) } } log.push('done') }
+// What moves in every room and outside, for motion.py
+window.motions = async (names = ['restaurant', 'directions', 'gate', ...Object.keys(rooms), ...Object.keys(outside)]) => { window.log = []; for (const n of names) { try { await motion(styleOf(n), 640, 360, 'room-' + n, outside[n] || n === 'gate' || n === 'directions' ? 16 : 10); log.push(n) } catch (e) { log.push(n + ' ' + e) } } return log }
 window.ready = true
 </script>

@@ -20,7 +20,7 @@
       <img v-for="(cloud, i) in FAR" :key="i" class="cloud" :src="picture(cloud.name)" alt="" draggable="false" :style="cloud.style" />
     </div>
     <div class="layer" aria-hidden="true">
-      <img class="meadow" :src="picture('landA0')" alt="" draggable="false" />
+      <LivePicture class="meadow" name="landA0" />
       <img v-for="isle in ISLES" :key="isle.name" class="isle" :src="picture(isle.name)" alt="" draggable="false" :style="{ '--at': `${isle.at * STEP}vh` }" />
     </div>
     <div class="balloon" :class="{ aside: !paper }" aria-hidden="true">
@@ -170,9 +170,9 @@ import { abandonLevelTest, getLevelOverview, startLevelTest, submitLevelStage, t
 import { useAuthStore } from '../../stores/auth'
 import { canSpeakEnglish, speakDialogue, stopSpeaking } from '../../utils/speech'
 import { SPEED } from '../../world/difficulty'
+import LivePicture from '../../world/LivePicture.vue'
 import { loadPictures, picture } from '../../world/pictures'
 import ToonIcon from '../../world/ToonIcon.vue'
-import { useToonStyle } from '../../world/toon'
 import TravelBars from '../../world/TravelBars.vue'
 import LevelText from './LevelText.vue'
 import TestKeys from './TestKeys.vue'
@@ -205,7 +205,6 @@ const AURORA = [[34, 5, 0], [47, 4, 2]].map(([base, swing, shift]) => Array.from
   return { x: x.toFixed(2), y: (y - height).toFixed(2), width: 2.1, height: height.toFixed(2), opacity: (0.42 + 0.3 * Math.sin(i * 1.7 + shift) + 0.15 * Math.sin(i * 0.31)).toFixed(2) }
 }))
 
-useToonStyle()
 const auth = useAuthStore()
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 

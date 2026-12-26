@@ -11,7 +11,10 @@
 
 <script setup lang="ts">
 import { useRoute } from 'vue-router'
+import { startCheckIn } from './world/checkin'
 import TravelBars from './world/TravelBars.vue'
+
+startCheckIn()
 
 // Pages that fill the window show their own scene and place the navigation in it themselves.
 const route = useRoute()

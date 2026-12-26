@@ -11,6 +11,7 @@ import jakarta.validation.constraints.*;
 import java.time.*;
 import java.util.*;
 import java.util.stream.Collectors;
+import java.util.stream.IntStream;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -54,17 +55,18 @@ public class StudyService {
     static final List<String> SEASONS = List.of("spring", "summer", "autumn", "winter");
 
     /**
-     * @param number       place in the order of unlocking on this island
+     * @param number       place in the order of unlocking on this island; the islands of a chapter follow each other
      * @param plot         where the house stands on the island, 1 to 6 along the road
      * @param instanceId   the practice in progress, or the last passed one when the step is done
      * @param runningId    the practice in progress; a passed step may have one at another difficulty
      * @param level        the difficulty of the practice in progress
      * @param passedLevels the difficulties this scenario was passed at
      * @param focus        what it trains most: grammar, words or tone; null when nobody has decided
+     * @param room         picture behind the conversation, null for the one of the building
      */
     public record Step(int number, int plot, long scenarioId, String title, String goal, String status, Long instanceId,
                        boolean hasPrep, String place, List<Task> tasks, Long runningId, String level,
-                       List<String> passedLevels, String focus) {}
+                       List<String> passedLevels, String focus, String room) {}
     public record Task(String label, boolean done) {}
     public record Island(String season, String title, List<Step> steps) {}
     public record Chapter(long id, String title, List<Island> islands) {}
@@ -80,24 +82,40 @@ public class StudyService {
         return result;
     }
 
-    /** On every island the first house is open, each other one after the house before it has been passed. */
-    private List<Step> steps(List<StudyMapper.HouseRow> rows) {
-        var steps = new ArrayList<Step>();
-        boolean locked = false;
-        for (var row : rows) {
-            String status = row.completedId() != null ? "done" : locked ? "locked" :
-                    row.currentId() == null ? "ready" : "started";
-            boolean running = !"locked".equals(status) && row.currentId() != null
-                    && (row.completedId() == null || row.currentId() > row.completedId());
-            steps.add(new Step(steps.size() + 1, row.plot(), row.scenarioId(), row.title(), row.goal(), status,
-                    "done".equals(status) ? row.completedId() : "started".equals(status) ? row.currentId() : null,
-                    row.hasPrep(), row.place(), tasks(row, status),
-                    running ? row.currentId() : null, running ? row.level() : null,
-                    row.passedLevels() == null ? List.of() : Arrays.stream(row.passedLevels().split(",")).sorted().toList(),
-                    row.focus()));
-            if (row.completedId() == null) locked = true;
+    /** How many houses are open from the beginning on the first island of a chapter that has any. */
+    private static final int OPEN_AT_FIRST = 2;
+
+    /**
+     * The houses of a chapter in order, from island to island. Each one opens when the house before it has been passed,
+     * also when that one stands on the island before. A practice that was begun stays open wherever the house is moved to.
+     */
+    private List<List<Step>> steps(List<List<StudyMapper.HouseRow>> chapter) {
+        var result = new ArrayList<List<Step>>();
+        // Of the house before; the first houses do not need one.
+        boolean passed = false;
+        boolean begun = false;
+        for (var rows : chapter) {
+            var steps = new ArrayList<Step>();
+            for (var row : rows) {
+                boolean open = passed || !begun && steps.size() < OPEN_AT_FIRST;
+                steps.add(step(row, steps.size() + 1, open));
+                passed = row.completedId() != null;
+            }
+            begun |= !rows.isEmpty();
+            result.add(steps);
         }
-        return steps;
+        return result;
+    }
+
+    private Step step(StudyMapper.HouseRow row, int number, boolean open) {
+        String status = row.completedId() != null ? "done" : row.currentId() != null ? "started" : open ? "ready" : "locked";
+        boolean running = row.currentId() != null && (row.completedId() == null || row.currentId() > row.completedId());
+        return new Step(number, row.plot(), row.scenarioId(), row.title(), row.goal(), status,
+                "done".equals(status) ? row.completedId() : row.currentId(),
+                row.hasPrep(), row.place(), tasks(row, status),
+                running ? row.currentId() : null, running ? row.level() : null,
+                row.passedLevels() == null ? List.of() : Arrays.stream(row.passedLevels().split(",")).sorted().toList(),
+                row.focus(), row.room());
     }
 
     private Collection<List<StudyMapper.IslandRow>> islandsByChapter() {
@@ -112,8 +130,9 @@ public class StudyService {
                 .collect(Collectors.groupingBy(StudyMapper.HouseRow::islandId));
         var result = new ArrayList<Chapter>();
         for (var rows : islandsByChapter()) {
-            var islands = rows.stream().map(row -> new Island(row.season(), row.title(),
-                    steps(houses.getOrDefault(row.id(), List.of())))).toList();
+            var steps = steps(rows.stream().map(row -> houses.getOrDefault(row.id(), List.of())).toList());
+            var islands = IntStream.range(0, rows.size())
+                    .mapToObj(i -> new Island(rows.get(i).season(), rows.get(i).title(), steps.get(i))).toList();
             if (result.isEmpty() || islands.stream().anyMatch(island -> !island.steps().isEmpty())) {
                 result.add(new Chapter(rows.get(0).chapterId(), rows.get(0).chapterTitle(), islands));
             }
@@ -164,7 +183,7 @@ public class StudyService {
 
     private static void requireOpen(Step step) {
         if ("locked".equals(step.status())) {
-            throw new BusinessException("STEP_LOCKED", "这一关还没解锁，先通过同一座岛上前面的关卡");
+            throw new BusinessException("STEP_LOCKED", "这一关还没解锁，先通过它的上一关");
         }
     }
 

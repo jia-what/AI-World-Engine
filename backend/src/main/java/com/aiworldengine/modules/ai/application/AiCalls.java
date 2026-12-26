@@ -29,7 +29,10 @@ public class AiCalls {
     }
 
     /** What the model was asked for */
-    public enum Kind { TURN, FEEDBACK, HINT, CORRECTION, DRAFT }
+    public enum Kind { TURN, FEEDBACK, HINT, CORRECTION, DRAFT, OWN }
+
+    /** The model did answer: it says that it cannot make a conversation of what it was given. */
+    public static final String UNCLEAR = "IDEA_UNCLEAR";
 
     /** Who asks, and in which practice. Outside of one, both numbers are null. */
     public record Caller(long userId, Long instanceId, Long turnId) {
@@ -55,6 +58,11 @@ public class AiCalls {
         }
     }
 
+    /** How many usable answers of this kind the account got today. */
+    public int usedToday(Kind kind, long user) {
+        return mapper.countKind(user, kind.name().toLowerCase(Locale.ROOT), LocalDate.now(ZONE));
+    }
+
     private void checkLimit(long user) {
         int limit;
         int used;
@@ -74,7 +82,7 @@ public class AiCalls {
     private void record(Kind kind, Caller caller, int latency, TokenCount tokens, String error) {
         try {
             mapper.insert(new AiCallMapper.Call(caller.userId(), kind.name().toLowerCase(Locale.ROOT), caller.instanceId(),
-                    caller.turnId(), properties.getProvider(), error == null ? "success" : "failed", latency,
+                    caller.turnId(), properties.getProvider(), error == null || UNCLEAR.equals(error) ? "success" : "failed", latency,
                     tokens.prompt(), tokens.completion(), error));
         } catch (RuntimeException unavailable) {
             log.warn("AI call could not be written down: {}", unavailable.getClass().getSimpleName());

@@ -46,7 +46,7 @@
             <el-button @click="drop">放回去</el-button>
           </template>
           <p v-else-if="closed.length">「{{ closed.join('」「') }}」已经下架，学习者看不到，位置还留着。</p>
-          <p v-else>拖动房子换位置，可以跨岛{{ chapters.length > 1 ? '，拖到边上的箭头会翻到别的章节' : '' }}。数字是每座岛自己的解锁顺序，点名字可以改名。</p>
+          <p v-else>拖动房子换位置，可以跨岛{{ chapters.length > 1 ? '，拖到边上的箭头会翻到别的章节' : '' }}。数字是岛上的先后。整章从春到冬按顺序解锁，前两关一开始就开着。点名字可以改名。</p>
         </div>
       </section>
 

@@ -40,7 +40,8 @@ public class UserAccountService {
             throw new BusinessException("NOT_FOUND", "账号不存在");
         }
         return new UserMapper.Profile(profile.userId(), profile.username(), covered(profile.email()), profile.role(),
-                profile.createdAt(), profile.stamp(), profile.dailyTurns(), profile.dailyReviews());
+                profile.createdAt(), profile.stamp(), profile.dailyTurns(), profile.dailyReviews(), profile.toured(),
+                profile.startLevel());
     }
 
     /** At most two characters in front of the @ and the last one: lm***g@example.com */
@@ -57,6 +58,11 @@ public class UserAccountService {
     public UserMapper.Profile updateProfile(String stamp, int dailyTurns, int dailyReviews) {
         mapper.updateProfile(SecurityUtils.currentUser().getUserId(), stamp, dailyTurns, dailyReviews);
         return profile();
+    }
+
+    /** @param level the difficulty chosen in the introduction, or null when it was skipped or a level test decides */
+    public void finishTour(String level) {
+        mapper.finishTour(SecurityUtils.currentUser().getUserId(), level);
     }
 
     public void sendEmailCode(String address) {

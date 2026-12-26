@@ -23,6 +23,19 @@
             </el-option-group>
           </el-select>
         </label>
+        <label>
+          <span>对话画面</span>
+          <LivePicture class="room" :name="roomOf(content.place ?? '', content.room, details?.scenarioId)" />
+          <el-select v-model="content.room" size="large" :disabled="saving" :empty-values="[undefined]" aria-label="对话画面">
+            <el-option label="跟着建筑走" :value="null" />
+            <el-option-group v-for="group in ROOMS" :key="group.label" :label="group.label">
+              <el-option v-for="[key, name] in group.rooms" :key="key" :label="name" :value="key" style="height: 60px">
+                <span class="choice view"><img :src="picture(`card-${key}`)" alt="" loading="lazy" />{{ name }}</span>
+              </el-option>
+            </el-option-group>
+          </el-select>
+          <small>对话时的背景，也是情景明信片的正面。</small>
+        </label>
         <div>
           <LevelPicker v-model="content.difficulty" label="建议难度" :disabled="saving" />
           <p>只是推荐，学习者开始前可以自己选。</p>
@@ -103,8 +116,9 @@
 <script setup lang="ts">
 import { computed, reactive, ref } from 'vue'
 import { saveScenario, type ScenarioDetails, type ScenarioDraft, type ScenarioTask } from '../../api/management'
+import LivePicture from '../../world/LivePicture.vue'
 import { picture } from '../../world/pictures'
-import { placeKey, PLACES } from '../../world/places'
+import { placeKey, PLACES, roomOf, ROOMS } from '../../world/places'
 import { SKILLS } from '../../world/skills'
 import ToonIcon from '../../world/ToonIcon.vue'
 import { BANDS } from './bands'
@@ -118,7 +132,7 @@ const MAX_TASKS = 6
 const MAX_SURPRISES = 3
 const base: ScenarioDraft = {
   versionId: null, title: '', summary: '', difficulty: 'A2', topic: '', background: '', learnerRole: '', aiRole: '',
-  communicationGoal: '', openings: {}, boundary: '', surprises: [], tasks: [], place: null, focus: null,
+  communicationGoal: '', openings: {}, boundary: '', surprises: [], tasks: [], place: null, focus: null, room: null,
 }
 
 const FOCUSES = [['grammar', '讲经过、说清楚'], ['words', '专门的词汇'], ['tone', '客气、有分寸']]
@@ -217,7 +231,10 @@ label { display: grid; align-content: start; gap: 6px }
 label > span { font-weight: 900 }
 .wide { grid-column: 1 / -1 }
 .choice { display: flex; align-items: center; gap: 10px }
-.choice img { width: 32px; height: 32px }
+.choice img { width: 32px; height: 32px; object-fit: cover }
+.view { height: 58px }
+.view img { width: 78px; height: 52px; border: 2px solid var(--ink); border-radius: 6px }
+.house .room { width: 100%; aspect-ratio: 1.6; object-fit: cover; border: 3px solid var(--ink); border-radius: 14px 12px 15px 11px }
 .el-button svg { margin-right: 7px }
 /* The fields grow with their text, so they need neither a handle nor a scrollbar. */
 section :deep(.el-textarea__inner) { resize: none; scrollbar-width: none }

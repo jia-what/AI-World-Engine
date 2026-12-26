@@ -17,7 +17,7 @@
       <nav v-else class="ways" aria-label="选择复习内容">
         <RouterLink class="toon-card way" to="/vocabulary?water=1">
           <span class="window">
-            <span class="view"><img class="room" :src="picture('room-greenhouse')" alt="" /></span>
+            <span class="view"><LivePicture class="room" name="room-greenhouse" /></span>
             <img class="thing plant" :src="plantOf(1, 3)" alt="" /><img class="thing can" :src="picture('can')" alt="" />
           </span>
           <strong>生词</strong><span class="count"><b>{{ summary.words }}</b> 盆待浇水</span>
@@ -25,7 +25,7 @@
         </RouterLink>
         <RouterLink class="toon-card way" to="/review/sentences">
           <span class="window">
-            <span class="view"><img class="room" :src="picture('room-baggage')" alt="" /></span>
+            <span class="view"><LivePicture class="room" name="room-baggage" /></span>
             <img class="thing case" :src="picture('case-a')" alt="" /><img class="thing book" :src="picture('notebook')" alt="" />
           </span>
           <strong>句子</strong><span class="count"><b>{{ summary.sentences }}</b> 句待复习</span>
@@ -41,6 +41,7 @@ import { computed, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { getReviewSummary, type ReviewSummary } from '../../api/review'
 import { plantOf } from '../../world/growth'
+import LivePicture from '../../world/LivePicture.vue'
 import { picture } from '../../world/pictures'
 import ScenePage from '../../world/ScenePage.vue'
 

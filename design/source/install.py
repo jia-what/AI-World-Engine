@@ -2,6 +2,7 @@
 
 In the browser at http://127.0.0.1:5196 first save the coordinates that go('land-…'), go('atlas') and go('atlas-tall')
 return as `nodes` (see design/README.md), then run: python design/source/install.py
+Afterwards run front.py for the trees in front of the road.
 The same pictures at dusk and at night have the coordinates of the day: python design/source/install.py hours
 """
 import json
@@ -35,9 +36,10 @@ def stops(land):
 
 
 def land(season, picture, wind, nodes):
+    # What stands before the road is found by front.py afterwards.
     return {'season': season, 'wind': wind, 'picture': picture,
             'plots': [[x, y, round(h * 0.86, 2)] for x, y, h in nodes['plots']],
-            'stand': stops(nodes), 'way': nodes['way']}
+            'stand': stops(nodes), 'way': [point[:3] for point in nodes['way']], 'front': []}
 
 
 def shrink(name, quality=84, to=None):
@@ -64,8 +66,8 @@ elif __name__ == '__main__':
     old = {entry['picture']: entry for entry in json.loads((WORLD / 'world' / 'lands.json').read_text(encoding='utf-8'))}
     rows = [land('spring', 'land-spring', 'petal', lands['land-spring']),
             land('summer', 'land-summer', 'wave', lands['land-summer']),
-            {'season': 'autumn', **{k: old['landB0'][k] for k in ('wind', 'picture', 'plots', 'stand', 'way')}},
-            {'season': 'winter', **{k: old['landC0'][k] for k in ('wind', 'picture', 'plots', 'stand', 'way')}}]
+            {'season': 'autumn', **{k: old['landB0'][k] for k in ('wind', 'picture', 'plots', 'stand', 'way', 'front')}},
+            {'season': 'winter', **{k: old['landC0'][k] for k in ('wind', 'picture', 'plots', 'stand', 'way', 'front')}}]
     text = '[\n' + ',\n'.join('  ' + json.dumps(row, separators=(',', ':')) for row in rows) + '\n]\n'
     (WORLD / 'world' / 'lands.json').write_text(text, encoding='utf-8', newline='\n')
     text = '{\n' + ',\n'.join(f'  "{k}": ' + json.dumps(v, separators=(',', ':')) for k, v in maps.items()) + '\n}\n'

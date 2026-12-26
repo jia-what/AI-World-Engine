@@ -14,6 +14,8 @@ export const useAuthStore = defineStore('auth', () => {
   const level = ref('')
   /** Difficulty chosen last for a conversation. Until then the level test decides. */
   const practiceLevel = ref('')
+  /** Difficulty chosen in the introduction, for who never took the test. */
+  const startLevel = ref('')
   /** Picture of the learner, see world/stamps.ts. */
   const stamp = ref('')
 
@@ -44,6 +46,7 @@ export const useAuthStore = defineStore('auth', () => {
     role.value = res.data.user.role
     level.value = ''
     practiceLevel.value = ''
+    startLevel.value = ''
     localStorage.setItem(TOKEN_KEY, token.value)
     wear(res.data.user.stamp)
   }
@@ -86,10 +89,11 @@ export const useAuthStore = defineStore('auth', () => {
     role.value = ''
     level.value = ''
     practiceLevel.value = ''
+    startLevel.value = ''
     stamp.value = ''
     localStorage.removeItem(TOKEN_KEY)
     localStorage.removeItem(USER_KEY)
   }
 
-  return { token, username, userId, level, practiceLevel, stamp, isAuthenticated, isAdmin, login, wear, renew, register, logout }
+  return { token, username, userId, level, practiceLevel, startLevel, stamp, isAuthenticated, isAdmin, login, wear, renew, register, logout }
 })

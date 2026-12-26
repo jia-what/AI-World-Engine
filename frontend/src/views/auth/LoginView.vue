@@ -2,7 +2,7 @@
   <div class="toon gate" :class="{ gone: departing }">
     <!-- The country behind the ticket is the first map, so signing in only moves the camera. -->
     <div ref="world" class="world" aria-hidden="true">
-      <img class="land" :src="picture('landA0')" alt="" draggable="false" />
+      <LivePicture class="land" name="landA0" fine />
       <img class="cloud a" :src="picture('cloud-a')" alt="" draggable="false" />
       <img class="cloud b" :src="picture('cloud-b')" alt="" draggable="false" />
       <img class="balloon" :src="picture('balloon')" alt="" draggable="false" />
@@ -74,13 +74,12 @@ import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { signUpOpen } from '../../api/account'
 import { useAuthStore } from '../../stores/auth'
+import LivePicture from '../../world/LivePicture.vue'
 import { passage } from '../../world/passage'
 import { picture } from '../../world/pictures'
 import { PLACES } from '../../world/places'
-import { useToonStyle } from '../../world/toon'
 import CaptchaPicture from './CaptchaPicture.vue'
 
-useToonStyle()
 const auth = useAuthStore()
 const router = useRouter()
 const route = useRoute()

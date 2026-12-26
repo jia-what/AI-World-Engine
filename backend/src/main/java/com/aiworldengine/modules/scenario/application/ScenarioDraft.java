@@ -17,6 +17,7 @@ import java.util.Map;
  * @param surprises small incidents; one of them happens in a practice from B1 on
  * @param place     building on the learner's map; without one the server keeps or assigns it
  * @param focus     what the scenario trains most, for the recommendation; may stay open
+ * @param room      picture behind the conversation; null for the one that belongs to the building
  */
 public record ScenarioDraft(
         Long versionId,
@@ -37,11 +38,16 @@ public record ScenarioDraft(
         @NotNull(message = "请填写任务") @Size(min = 1, max = 6, message = "任务须为 1 到 6 个")
         List<@NotNull(message = "任务不能为空") @Valid Task> tasks,
         @Pattern(regexp = PLACES, message = "地点无效") String place,
-        @Pattern(regexp = FOCUSES, message = "重点无效") String focus
+        @Pattern(regexp = FOCUSES, message = "重点无效") String focus,
+        @Pattern(regexp = ROOMS, message = "室内画面无效") String room
 ) {
     /** At least two characters, one of them a letter or a Chinese character. The form in the browser checks the same. */
     public static final String TITLE = "(?=\\P{L}*\\p{L})\\s*\\S.*\\S\\s*";
     public static final String TITLE_HINT = "名称至少 2 个字，不能全是数字或符号";
+
+    /** One sentence about what happens, for the AI to work from. */
+    public static final String IDEA = "(?s)(?=(\\P{L}*\\p{L}){4})\\s*\\S.{6,}\\S\\s*";
+    public static final String IDEA_HINT = "请用至少 8 个字说说会发生什么";
 
     /** Buildings made for one kind of scenario. The learner's map has a picture for every name listed here. */
     private static final String OWN_PLACES =
@@ -50,12 +56,16 @@ public record ScenarioDraft(
     static final List<String> COMMON_PLACES = List.of("house", "thatch", "cabin", "mill", "row", "market");
     public static final String PLACES = OWN_PLACES + "|house|thatch|cabin|mill|row|market";
 
+    /** Pictures behind the conversation. Must list the same names as ROOMS in places.ts. */
+    public static final String ROOMS = "coffee|directions|hotel|restaurant|airport|clothes|doctor|interview|hall|parlour|shop"
+            + "|tickets|barber|cinema|stars|camp|counter|bazaar|beach|kitchen|club|classroom|workshop|yard|park|trail";
+
     /** The skills a scenario can train; how the tasks were done is judged everywhere. */
     public static final String FOCUSES = "grammar|words|tone";
 
     ScenarioDraft at(String place) {
         return new ScenarioDraft(versionId, title, summary, difficulty, topic, background, learnerRole, aiRole,
-                communicationGoal, openings, boundary, surprises, tasks, place, focus);
+                communicationGoal, openings, boundary, surprises, tasks, place, focus, room);
     }
 
     /** The line for the suggested difficulty, which also stands in for bands without one. */

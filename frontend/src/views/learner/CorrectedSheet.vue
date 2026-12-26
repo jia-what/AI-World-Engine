@@ -32,7 +32,7 @@ const marks = computed(() => markChanges(props.item.originalText, props.item.cor
 ruby { ruby-align: center }
 del { text-decoration: line-through 3px #c9341f }
 .insert del { color: #c9341f; text-decoration: none }
-rt { overflow-wrap: normal; font-family: Fraunces, serif; font-size: 20px; font-style: italic; font-weight: 900; color: #b52d1a }
+rt { overflow-wrap: normal; font-family: 'Fraunces Variable', serif; font-size: 20px; font-style: italic; font-weight: 900; color: #b52d1a }
 h3 { margin: 12px 0 0; font-size: 16px; font-weight: 900; color: var(--soft) }
 h3 :deep(.tag) { margin-left: 6px }
 h3 small { margin-left: 6px; padding: 1px 8px; font-size: 14px; border: 2px solid currentColor; border-radius: 8px }

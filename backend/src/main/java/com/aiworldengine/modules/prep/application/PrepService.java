@@ -59,7 +59,8 @@ public class PrepService {
     /** @param level only what suits this difficulty, or null for everything */
     public LearnerView forLearner(long user, long scenarioId, String level) {
         Scenario scenario = mapper.scenario(scenarioId);
-        if (scenario == null || !"published".equals(scenario.publishStatus())) {
+        if (scenario == null || !"published".equals(scenario.publishStatus())
+                || scenario.ownerId() != null && scenario.ownerId() != user) {
             throw new BusinessException("NOT_FOUND", "情景不存在或未发布");
         }
         return new LearnerView(scenario.id(), scenario.title(), scenario.goal(), mapper.items(scenarioId, user).stream()
@@ -83,18 +84,27 @@ public class PrepService {
         if (mapper.lockScenario(scenarioId) == null) {
             throw notFound();
         }
+        if (mapper.scenario(scenarioId).ownerId() != null) {
+            throw new BusinessException("SCENARIO_PRIVATE", "学习者自建的情景只能查看和下架");
+        }
         if (currentRevision(scenarioId) != revision) {
             throw new BusinessException("CONFLICT", "预习素材已变更，请重新打开再编辑");
         }
-        mapper.saveRevision(scenarioId, revision + 1);
+        store(scenarioId, revision + 1, items);
+        AdminView saved = forAdmin(scenarioId);
+        logs.write(AdminLogs.Action.SCENARIO_PREP, saved.title(), items.size() + " 条素材");
+        return saved;
+    }
+
+    /** @param items already checked, see {@link #usable} */
+    @Transactional
+    public void store(long scenarioId, int revision, List<Item> items) {
+        mapper.saveRevision(scenarioId, revision);
         mapper.clearItems(scenarioId);
         for (int i = 0; i < items.size(); i++) {
             Item item = items.get(i);
             mapper.addItem(scenarioId, i + 1, item.kind(), item.content(), item.meaning(), item.note(), item.band());
         }
-        AdminView saved = forAdmin(scenarioId);
-        logs.write(AdminLogs.Action.SCENARIO_PREP, saved.title(), items.size() + " 条素材");
-        return saved;
     }
 
     private int currentRevision(long scenarioId) {

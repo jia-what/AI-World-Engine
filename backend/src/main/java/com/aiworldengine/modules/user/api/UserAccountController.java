@@ -47,6 +47,12 @@ public class UserAccountController {
                 (String) request.getAttribute("requestId"));
     }
 
+    @PutMapping("/api/v1/users/me/tour")
+    public ApiResponse<Void> finishTour(@Valid @RequestBody TourEnd body, HttpServletRequest request) {
+        service.finishTour(body.level());
+        return ApiResponse.ok(null, (String) request.getAttribute("requestId"));
+    }
+
     @PostMapping("/api/v1/users/me/email-code")
     public ApiResponse<AuthController.Sent> sendEmailCode(@Valid @RequestBody EmailAddress body, HttpServletRequest request) {
         service.sendEmailCode(body.email());
@@ -98,6 +104,9 @@ public class UserAccountController {
         return ApiResponse.ok(null, (String) request.getAttribute("requestId"));
     }
 
+    public record TourEnd(@Pattern(regexp = "A1|A2|B1|B2|C1", message = "难度只能是 A1 到 C1") String level) {
+    }
+
     public record StatusUpdate(
             @NotNull(message = "请选择账号状态") @Pattern(regexp = "active|disabled", message = "账号状态无效") String status
     ) {
@@ -105,7 +114,7 @@ public class UserAccountController {
 
     public record ProfileUpdate(
             @NotNull(message = "请选择邮票")
-            @Pattern(regexp = "meadow|maple|snow|home|greenhouse|balloon|star|aurora", message = "没有这张邮票") String stamp,
+            @Pattern(regexp = "sail|light|bike|tent|scope|palm|castle|case", message = "没有这张邮票") String stamp,
             @NotNull(message = "请填写每天的对话目标") @Min(value = 1, message = "对话目标需为 1–100 轮")
             @Max(value = 100, message = "对话目标需为 1–100 轮") Integer dailyTurns,
             @NotNull(message = "请填写每天的复习目标") @Min(value = 1, message = "复习目标需为 1–100 项")

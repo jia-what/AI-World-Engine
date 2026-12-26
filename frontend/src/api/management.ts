@@ -11,6 +11,10 @@ export type Profile = {
   stamp: string
   dailyTurns: number
   dailyReviews: number
+  /** Has seen or skipped the introduction. Missing while the server is older than this page. */
+  toured?: boolean
+  /** Difficulty chosen in the introduction instead of taking the test */
+  startLevel?: string | null
 }
 
 export type AccountSummary = Pick<Profile, 'userId' | 'username' | 'role' | 'createdAt' | 'stamp'> & {
@@ -49,6 +53,8 @@ export type ScenarioDraft = {
   place: string | null
   /** What it trains most: grammar, words or tone */
   focus?: string | null
+  /** Picture behind the conversation. Without one it is the room of the building. */
+  room?: string | null
 }
 
 export type ScenarioSummary = {
@@ -65,14 +71,20 @@ export type ScenarioSummary = {
   practices: number
   /** It has a place on the big map. */
   onMap: boolean
+  /** Name of the learner who wrote it for themselves */
+  owner?: string | null
 }
-export type ScenarioStatus = 'published' | 'draft' | 'archived'
+/** `own`: what learners have written for themselves. They are in no other group. */
+export type ScenarioStatus = 'published' | 'draft' | 'archived' | 'own'
 
 export type ScenarioDetails = {
   scenarioId: number
   publishStatus: string
   versionNumber: number
   draft: ScenarioDraft
+  owner?: string | null
+  /** The sentence the learner wrote it from */
+  idea?: string | null
 }
 
 /** One page of a list, with the number of rows behind every filter. */
@@ -85,6 +97,11 @@ export async function getProfile() {
 
 export async function updateProfile(changes: Pick<Profile, 'stamp' | 'dailyTurns' | 'dailyReviews'>) {
   return (await http.put<ApiEnvelope<Profile>>('/users/me', changes)).data.data
+}
+
+/** The introduction is over. Without a level the one chosen before stays. */
+export async function finishTour(level: string) {
+  await http.put('/users/me/tour', { level: level || null })
 }
 
 /** Returns the token to go on with: all older ones stop working. */
@@ -152,6 +169,9 @@ export type SystemSettings = {
   /** Goals a new account starts with */
   dailyTurns: number
   dailyReviews: number
+  /** Whether learners may write scenarios for themselves, and how many in a day */
+  ownScenarios: boolean
+  ownDaily: number
 }
 export type SettingsPage = {
   settings: SystemSettings

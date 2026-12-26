@@ -14,6 +14,12 @@
         <label v-if="limited" class="amount">每人每天最多<input v-model.number="limit" class="toon-field" type="number" min="1" max="10000" required />次</label>
         <p>对话一轮、一次提示、一次纠错都各算一次。用完后当天不能再用 AI，第二天恢复。</p>
       </fieldset>
+      <fieldset v-if="form.ownScenarios !== undefined" class="sheet" :disabled="saving">
+        <legend><ToonIcon name="pen" />学习者自建情景</legend>
+        <label class="switch"><input v-model="form.ownScenarios" type="checkbox" role="switch" /><i aria-hidden="true" /><b>{{ form.ownScenarios ? '可以自己写' : '不能写新的' }}</b></label>
+        <label v-if="form.ownScenarios" class="amount">每人每天最多<input v-model.number="form.ownDaily" class="toon-field" type="number" min="1" max="20" required />个</label>
+        <p>{{ form.ownScenarios ? '学习者写一句话，AI 写成只有本人能练的情景。' : '已经写好的还能继续练。' }}在“情景管理”的“学习者自建”里可以查看和下架。</p>
+      </fieldset>
       <fieldset class="sheet" :disabled="saving">
         <legend><ToonIcon name="flag" />新账号的每日目标</legend>
         <label class="amount">每天对话<input v-model.number="form.dailyTurns" class="toon-field" type="number" min="1" max="100" required />轮</label>

@@ -8,7 +8,7 @@
     <div class="sheet start">
       <!-- The house as it will stand on the map -->
       <div class="house">
-        <img class="land" :src="picture('landA0')" alt="" />
+        <LivePicture class="land" name="landA0" />
         <span v-if="title.trim()" class="name">{{ title.trim() }}</span>
         <img :src="picture(place ? `p-${place}` : 'p-plot')" alt="" />
       </div>
@@ -21,7 +21,7 @@
         </label>
 
         <fieldset :disabled="generating">
-          <legend><b>2</b>用哪座房子<small>{{ place ? PLACES[place].name : '不选就自动分配一座小屋' }}</small></legend>
+          <legend><b>2</b>用哪座房子<small>{{ place ? PLACES[place].name : '不选就自动挑一座' }}</small></legend>
           <div class="places">
             <label v-for="(item, key) in PLACES" :key="key" :title="item.name">
               <input type="checkbox" :checked="place === key" :aria-label="item.name" @change="place = place === key ? null : String(key)" />
@@ -55,6 +55,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
 import { generateScenario, generatesSample, type GeneratedScenario } from '../../api/management'
+import LivePicture from '../../world/LivePicture.vue'
 import { picture } from '../../world/pictures'
 import { PLACES } from '../../world/places'
 import ToonIcon from '../../world/ToonIcon.vue'

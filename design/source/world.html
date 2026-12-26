@@ -14,12 +14,18 @@ import * as J from './journey.js'
 import { summer } from './summer.js'
 import * as P from './pages.js'
 import { plants } from './flowers.js'
+import { stamps } from './stamps.js'
 import { hour } from './hours.js'
-Object.assign(styles, { desk, pad, 'land-summer': summer, atlas, 'atlas-tall': atlasTall, post, balloon: J.balloon, 'isle-red': J.isleRed, 'isle-snow': J.isleSnow, 'isle-star': J.isleStar, 'isle-aurora': J.isleAurora, 'cloud-a': J.cloudA, 'cloud-b': J.cloudB, chart: J.chart, stamp: J.stamp, peg: J.peg, ...P.cases, ...plants, belt: P.belt, plank: P.plank, typewriter: P.typewriter, mailbox: P.mailbox, can: P.can, ...P.notebooks })
+import { motion } from './motion.js'
+Object.assign(styles, { desk, pad, 'land-summer': summer, atlas, 'atlas-tall': atlasTall, post, balloon: J.balloon, 'isle-red': J.isleRed, 'isle-snow': J.isleSnow, 'isle-star': J.isleStar, 'isle-aurora': J.isleAurora, 'cloud-a': J.cloudA, 'cloud-b': J.cloudB, chart: J.chart, stamp: J.stamp, peg: J.peg, ...P.cases, ...plants, ...stamps, belt: P.belt, plank: P.plank, typewriter: P.typewriter, mailbox: P.mailbox, can: P.can, ...P.notebooks })
 // Buildings seen from the height of the big map
 for (const name of Object.keys(places)) styles['m-' + name] = sprite(name, PITCH)
 window.go = async (name, { W = 2000, H = 1000, ss = 2, dome = 40, at = 'day', as = name } = {}) => { hour.v = at; const t = performance.now(), s = styles[name](W, H), file = as + (at === 'day' ? '' : '-' + at), cv = await E.shoot({ ...s, ss, dome }); return { name: file, size: await E.save(file, cv), nodes: s.nodes, extra: s.extra, ms: Math.round(performance.now() - t) } }
+// How far away everything on a landscape is, without the bare ground, as two bytes: front.py finds what stands before the road
+window.depth = async (name, { W = 5120, H = 2560 } = {}) => { hour.v = 'day'; const s = styles[name](W, H), cv = await E.shoot({ ...s, ss: 1, dome: 0, kuwahara: null, finish: null, comp: 'void main(){ float d = texture2D(tM, v).z < .01 ? 255. : min(Z(v)/far, 1.)*255.; gl_FragColor = vec4(floor(d)/255., fract(d), 0., 1.); }' }), D = cv.getContext('2d').getImageData(0, 0, W, H).data, raw = new Uint8Array(W * H * 2); for (let i = 0; i < W * H; i++) { raw[i * 2] = D[i * 4 + 1]; raw[i * 2 + 1] = D[i * 4] } await fetch('/save/x-depth-' + name, { method: 'POST', body: raw }); return { W, H, far: s.cam.far } }
 // How far down the frame each building's top edge is, so a label can sit right above it
 window.top0 = (name) => { const c = document.querySelector('[title="' + name + '"]'), D = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; for (let y = 0; y < c.height; y++) { let n = 0; for (let x = 0; x < c.width; x++) if (D[(y * c.width + x) * 4 + 3] > 200) n++; if (n > 8) return +(y / c.height * 100).toFixed(1) } }
+// What moves in the landscapes and the big maps, in every light because of the lamps. The seasons are named as in the frontend.
+window.motions = async () => { window.log = []; for (const at of ['day', 'dusk', 'night']) for (const [name, W, H] of [['land-spring', 800, 400], ['land-summer', 800, 400], ['landB0', 800, 400], ['landC0', 800, 400], ['atlas', 800, 500], ['atlas-tall', 480, 1080], ...(at === 'day' ? [['landA0', 800, 400]] : [])]) { hour.v = at; const file = name + (at === 'day' ? '' : '-' + at); try { await motion(styles[name], W, H, file, 70); log.push(file) } catch (e) { log.push(file + ' ' + e) } } hour.v = 'day'; return log }
 window.ready = true
 </script>

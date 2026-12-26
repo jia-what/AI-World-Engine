@@ -24,4 +24,8 @@ public interface AiCallMapper {
 
     @Select("SELECT COUNT(*) FROM ai_call_logs WHERE user_id = #{user} AND created_at >= #{day}")
     int countSince(@Param("user") long user, @Param("day") LocalDate day);
+
+    @Select("SELECT COUNT(*) FROM ai_call_logs WHERE user_id = #{user} AND kind = #{kind} AND created_at >= #{day}"
+            + " AND status = 'success' AND error_summary IS NULL")
+    int countKind(@Param("user") long user, @Param("kind") String kind, @Param("day") LocalDate day);
 }

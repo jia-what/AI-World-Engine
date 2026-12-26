@@ -14,10 +14,10 @@ export const ABOUT: Record<string, string> = {
 /** How fast the browser reads at each level. */
 export const SPEED: Record<string, number> = { A1: 0.85, A2: 0.9, B1: 0.95, B2: 1, C1: 1 }
 
-/** The learner's own choice comes first, then the level test, then what the scenario suggests. */
+/** The learner's own choice comes first, then the level test, then the one from the introduction, then what the scenario suggests. */
 export function usualDifficulty(suggested: string) {
   const auth = useAuthStore()
-  return auth.practiceLevel || auth.level || (suggested === 'C2' ? 'C1' : suggested)
+  return auth.practiceLevel || auth.level || auth.startLevel || (suggested === 'C2' ? 'C1' : suggested)
 }
 
 export const harderThan = (level: string) => DIFFICULTIES[(DIFFICULTIES as readonly string[]).indexOf(level) + 1]

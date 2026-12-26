@@ -12,7 +12,7 @@
   position: relative;
   isolation: isolate;
   color: var(--ink);
-  font-family: Fraunces, 'Noto Serif SC', 'Songti SC', SimSun, serif;
+  font-family: 'Fraunces Variable', 'Noto Serif SC Variable', 'Songti SC', SimSun, serif;
   font-size: 16px;
   font-weight: 700;
   line-height: 1.5;

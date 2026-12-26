@@ -1,13 +1,13 @@
 <template>
   <div class="toon yard">
-    <Transition name="light"><img :key="land" class="land" :src="picture(land)" alt="" draggable="false" /></Transition>
+    <Transition name="light"><LivePicture :key="land" class="land" :name="land" :paused="shown !== null" /></Transition>
     <div class="content" :inert="shown !== null">
       <header>
         <h1>情景明信片</h1>
         <p>翻过来看看背面，喜欢就走进照片里聊一聊。红标是建议难度，出发前可以自己换</p>
-        <div v-if="chapters.length > 1" class="chapters" role="group" aria-label="章节">
+        <div v-if="chapters.length > 1 || mine" class="chapters" role="group" aria-label="章节">
           <button v-for="one in chapters" :key="one.chapter" type="button" class="toon-key" :class="{ 'is-on': one === chapter }" :aria-pressed="one === chapter" @click="open = one.chapter">
-            {{ one.title }}<small>{{ one.cards.length }} 张</small>
+            <ToonIcon v-if="one.chapter === MINE" name="pen" :size="20" :weight="2.4" />{{ one.title }}<small>{{ one.cards.length }} 张</small>
           </button>
         </div>
       </header>
@@ -17,7 +17,7 @@
         <p role="alert">{{ error }}</p>
         <button type="button" class="toon-key" @click="load">重新加载</button>
       </section>
-      <p v-else-if="!items.length" class="toon-panel news">还没有发布的情景</p>
+      <p v-else-if="!items.length && !mine" class="toon-panel news">还没有发布的情景</p>
 
       <main v-else ref="lines" :style="{ '--cols': cols }">
         <div v-for="(row, r) in rows" :key="`${chapter?.chapter}-${r}`" class="row">
@@ -27,10 +27,13 @@
           <div v-for="(item, i) in row" :key="item?.scenarioId ?? 'note'" class="spot" :style="hang(r, i, row.length)">
             <img class="peg" :src="picture('peg')" alt="" draggable="false" />
             <RouterLink v-if="item" :to="`/scenarios/${item.scenarioId}`" class="card" :class="{ away: shown === item.scenarioId }" :data-card="item.scenarioId">
-              <img :src="picture(roomOf(item.place).replace('room-', 'card-'))" alt="" draggable="false" />
-              <i v-if="before(item.scenarioId)" class="shut" role="img" aria-label="还没解锁"><ToonIcon name="lock" :size="21" :weight="3" /></i>
+              <img :src="picture(roomOf(item.place, item.room, item.scenarioId).replace('room-', 'card-'))" alt="" draggable="false" />
+              <i v-if="before(item.scenarioId) || ownOf(item.scenarioId)?.open === false" class="shut" role="img" :aria-label="before(item.scenarioId) ? '还没解锁' : '已下架'"><ToonIcon name="lock" :size="21" :weight="3" /></i>
               <strong>{{ item.title }}</strong><b :aria-label="`建议难度 ${item.difficulty}`">{{ item.difficulty }}</b>
             </RouterLink>
+            <button v-else-if="chapter?.chapter === MINE" type="button" class="card note" :disabled="noNew !== ''" @click="old = undefined; writing = true">
+              <strong>{{ mine!.items.length ? '再写一张' : '写一张自己的' }}</strong><span>{{ noNew || '一句话，变成一次对话' }}</span>
+            </button>
             <RouterLink v-else to="/level-test" class="card note"><strong>不知道从哪张开始？</strong><span>坐热气球测一测</span></RouterLink>
           </div>
         </div>
@@ -38,8 +41,9 @@
     </div>
 
     <TravelBars :inert="shown !== null" />
-    <ScenarioCard v-if="shown !== null" ref="big" :key="shown" :scenario-id="shown" :item="items.find((item) => item.scenarioId === shown)" :before="before(shown)"
-      :origin="origin" @close="router.push('/scenarios')" />
+    <ScenarioCard v-if="shown !== null" ref="big" :key="shown" :scenario-id="shown" :item="find(shown)" :own="ownOf(shown)" :can-rewrite="mine?.open" :before="before(shown)"
+      :origin="origin" @close="router.push('/scenarios')" @rewrite="old = ownOf(shown); writing = true" @removed="afterRemoval" />
+    <WriteScenario v-if="writing && mine" :shelf="mine" :old="old" @close="writing = false" @written="afterWriting" />
   </div>
 </template>
 
@@ -47,17 +51,18 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { listScenarios, type ScenarioItem } from '../../api/learning'
+import { myScenarios, type OwnScenario, type OwnShelf } from '../../api/myScenarios'
 import { levelBefore, studyMap, type Chapter } from '../../api/study'
 import { useAuthStore } from '../../stores/auth'
 import { hourOf, inLight } from '../../world/lands'
+import LivePicture from '../../world/LivePicture.vue'
 import { picture } from '../../world/pictures'
 import { roomOf } from '../../world/places'
-import { useToonStyle } from '../../world/toon'
 import ToonIcon from '../../world/ToonIcon.vue'
 import TravelBars from '../../world/TravelBars.vue'
 import ScenarioCard from './ScenarioCard.vue'
+import WriteScenario from './WriteScenario.vue'
 
-useToonStyle()
 const route = useRoute()
 const router = useRouter()
 
@@ -70,14 +75,43 @@ const before = (id: number) => levelBefore(map.value, id)
 async function load() {
   loading.value = true
   error.value = ''
-  if (useAuthStore().isAuthenticated) void studyMap().then((chapters) => { map.value = chapters }, () => {})
+  const known = useAuthStore().isAuthenticated
+  if (known) void studyMap().then((chapters) => { map.value = chapters }, () => {})
   try {
+    const own = known ? loadMine() : null
     items.value = (await listScenarios()).data?.items ?? []
+    await own
   } catch (e) {
     error.value = e instanceof Error ? e.message : '加载失败'
   } finally {
     loading.value = false
   }
+}
+
+// ---- what the learner has written
+/** Stands for the group of the learner's own cards. */
+const MINE = -1
+const shelf = ref<OwnShelf | null>(null)
+/** Nothing to show while new ones are not allowed and there are no old ones. */
+const mine = computed(() => (shelf.value && (shelf.value.open || shelf.value.items.length) ? shelf.value : null))
+const noNew = computed(() => {
+  const { open: allowed, items: kept, limit, left } = mine.value!
+  return !allowed ? '现在不能写新的' : kept.length >= limit ? `最多存 ${limit} 张，先删一张` : left ? '' : '今天写完了，明天再来'
+})
+const writing = ref(false)
+/** The one that is written again */
+const old = ref<OwnScenario>()
+const ownOf = (id: number | null) => shelf.value?.items.find((item) => item.scenarioId === id)
+const find = (id: number) => ownOf(id) ?? items.value.find((item) => item.scenarioId === id)
+const loadMine = () => myScenarios().then((data) => { shelf.value = data }, () => {})
+async function afterWriting(item: OwnScenario) {
+  await loadMine()
+  writing.value = false
+  void router.push(`/scenarios/${item.scenarioId}`)
+}
+async function afterRemoval() {
+  await router.push('/scenarios')
+  await loadMine()
 }
 
 // ---- one chapter at a time, in its own light
@@ -89,6 +123,7 @@ const chapters = computed(() => {
     if (same) same.cards.push(item)
     else all.push({ chapter: n, title: item.chapterTitle ?? '还没上地图', cards: [item] })
   }
+  if (mine.value) all.push({ chapter: MINE, title: '我的', cards: mine.value.items })
   return all
 })
 const open = ref<number>()
@@ -96,8 +131,8 @@ const chapter = computed(() => chapters.value.find((one) => one.chapter === open
 const land = computed(() => inLight('landB0', hourOf(Math.max(0, (chapter.value?.chapter ?? 1) - 1))))
 /** Turns to the chapter in which a card hangs. */
 async function turnTo(id: number) {
-  const item = items.value.find((one) => one.scenarioId === id)
-  if (item) open.value = item.chapter ?? 0
+  const item = find(id)
+  if (item) open.value = ownOf(id) ? MINE : item.chapter ?? 0
   await nextTick()
 }
 
@@ -170,6 +205,7 @@ h1 { margin: 0; font-size: 46px; line-height: 1.2; font-weight: 900; letter-spac
 header p { margin: 2px 0 0; font-size: 18px; -webkit-text-stroke: 5px #2b1f18; paint-order: stroke fill }
 .chapters { display: flex; flex-wrap: wrap; justify-content: center; gap: 14px; margin-top: 14px }
 .chapters .toon-key { display: flex; align-items: center; justify-content: center; width: auto; min-width: 132px; padding: 0 18px; font-size: 20px; color: var(--ink); background-color: #fffaf0 }
+.chapters svg { margin-right: 7px }
 .chapters small { margin-left: 8px; font-size: 15px }
 .chapters .is-on { background-color: var(--yellow) }
 .news { width: max-content; max-width: 90vw; margin: 60px auto; padding: 0 22px }
@@ -195,6 +231,8 @@ header p { margin: 2px 0 0; font-size: 18px; -webkit-text-stroke: 5px #2b1f18; p
 .card:hover { transform: translateY(5px) rotate(-1.4deg) scale(1.04) }
 .away { visibility: hidden }
 .note { display: grid; align-content: center; min-height: 128px; padding: 14px; text-align: center; background-color: var(--yellow) }
+.note { width: 100% }
+.note:disabled { background-color: #e6dcc4; cursor: default }
 .note strong { padding: 0 }
 .note span { font-size: 16px; font-weight: 900; color: #1f5075; text-decoration: underline; text-underline-offset: 4px }
 

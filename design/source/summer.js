@@ -17,7 +17,7 @@ export const seaSheet = (w, d, nx, nz, cx, cz, hgt, tint, level = 0) => { const 
 
 export const summer = (W, H) => {
   const scene = new T.Scene(); reseed(2077); facing.v = [0.2, 0.7, 1]
-  const P = [[-33, 0], [-20, -14], [1, -4], [18, -12], [32.5, -28], [12, -44]], S = [1.22, 1.22, 1.3, 1.25, 1.4, 1.45], TY = [2.0, 3.1, 1.8, 3.0, 5.4, 5.4]
+  const P = [[-29.4, 0], [-20, -14], [1, -4], [18, -12], [32.5, -28], [12, -44]], S = [1.22, 1.22, 1.3, 1.25, 1.4, 1.45], TY = [2.0, 3.1, 1.8, 3.0, 5.4, 5.4]
   const PIER = [[1, -35.5], [-8, -38], [-15, -47], [-20.5, -66]], ROAD = [[-60, 9], ...P.map(([x, z], i) => [x + 0.5, z + 6.2 * S[i]]), ...PIER]
   const near = E.trail(ROAD), curve = new T.CatmullRomCurve3(ROAD.map(([x, z]) => V(x, 0, z)), false, 'centripetal')
   const back = (x) => -57 + 22 * smooth(-22, -62, x) - 12 * smooth(30, 70, x) + 23 * Math.exp(-(((x + 14) / 12.5) ** 2)) + 3 * Math.sin(x * 0.17) + (noise(x * 0.12, 3) - 0.5) * 5, front = (x) => 11.2 + 5 * smooth(-2, 24, x) + 1.6 * Math.sin(x * 0.21 + 1) + (noise(x * 0.2, 9) - 0.5) * 2.4

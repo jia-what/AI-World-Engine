@@ -2,6 +2,7 @@ package com.aiworldengine.modules.scenario.application;
 
 import com.aiworldengine.modules.scenario.infrastructure.ScenarioMapper;
 import com.aiworldengine.shared.error.BusinessException;
+import com.aiworldengine.shared.security.SecurityUtils;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -23,7 +24,7 @@ public class ScenarioApplicationService {
     }
 
     public Map<String, Object> getPublishedDetail(Long scenarioId) {
-        Map<String, Object> detail = this.scenarioMapper.findPublishedDetail(scenarioId);
+        Map<String, Object> detail = this.scenarioMapper.findPublishedDetail(scenarioId, SecurityUtils.currentUserId());
         if (detail == null || detail.isEmpty()) {
             throw new BusinessException("NOT_FOUND", "\u60c5\u666f\u4e0d\u5b58\u5728\u6216\u672a\u53d1\u5e03");
         }

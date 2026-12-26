@@ -9,6 +9,7 @@
       <RouterLink to="/level-test">{{ auth.level ? `水平测试：${auth.level}` : '水平测试：测一测从哪开始' }}</RouterLink>
       <RouterLink to="/analytics">学习分析</RouterLink>
       <RouterLink to="/profile">个人资料</RouterLink>
+      <RouterLink to="/study?tour=1">再看一遍引导</RouterLink>
       <RouterLink v-if="auth.isAdmin" to="/admin">后台管理</RouterLink>
       <button type="button" @click="logout">退出登录</button>
     </nav>

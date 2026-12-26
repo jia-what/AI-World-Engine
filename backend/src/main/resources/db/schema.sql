@@ -14,9 +14,12 @@ CREATE TABLE IF NOT EXISTS users (
   password_hash VARCHAR(255) NOT NULL,
   role          VARCHAR(32)  NOT NULL DEFAULT 'learner',
   status        VARCHAR(32)  NOT NULL DEFAULT 'active',
-  stamp         VARCHAR(16)  NOT NULL DEFAULT 'meadow',
+  stamp         VARCHAR(16)  NOT NULL DEFAULT 'sail',
   daily_turns   INT          NOT NULL DEFAULT 10,
   daily_reviews INT          NOT NULL DEFAULT 15,
+  -- whether the introduction has been shown, and the difficulty chosen there
+  toured        BOOLEAN      NOT NULL DEFAULT FALSE,
+  start_level   VARCHAR(2)   NULL,
   token_version INT          NOT NULL DEFAULT 0,
   created_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
   updated_at    DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
@@ -30,13 +33,19 @@ CREATE TABLE IF NOT EXISTS scenarios (
   difficulty         VARCHAR(32)  NOT NULL,
   topic              VARCHAR(64)  NOT NULL,
   place              VARCHAR(16)  NOT NULL DEFAULT 'house',
+  -- picture behind the conversation; NULL for the one that belongs to the building
+  room               VARCHAR(16)  NULL,
   -- grammar, words or tone: what the scenario trains most; NULL when nobody has decided
   focus              VARCHAR(8)   NULL,
   publish_status     VARCHAR(32)  NOT NULL DEFAULT 'draft',
   current_version_id BIGINT       NULL,
   created_by         BIGINT       NULL,
+  -- a learner who wrote it for themselves, from this one sentence; NULL for the scenarios everybody shares
+  owner_id           BIGINT       NULL,
+  idea               VARCHAR(200) NULL,
   created_at         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP
+  updated_at         DATETIME     NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  CONSTRAINT fk_scenario_owner FOREIGN KEY (owner_id) REFERENCES users(id)
 );
 
 CREATE TABLE IF NOT EXISTS scenario_versions (

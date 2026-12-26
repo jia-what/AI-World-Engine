@@ -2,7 +2,7 @@
   <div class="over" role="dialog" aria-modal="true" :aria-label="title || '情景'" @keydown.esc="emit('close')" @click.self="emit('close')">
     <i ref="shade" class="shade" aria-hidden="true" />
     <div ref="card" class="post" :class="{ turning }">
-      <div class="side front" aria-hidden="true"><img :src="photo" alt="" draggable="false" /></div>
+      <div class="side front" aria-hidden="true"><LivePicture class="photo" :name="photo" :paused="!sharp" fine /></div>
       <article class="side back">
         <div class="paper sheet">
           <section class="letter">
@@ -11,8 +11,14 @@
               <p lang="en">{{ detail.summary }}</p>
               <h3>沟通目标</h3>
               <p lang="en">{{ detail.communicationGoal }}</p>
-              <h3>背景</h3>
-              <p lang="en">{{ detail.background }}</p>
+              <template v-if="detail.background">
+                <h3>背景</h3>
+                <p lang="en">{{ detail.background }}</p>
+              </template>
+              <template v-if="own">
+                <h3>你当时写的</h3>
+                <p>{{ own.idea }}</p>
+              </template>
             </template>
             <template v-else-if="error">
               <p role="alert">{{ error }}</p>
@@ -35,15 +41,21 @@
               <div><dt>建议难度和主题</dt><dd>{{ detail.difficulty }}，<span lang="en">{{ detail.topic }}</span></dd></div>
             </dl>
             <div v-if="detail" class="keys">
-              <DifficultyPick v-if="auth.isAuthenticated && !before" v-model="difficulty" :disabled="creating" />
+              <DifficultyPick v-if="auth.isAuthenticated && !before && !closed" v-model="difficulty" :disabled="creating" />
               <button v-if="hasPrep" type="button" class="toon-key is-go" :disabled="creating" @click="router.push(`/scenarios/${scenarioId}/prep?level=${difficulty}`)">先预习</button>
-              <template v-if="before">
+              <p v-if="closed" class="locked"><ToonIcon name="lock" :size="20" :weight="3" />管理员下架了这个情景，暂时不能练</p>
+              <template v-else-if="before">
                 <p class="locked"><ToonIcon name="lock" :size="20" :weight="3" />先通过「{{ before }}」，这一关才会打开</p>
                 <button type="button" class="toon-key" :class="{ 'is-go': !hasPrep }" @click="router.push('/study')">去地图上看看</button>
               </template>
               <button v-else type="button" class="toon-key" :class="{ 'is-go': !hasPrep }" :disabled="creating" @click="start">
                 {{ creating ? '正在进门…' : !auth.isAuthenticated ? '登录后开始练习' : hasPrep ? '直接开始练习' : '开始练习' }}
               </button>
+              <div v-if="own" class="edit">
+                <button v-if="canRewrite" type="button" class="toon-link" :disabled="creating || removing" @click="emit('rewrite')">换个说法重写</button>
+                <button type="button" class="toon-link" :disabled="creating || removing" @click="remove">{{ sure ? '真的删掉' : '删掉这张' }}</button>
+                <span v-if="sure" role="status">{{ own.practices ? '练习记录会留着' : '删掉就找不回来了' }}</span>
+              </div>
             </div>
           </section>
         </div>
@@ -60,17 +72,20 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { createInstance, getScenario, type ScenarioDetail, type ScenarioItem } from '../../api/learning'
 import { getLevelOverview } from '../../api/levelTest'
+import { removeScenario, type OwnScenario } from '../../api/myScenarios'
 import { getPrep } from '../../api/prep'
 import { useAuthStore } from '../../stores/auth'
 import { usualDifficulty } from '../../world/difficulty'
+import LivePicture from '../../world/LivePicture.vue'
 import { loadPicture, picture } from '../../world/pictures'
 import { placeKey, roomOf } from '../../world/places'
 import ToonIcon from '../../world/ToonIcon.vue'
 import DifficultyPick from './DifficultyPick.vue'
 
-/** `item` is what the card on the line already shows; `origin` tells where that card hangs; `before` is the level to pass first. */
-const props = defineProps<{ scenarioId: number; item?: ScenarioItem; before?: string; origin: () => DOMRect | undefined }>()
-const emit = defineEmits<{ close: [] }>()
+/** `item` is what the card on the line already shows; `origin` tells where that card hangs; `before` is the level to pass first.
+ * `own` is there when the learner wrote the scenario. */
+const props = defineProps<{ scenarioId: number; item?: ScenarioItem; own?: OwnScenario; canRewrite?: boolean; before?: string; origin: () => DOMRect | undefined }>()
+const emit = defineEmits<{ close: []; rewrite: []; removed: [] }>()
 
 const auth = useAuthStore()
 const route = useRoute()
@@ -86,10 +101,35 @@ const suggested = computed(() => detail.value?.difficulty ?? props.item?.difficu
 const difficulty = computed({ get: () => usualDifficulty(suggested.value), set: (value) => { auth.practiceLevel = value } })
 const place = computed(() => detail.value?.place ?? props.item?.place ?? '')
 const sharp = ref(false)
-const photo = computed(() => picture(sharp.value ? roomOf(place.value) : roomOf(place.value).replace('room-', 'card-')))
+const room = computed(() => roomOf(place.value, (detail.value ?? props.item)?.room, (detail.value ?? props.item)?.scenarioId))
+const photo = computed(() => (sharp.value ? room.value : room.value.replace('room-', 'card-')))
+
+/** Taken down by an administrator. The server tells no more about it than the list has. */
+const closed = computed(() => props.own?.open === false)
+const sure = ref(false)
+const removing = ref(false)
+async function remove() {
+  if (!sure.value) {
+    sure.value = true
+    return
+  }
+  removing.value = true
+  try {
+    await removeScenario(props.scenarioId)
+    emit('removed')
+  } catch (e) {
+    ElMessage.error(e instanceof Error ? e.message : '没有删掉，请重试')
+  } finally {
+    removing.value = false
+  }
+}
 
 async function load() {
   error.value = ''
+  if (closed.value) {
+    detail.value = props.own!
+    return
+  }
   try {
     // Preparation is optional: practice stays available when it cannot be loaded.
     const [res, prep, test] = await Promise.all([
@@ -100,7 +140,7 @@ async function load() {
     if (test?.latest) auth.level = test.latest.level
     detail.value = res.data
     // The large picture is the room behind the conversation, so practice can begin inside the photograph.
-    loadPicture(roomOf(res.data.place)).then(() => { sharp.value = true }, () => {})
+    loadPicture(room.value).then(() => { sharp.value = true }, () => {})
   } catch (e) {
     error.value = e instanceof Error ? e.message : '加载失败'
   }
@@ -183,7 +223,7 @@ onMounted(async () => {
 .post { position: relative; width: min(960px, 100%); min-height: min(540px, 74vh); margin: auto; display: grid }
 .side { border: 4px solid var(--ink); border-radius: 16px 18px 15px 17px; box-shadow: 0 8px 0 var(--ink), 0 30px 50px #2b1f1880 }
 .front { position: absolute; inset: 0; display: none; padding: 12px; background: #fffaf0 }
-.front img { width: 100%; height: 100%; object-fit: cover }
+.front .photo { width: 100%; height: 100%; object-fit: cover }
 /* The striped edge of an airmail letter */
 .back { display: grid; padding: 13px; background: repeating-linear-gradient(-45deg, #c9452d 0 20px, #fffaf0 20px 34px, #2c6690 34px 54px, #fffaf0 54px 68px) }
 .turning { transform-style: preserve-3d }
@@ -211,6 +251,8 @@ dd { margin: 0; font-size: 19px; font-weight: 900; line-height: 1.35; overflow-w
 .keys { display: grid; gap: 16px; margin-top: auto; padding-bottom: 6px }
 .locked { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 17px; font-weight: 900; line-height: 1.4 }
 .locked svg { flex: none }
+.edit { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 22px; min-height: 34px }
+.edit span { font-size: 16px; font-weight: 700; color: #8f2b1e }
 .close { position: absolute; right: -14px; top: -14px }
 
 @media (max-width: 760px) {

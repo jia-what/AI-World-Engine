@@ -22,7 +22,6 @@ import { useRoute } from 'vue-router'
 import { useAuthStore } from '../../stores/auth'
 import { stampPicture } from '../../world/stamps'
 import ToonIcon from '../../world/ToonIcon.vue'
-import { useToonStyle } from '../../world/toon'
 import './admin.css'
 
 const MAIN = [
@@ -38,7 +37,6 @@ const MORE = [
   ['/admin/logs', 'log', '日志'],
 ] as const
 
-useToonStyle()
 const auth = useAuthStore()
 const route = useRoute()
 const work = ref<HTMLElement | null>(null)

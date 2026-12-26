@@ -2,6 +2,7 @@
   <ScenarioEditor v-if="editing" :details="selected" :start="blank" @cancel="editing = false" @saved="afterSave" />
   <ScenarioStart v-else-if="starting" @cancel="starting = false" @drafted="afterDraft" @blank="fillIn" />
   <PrepEditor v-else-if="material" :material="material" @cancel="material = null" @saved="afterPrepSave" />
+  <OwnScenarioSheet v-else-if="reading" :details="reading" :busy="updating" :error="actionError" @close="closeOwn" @down="switchOwn('archived')" @up="switchOwn('published')" />
   <section v-else>
     <AdminHead title="情景管理" note="每个情景是地图上的一座房子，发布后学习者才能看到。" scene="room-hotel" :focus="38">
       <el-button type="primary" :disabled="updating" @click="starting = true"><ToonIcon name="plus" :size="20" />新建情景</el-button>
@@ -13,7 +14,7 @@
     </div>
 
     <div v-if="data && !data.items.length" class="sheet nothing">
-      <p>{{ keyword.trim() ? `没有找到和“${keyword.trim()}”有关的情景` : '这里还没有情景' }}</p>
+      <p>{{ keyword.trim() ? `没有找到和“${keyword.trim()}”有关的情景` : filter === 'own' ? '还没有学习者写过自己的情景' : '这里还没有情景' }}</p>
       <el-button v-if="keyword || filter !== 'all'" @click="showAll">查看全部情景</el-button>
     </div>
     <ul v-else-if="data" class="cards" :class="{ 'is-loading': loading }">
@@ -23,15 +24,21 @@
           <h2 :title="row.title">{{ row.title }}</h2>
           <p class="line">
             <span class="state" :class="STATES[row.publishStatus]?.tone">{{ STATES[row.publishStatus]?.name ?? row.publishStatus }}</span>
-            <span v-if="row.generated" class="ai">AI 生成</span>
+            <span v-if="row.owner" class="ai">{{ row.owner }} 写的</span>
+            <span v-else-if="row.generated" class="ai">AI 生成</span>
           </p>
           <p class="facts">
             <span>练过 <b>{{ row.practices }}</b> 次</span>
-            <span :class="{ lacking: !row.prepItems }">{{ row.prepItems ? `预习 ${row.prepItems} 条` : '还没有预习' }}</span>
+            <span :class="{ lacking: !row.prepItems && !row.owner }">{{ row.prepItems ? `预习 ${row.prepItems} 条` : '还没有预习' }}</span>
             <span v-if="row.versionNumber && row.versionNumber > 1">第 {{ row.versionNumber }} 版</span>
           </p>
         </div>
-        <div class="actions">
+        <div v-if="row.owner" class="actions is-own">
+          <el-button :disabled="updating" :aria-label="`查看「${row.title}」`" @click="readOwn(row.scenarioId)">查看</el-button>
+          <el-button v-if="row.publishStatus === 'published'" type="danger" plain :disabled="updating" :aria-label="`下架「${row.title}」`" @click="takeDown(row)">下架</el-button>
+          <el-button v-else type="success" :disabled="updating" :aria-label="`恢复「${row.title}」`" @click="setStatus(row, 'published')">恢复</el-button>
+        </div>
+        <div v-else class="actions">
           <el-button :disabled="updating" :aria-label="`编辑「${row.title}」`" @click="edit(row.scenarioId)">编辑</el-button>
           <el-button :disabled="updating || !row.versionId" :aria-label="`「${row.title}」的预习素材`" @click="editPrep(row.scenarioId)">预习素材</el-button>
           <el-button v-if="row.publishStatus === 'published'" type="danger" plain :disabled="updating" :aria-label="`下架「${row.title}」`" @click="takeDown(row)">下架</el-button>
@@ -59,13 +66,14 @@ import { placeKey } from '../../world/places'
 import ToonIcon from '../../world/ToonIcon.vue'
 import AdminHead from './AdminHead.vue'
 import FilterBar from './FilterBar.vue'
+import OwnScenarioSheet from './OwnScenarioSheet.vue'
 import PrepEditor from './PrepEditor.vue'
 import ScenarioEditor from './ScenarioEditor.vue'
 import ScenarioStart from './ScenarioStart.vue'
 import { useEditorScroll } from './useEditorScroll'
 import { useList } from './useList'
 
-const FILTERS = [['all', '全部'], ['draft', '草稿'], ['published', '已发布'], ['archived', '已下架']] as const
+const FILTERS = [['all', '全部'], ['draft', '草稿'], ['published', '已发布'], ['archived', '已下架'], ['own', '学习者自建']] as const
 const STATES: Record<string, { name: string; tone: string }> = {
   draft: { name: '草稿', tone: 'is-wait' },
   published: { name: '已发布', tone: 'is-on' },
@@ -75,7 +83,7 @@ const STATES: Record<string, { name: string; tone: string }> = {
 // The statistics page links here with a filter or a name.
 const { query } = useRoute()
 const { data, page, pages, filter, keyword, loading, error, load } = useList<ScenarioSummary, ScenarioStatus>(listAdminScenarios, {
-  filter: (['draft', 'published', 'archived'] as const).find((status) => status === query.status),
+  filter: (['draft', 'published', 'archived', 'own'] as const).find((status) => status === query.status),
   keyword: typeof query.keyword === 'string' ? query.keyword : '',
 })
 const selected = ref<ScenarioDetails | null>(null)
@@ -86,7 +94,9 @@ const blank = ref<{ title: string; place: string | null }>()
 const material = ref<PrepMaterial | null>(null)
 const updating = ref(false)
 const actionError = ref('')
-useEditorScroll(() => editing.value || starting.value || !!material.value)
+/** Written by a learner: only to be read */
+const reading = ref<ScenarioDetails | null>(null)
+useEditorScroll(() => editing.value || !!reading.value || starting.value || !!material.value)
 
 function showAll() {
   keyword.value = ''
@@ -120,7 +130,9 @@ async function publish(row: ScenarioSummary) {
 }
 
 async function takeDown(row: ScenarioSummary) {
-  if (!await confirm(row.onMap
+  if (!await confirm(row.owner
+    ? `${row.owner} 会看到它被下架，不能再练。以后可以恢复。`
+    : row.onMap
     ? '它在大地图上的房子会对学习者隐藏，别的房子不受影响。进行中的练习可以做完，重新发布后房子回到原位。'
     : '学习者会看不到这个情景。进行中的练习不受影响，可以随时重新发布。', `下架「${row.title}」？`, '下架')) return
   await setStatus(row, 'archived')
@@ -128,7 +140,7 @@ async function takeDown(row: ScenarioSummary) {
 
 const setStatus = (row: ScenarioSummary, status: 'published' | 'archived') => run(async () => {
   await changeScenarioStatus(row.scenarioId, status)
-  ElMessage.success(`「${row.title}」${status === 'archived' ? '已下架' : row.onMap ? '已发布' : '已发布，去“地图”页给它选个位置'}`)
+  ElMessage.success(`「${row.title}」${status === 'archived' ? '已下架' : row.owner ? '已恢复' : row.onMap ? '已发布' : '已发布，去“地图”页给它选个位置'}`)
   await load()
 }, '状态更新失败')
 
@@ -149,6 +161,18 @@ const edit = (id: number) => run(async () => {
 const editPrep = (id: number) => run(async () => {
   material.value = await getPrepMaterial(id)
 }, '预习素材加载失败')
+
+const readOwn = (id: number) => run(async () => {
+  reading.value = await getAdminScenario(id)
+}, '情景加载失败')
+const switchOwn = (status: 'published' | 'archived') => run(async () => {
+  reading.value = await changeScenarioStatus(reading.value!.scenarioId, status)
+  ElMessage.success(status === 'archived' ? '已下架' : '已恢复')
+}, '状态更新失败')
+function closeOwn() {
+  reading.value = null
+  void load()
+}
 
 async function run(action: () => Promise<void>, fallback: string) {
   updating.value = true
@@ -195,6 +219,7 @@ h2 { margin: 0 0 7px; overflow: hidden; font-size: 21px; font-weight: 900; line-
 .facts b { font-weight: 900; color: var(--ink) }
 .lacking { color: #9a3a12; font-weight: 900 }
 .actions { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1.2fr 1.2fr; gap: 9px; padding: 11px 13px 14px; background: #f8efd8; border-top: 3px solid var(--ink) }
+.actions.is-own { grid-template-columns: 1fr 1fr }
 .actions .el-button { height: 38px; padding: 0 6px; font-size: 16px }
 .actions .drop { grid-column: 1 / -1; height: 34px; font-size: 15px }
 .is-archived .ground { background: #d8cfba }

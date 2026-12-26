@@ -23,7 +23,7 @@ public interface UserMapper {
     @Options(useGeneratedKeys=true, keyProperty="id")
     public int insert(User var1);
 
-    @Select("SELECT id, username, email, role, created_at, stamp, daily_turns, daily_reviews FROM users WHERE id = #{id}")
+    @Select("SELECT id, username, email, role, created_at, stamp, daily_turns, daily_reviews, toured, start_level FROM users WHERE id = #{id}")
     Profile findProfile(Long id);
 
     @Update("""
@@ -35,6 +35,10 @@ public interface UserMapper {
 
     @Update("UPDATE users SET daily_turns = #{turns}, daily_reviews = #{reviews} WHERE id = #{id}")
     int setGoals(@Param("id") Long id, @Param("turns") int turns, @Param("reviews") int reviews);
+
+    /** Skipping the introduction keeps an earlier choice. */
+    @Update("UPDATE users SET toured = TRUE, start_level = COALESCE(#{level,jdbcType=VARCHAR}, start_level) WHERE id = #{id}")
+    void finishTour(@Param("id") Long id, @Param("level") String level);
 
     @Select("SELECT id FROM users WHERE email = #{email}")
     Long findIdByEmail(String email);
@@ -91,7 +95,7 @@ public interface UserMapper {
     AccountCounts countAccounts(@Param("keyword") String keyword);
 
     record Profile(Long userId, String username, String email, String role, LocalDateTime createdAt, String stamp,
-                   int dailyTurns, int dailyReviews) {
+                   int dailyTurns, int dailyReviews, boolean toured, String startLevel) {
     }
 
     record Credentials(String passwordHash, int tokenVersion) {

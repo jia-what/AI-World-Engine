@@ -149,11 +149,11 @@ async function submit() {
 </script>
 
 <style scoped>
-.work { flex: 1; display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 20px; width: min(1560px, 100%); margin: 0 auto }
+.work { flex: 1; display: grid; --desk: clamp(300px, 25vw, 460px); grid-template-columns: minmax(0, 1fr) var(--desk); gap: 20px; width: min(1700px, 100%); margin: 0 auto }
 
 /* --m is the width of the machine, --show how much of its height is seen. Its picture is 1780 by 900: the roller lies
    between 16% and 84% of the width, the paper rail 0.115 widths below the top edge. */
-.typing { --m: min(1180px, 100vw - 350px); --show: min(46vh, var(--m) * 0.5); position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-width: 0; margin-bottom: -112px; padding-bottom: calc(var(--show) - var(--m) * 0.122) }
+.typing { --m: min(1180px, 100vw - var(--desk) - 70px); --show: min(46vh, var(--m) * 0.5); position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; min-width: 0; margin-bottom: -112px; padding-bottom: calc(var(--show) - var(--m) * 0.122) }
 .machine { position: absolute; top: calc(100% - var(--show)); left: 50%; width: var(--m); max-width: none; transform: translateX(-50%); pointer-events: none }
 .front { z-index: 2; clip-path: inset(22.4% 0 0 0) }
 .submitting .machine { animation: hammer 0.13s infinite }
@@ -179,26 +179,26 @@ article .small { display: block }
 
 /* It lies on the desk, right of the machine. */
 .desk { align-self: end; display: grid; justify-items: center; gap: 14px; margin-bottom: 4px }
-.again { width: auto; height: 46px; padding: 0 20px; font-size: 18px; background-color: #a9cb7f }
+.again { width: auto; height: 56px; padding: 0 26px; font-size: 21px; background-color: #a9cb7f }
 .book { display: grid; justify-items: center; width: 100%; transform-origin: 50% 80% }
 .book img { width: 100%; filter: drop-shadow(0 12px 9px #2b1f1866); transition: transform 0.35s cubic-bezier(0.2, 2, 0.4, 1) }
 .book:hover img { transform: translateY(-6px) rotate(-1.5deg) }
 .book:active img { transform: scale(1.04, 0.94) }
-.book span { display: flex; align-items: center; gap: 8px; margin-top: -12px; padding: 5px 18px 6px; font-size: 19px; font-weight: 900; background: #fffaf0 var(--paper); background-blend-mode: multiply; border: 3px solid var(--ink); border-radius: 14px 12px 15px 11px; box-shadow: 0 4px 0 var(--ink) }
+.book span { display: flex; align-items: center; gap: 10px; margin-top: -18px; padding: 7px 24px 9px; font-size: 25px; font-weight: 900; background: #fffaf0 var(--paper); background-blend-mode: multiply; border: 3px solid var(--ink); border-radius: 14px 12px 15px 11px; box-shadow: 0 4px 0 var(--ink) }
 .book b { font-weight: 900; color: #a03325 }
 
 @media (max-width: 1000px) {
   .typing { --m: min(900px, 100vw - 40px); --show: min(380px, var(--m) * 0.5); min-height: 520px; margin: 0 0 -104px }
   .desk { display: flex; flex-wrap: wrap; align-items: center; align-self: auto; justify-content: center; gap: 4px 14px; margin: 8px 0 0 }
   .book { display: flex; align-items: center; justify-content: center; gap: 4px; width: max-content }
-  .book img { width: 92px }
-  .book span { margin: 0 }
+  .book img { width: 150px }
+  .book span { margin: 0; padding: 5px 18px 6px; font-size: 21px }
   .work { display: flex; flex-direction: column-reverse; justify-content: flex-end }
 }
 @media (max-width: 760px) {
   .desk { flex-wrap: nowrap; gap: 10px }
-  .book img { width: 60px }
-  .book span { padding: 5px 12px 6px; font-size: 17px }
+  .book img { width: 96px }
+  .book span { padding: 5px 12px 6px; font-size: 18px }
   .again { height: 40px; padding: 0 12px; font-size: 16px }
   .typing { --m: 500px; --show: 230px; min-height: 0 }
   .sheet { width: 334px; max-width: 100%; padding: 14px 18px 36px }

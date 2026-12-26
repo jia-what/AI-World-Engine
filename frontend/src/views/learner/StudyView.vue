@@ -28,19 +28,19 @@
         <div class="stats">
           <button type="button" class="toon-panel" :aria-label="checkinLabel" @click="calendarOpen = true">
             <ToonIcon name="flame" :size="26" :weight="1.8" fill="#e8742c" /><strong>{{ calendar?.streak ?? '–' }}</strong>
-            <span class="wide">{{ calendar?.checked ? '天，已打卡' : '天，去打卡' }}</span>
+            <span class="wide">天{{ calendar?.checked ? '，已签到' : '' }}</span>
           </button>
           <template v-if="today && left">
-            <RouterLink to="/profile" class="toon-panel" title="改每天的目标" :aria-label="`今天对话 ${today.turns} 轮，目标 ${today.turnGoal} 轮`">
+            <p class="toon-panel" role="img" :aria-label="`今天对话 ${today.turns} 轮，目标 ${today.turnGoal} 轮`">
               <ToonIcon :name="left.turns ? 'talk' : 'check'" :size="26" :weight="left.turns ? 1.8 : 3.4" :fill="left.turns ? '#a9cb7f' : 'none'" /><strong>{{ today.turns }}<small>/{{ today.turnGoal }}</small></strong><span class="wide">轮对话</span>
-            </RouterLink>
-            <RouterLink to="/review" class="toon-panel" :aria-label="`今天复习 ${today.reviews} 项，目标 ${today.reviewGoal} 项，还有 ${today.dueReviews} 项待复习`">
+            </p>
+            <p class="toon-panel" role="img" :aria-label="`今天复习 ${today.reviews} 项，目标 ${today.reviewGoal} 项，还有 ${today.dueReviews} 项待复习`">
               <ToonIcon :name="left.reviews ? 'cards' : 'check'" :size="26" :weight="left.reviews ? 1.8 : 3.4" :fill="left.reviews ? '#58a9c4' : 'none'" /><strong>{{ today.reviews }}<small>/{{ today.reviewGoal }}</small></strong><span class="wide">项复习</span>
-            </RouterLink>
+            </p>
           </template>
-          <RouterLink to="/my-learning" class="toon-panel won" :aria-label="`已通过 ${won} 关，共 ${levels.length} 关`">
+          <p class="toon-panel won" role="img" :aria-label="`已通过 ${won} 关，共 ${levels.length} 关`">
             <ToonIcon name="cup" :size="26" :weight="1.8" fill="#eab53d" /><strong>{{ won }}</strong><span class="wide">/ {{ levels.length }} 关</span>
-          </RouterLink>
+          </p>
         </div>
       </header>
 
@@ -94,9 +94,9 @@
         @close="closeBook" @start="startFromBook" />
     </Transition>
     <div v-if="calendarOpen" class="shade" @click.self="calendarOpen = false" @keydown.esc="calendarOpen = false">
-      <CheckinCalendar :data="calendar" :busy="checking" :error="calendarError" @check-in="attend(true)" @retry="attend()"
-        @close="calendarOpen = false" />
+      <CheckinCalendar :data="calendar" :error="checkinError" @retry="checkIn" @close="calendarOpen = false" />
     </div>
+    <FirstSteps v-if="touring" :house="current?.step.title ?? ''" :tested="replaying ? '' : auth.level" :start-text="actionText" :replay="replaying" @done="endTour" />
   </div>
 </template>
 
@@ -106,8 +106,10 @@ import { useRoute, useRouter } from 'vue-router'
 import { ElMessage } from 'element-plus'
 import { getLevelOverview } from '../../api/levelTest'
 import { getToday, missing, type Today } from '../../api/analytics'
-import { attendance, enterStep, recommendedLevel, studyMap, type CalendarView, type Chapter, type Recommendation } from '../../api/study'
+import { finishTour, getProfile } from '../../api/management'
+import { enterStep, recommendedLevel, studyMap, type Chapter, type Recommendation } from '../../api/study'
 import { useAuthStore } from '../../stores/auth'
+import { calendar, checkIn, checkinError } from '../../world/checkin'
 import { usualDifficulty } from '../../world/difficulty'
 import { chapterNumber, chapterOf, islandAt } from '../../world/lands'
 import { toLevels, type Level } from '../../world/levels'
@@ -117,16 +119,15 @@ import MyMenu from '../../world/MyMenu.vue'
 import { passage } from '../../world/passage'
 import { loadPicture } from '../../world/pictures'
 import { roomOf } from '../../world/places'
-import { useToonStyle } from '../../world/toon'
 import { SKILLS } from '../../world/skills'
 import ToonIcon from '../../world/ToonIcon.vue'
 import WorldMap from '../../world/WorldMap.vue'
 import CheckinCalendar from './CheckinCalendar.vue'
 import DifficultyPick from './DifficultyPick.vue'
+import FirstSteps from './FirstSteps.vue'
 import NoticeBoard from './NoticeBoard.vue'
 import PrepBook from './PrepBook.vue'
 
-useToonStyle()
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
@@ -149,7 +150,7 @@ passage.lit = false
 const notice = ref('')
 /** The map has opened and he is not about to walk on. */
 const settled = ref(false)
-const calm = computed(() => settled.value && !busy.value && !bookOpen.value && !atlasOpen.value && !calendarOpen.value)
+const calm = computed(() => settled.value && introduced.value && !touring.value && !busy.value && !bookOpen.value && !atlasOpen.value && !calendarOpen.value)
 const atlasOpen = ref(false)
 
 const levels = computed(() => toLevels(chapters.value ?? []))
@@ -215,7 +216,9 @@ async function load() {
   // Chosen on another page. Coming out of a house he walks there, otherwise he is there already.
   const wanted = levels.value.find((item) => item.step.scenarioId === Number(route.query.go) && item.state !== 'locked')
   if (route.query.go) void router.replace({ query: {} })
-  start.value = (opened ?? before ?? wanted ?? next.value ?? levels.value[0])?.index ?? 0
+  // The introduction is about the very first house, however far the learner has come.
+  const first = route.query.tour ? levels.value[0] : undefined
+  start.value = (first ?? opened ?? before ?? wanted ?? next.value ?? levels.value[0])?.index ?? 0
   walkOn = undefined
   if (before?.state === 'done' && !spot?.passed) {
     const following = levels.value[before.index + 1]
@@ -242,6 +245,7 @@ function onReady() {
     await map.value?.goTo(target)
     await nextTick()
     notice.value = text
+    settled.value = true
   }, emerging.value ? 2100 : 1000)
 }
 watch(() => map.value?.selected, () => { if (ready.value) notice.value = '' })
@@ -255,13 +259,45 @@ function visit(level: Level) {
   void map.value?.goTo(levels.value[level.index])
 }
 
+// ---- the introduction: once for a new account, and again from the menu
+/** Known to need no introduction, or it is over. */
+const introduced = ref(false)
+const touring = ref(false)
+const replaying = ref(false)
+const isNew = getProfile().then((profile) => {
+  auth.startLevel = profile.startLevel ?? ''
+  return profile.toured === false
+}, () => false)
+async function introduce() {
+  replaying.value = Boolean(route.query.tour)
+  if (replaying.value) {
+    void router.replace({ query: {} })
+    if (current.value?.index !== 0) await map.value?.goTo(levels.value[0])
+  } else if (introduced.value || !await isNew || levels.value.some((item) => ['done', 'started'].includes(item.step.status))) {
+    introduced.value = true
+    return
+  }
+  touring.value = Boolean(current.value) && !busy.value && !bookOpen.value
+  introduced.value = !touring.value
+}
+watch(() => settled.value && Boolean(route.query.tour || !introduced.value), (now) => { if (now && !touring.value) void introduce() })
+function endTour(level: string, go: boolean) {
+  touring.value = false
+  introduced.value = true
+  // If this fails, the introduction simply comes once more.
+  finishTour(level).catch(() => {})
+  if (go && current.value?.state !== 'locked') void enter()
+  // Seen again: back to where he had got to.
+  else if (replaying.value && next.value && next.value !== current.value) void map.value?.goTo(next.value)
+}
+
 // ---- going into a house
 async function open(request: () => Promise<number>) {
   if (busy.value || !current.value) return
   busy.value = true
   const { key, state, step } = current.value
   // Fetched while he is still walking to the door, like the server's answer. The next page reports a failure.
-  loadPicture(roomOf(step.place)).catch(() => {})
+  loadPicture(roomOf(step.place, step.room, step.scenarioId)).catch(() => {})
   import('./InteractionView.vue').catch(() => {})
   const walk = map.value?.goIn().then(() => later(() => { waiting.value = busy.value }, 700))
   try {
@@ -326,48 +362,21 @@ async function startFromBook() {
 }
 
 // ---- check-in and review
-const calendar = ref<CalendarView | null>(null)
 const calendarOpen = ref(false)
-const calendarError = ref('')
-const checking = ref(false)
 const checkinLabel = computed(() => (calendar.value
-  ? `连续打卡 ${calendar.value.streak} 天，${calendar.value.checked ? '今天已打卡' : '今天还没打卡'}`
-  : '每日打卡'))
-async function attend(submit = false) {
-  if (checking.value) return
-  checking.value = true
-  calendarError.value = ''
-  try {
-    calendar.value = await attendance(submit)
-    if (submit) ElMessage.success('今天已打卡')
-  } catch (e) {
-    calendarError.value = e instanceof Error ? e.message : '打卡信息加载失败'
-  } finally {
-    checking.value = false
-  }
-}
-function onNewDay() {
-  const beijing = new Date(Date.now() + 8 * 3600000).toISOString().slice(0, 10)
-  if (!document.hidden && calendar.value && beijing !== calendar.value.today) {
-    void attend()
-    void loadToday()
-  }
-}
+  ? `连续签到 ${calendar.value.streak} 天，${calendar.value.checked ? '今天已签到' : '今天还没签到'}，打开日历`
+  : '签到日历'))
+// A new day begins with the first look at the site after midnight.
+watch(() => calendar.value?.today, (day, before) => { if (day && before && day !== before) void loadToday() })
 const loadToday = () => getToday().then((data) => { today.value = data }, () => {})
 
-let clock: number | undefined
 onMounted(() => {
   void load()
   void recommendedLevel().then((item) => { advice.value = item })
   void loadToday()
-  void attend()
-  clock = window.setInterval(onNewDay, 30000)
-  document.addEventListener('visibilitychange', onNewDay)
 })
 onUnmounted(() => {
   timers.forEach(clearTimeout)
-  clearInterval(clock)
-  document.removeEventListener('visibilitychange', onNewDay)
 })
 </script>
 
@@ -387,6 +396,7 @@ onUnmounted(() => {
 .hud .toon-panel, .hud .toon-card { pointer-events: auto }
 .mine { display: flex; gap: 10px }
 .stats { display: flex; gap: 10px }
+.stats p { margin: 0 }
 .stats small { font-size: 0.8em; color: var(--soft) }
 
 .where { gap: 10px; padding: 0 7px }

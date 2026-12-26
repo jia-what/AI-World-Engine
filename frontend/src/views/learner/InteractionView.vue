@@ -1,7 +1,7 @@
 <template>
   <div class="toon stage" :class="{ open: opened && !leaving }">
     <div class="room" aria-hidden="true">
-      <img v-if="room" :src="picture(room)" alt="" draggable="false" />
+      <LivePicture v-if="room" class="wall" :name="room" />
       <i v-if="room === 'room-restaurant'" class="fire" />
     </div>
     <div class="veil" aria-hidden="true" />
@@ -79,7 +79,7 @@
           </section>
 
           <ResultCard v-else :title="title" :level="level" :passed="passed" :help="help" :feedback="feedback" :scenario-id="scenarioId"
-            :retrying="feedbackRetrying" :restarting="restarting" @retry="recoverFeedback" @again="again" @leave="backToMap" />
+            :retrying="feedbackRetrying" :restarting="restarting" :first="first" @retry="recoverFeedback" @again="again" @leave="backToMap" />
         </div>
 
         <form v-if="unfinished" class="type" @submit.prevent="send">
@@ -168,10 +168,10 @@ import {
 import { useAuthStore } from '../../stores/auth'
 import { canSpeak, speak, stopSpeaking, useDictation } from '../../utils/speech'
 import { SPEED } from '../../world/difficulty'
+import LivePicture from '../../world/LivePicture.vue'
 import { passage } from '../../world/passage'
-import { loadPicture, picture } from '../../world/pictures'
+import { loadPicture } from '../../world/pictures'
 import { roomOf } from '../../world/places'
-import { useToonStyle } from '../../world/toon'
 import ToonIcon from '../../world/ToonIcon.vue'
 import LineNote from './LineNote.vue'
 import ResultCard from './ResultCard.vue'
@@ -179,7 +179,6 @@ import ResultCard from './ResultCard.vue'
 type Message = { role: 'user' | 'ai'; text: string; sequenceNo: number }
 type PendingTurn = { clientTurnKey: string; inputText: string }
 
-useToonStyle()
 const route = useRoute()
 const router = useRouter()
 const auth = useAuthStore()
@@ -239,7 +238,7 @@ async function reload() {
   try {
     const { data } = await getInstance(instanceId)
     title.value = data.title || ''
-    room.value = roomOf(data.place || '')
+    room.value = roomOf(data.place || '', data.room, data.scenarioId)
     communicationGoal.value = data.communicationGoal || ''
     lifecycleStatus.value = data.lifecycleStatus || ''
     level.value = data.level
@@ -528,11 +527,14 @@ function abandon() {
 }
 
 const feedbackRetrying = ref(false)
+/** This was the learner's very first conversation. */
+const first = ref(false)
 async function completeLearning() {
   completing.value = true
   stopSpeaking()
   try {
     feedback.value = (await completeInstance(instanceId)).data
+    first.value = Boolean(feedback.value.first)
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : '完成失败')
   } finally {
@@ -574,7 +576,7 @@ h1, h2, h3, p { margin: 0 }
 /* The picture always fills the window. Walking on into the room ends the movement that began on the map. */
 .room { position: absolute; left: 50%; top: 0; width: max(100vw, 177.78vh); width: max(100vw, 177.78dvh, 925px); aspect-ratio: 16 / 9; transform: translateX(-50%); transform-origin: 50% 42%; transition: transform 1.1s cubic-bezier(0.12, 0.7, 0.3, 1) }
 .open .room { transform: translateX(-50%) scale(1.06) }
-.room img { display: block; width: 100%; height: 100% }
+.room .wall { width: 100%; height: 100% }
 .fire { position: absolute; left: 74%; top: 30%; width: 25%; height: 40%; background: radial-gradient(closest-side, #ffb04d8c, #ff9a3c33 55%, #ff9a3c00); mix-blend-mode: screen; animation: fire 2.7s ease-in-out infinite }
 @keyframes fire { 0%, 100% { opacity: 0.35 } 22% { opacity: 0.75 } 41% { opacity: 0.45 } 63% { opacity: 0.9 } 80% { opacity: 0.5 } }
 .veil { position: absolute; inset: 0; background: linear-gradient(#2b1f1800 42%, #2b1f1899) }

@@ -1,6 +1,6 @@
 <template>
   <div class="toon desk">
-    <img class="room" :src="picture('room-hotel')" alt="" draggable="false" />
+    <LivePicture class="room" name="room-hotel" />
     <div class="hanger">
       <main class="tag paper">
         <i class="hole" aria-hidden="true" />
@@ -49,11 +49,9 @@
 import { nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { resetPassword } from '../../api/account'
-import { picture } from '../../world/pictures'
-import { useToonStyle } from '../../world/toon'
+import LivePicture from '../../world/LivePicture.vue'
 import MailProof from './MailProof.vue'
 
-useToonStyle()
 const router = useRouter()
 const email = ref('')
 const code = ref('')

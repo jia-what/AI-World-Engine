@@ -1264,4 +1264,15 @@ UPDATE scenarios SET focus = CASE
                   'refund-call') THEN 'tone'
   END
 WHERE @first_time;
+-- The picture behind the conversation, where it is not the one of the building
+UPDATE scenarios SET room = CASE code
+    WHEN 'train-ticket' THEN 'tickets' WHEN 'haircut' THEN 'barber' WHEN 'cinema-tickets' THEN 'cinema'
+    WHEN 'stargazing' THEN 'stars' WHEN 'campsite' THEN 'camp' WHEN 'bank-account' THEN 'counter'
+    WHEN 'post-office' THEN 'counter' WHEN 'night-market' THEN 'bazaar' WHEN 'farmers-market' THEN 'bazaar'
+    WHEN 'surf-lesson' THEN 'beach' WHEN 'bike-rental' THEN 'beach' WHEN 'whale-watching' THEN 'beach'
+    WHEN 'public-debate' THEN 'classroom' WHEN 'ski-rental' THEN 'shop' WHEN 'new-neighbour' THEN 'yard'
+    WHEN 'flat-viewing' THEN 'parlour' WHEN 'baking-class' THEN 'kitchen'
+    WHEN 'party-small-talk' THEN 'club' WHEN 'lighthouse-keeper' THEN 'parlour' WHEN 'refund-call' THEN 'parlour'
+  END
+WHERE @first_time;
 COMMIT;

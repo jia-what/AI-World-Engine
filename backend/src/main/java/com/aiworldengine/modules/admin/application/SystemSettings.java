@@ -24,6 +24,8 @@ public class SystemSettings {
     private static final String SIGN_UP = "signUpOpen";
     private static final String TURNS = "dailyTurns";
     private static final String REVIEWS = "dailyReviews";
+    private static final String OWN = "ownScenarios";
+    private static final String OWN_DAILY = "ownDaily";
     private final SettingMapper mapper;
     private final AdminLogs logs;
     private final int configuredLimit;
@@ -37,6 +39,8 @@ public class SystemSettings {
     /**
      * @param aiDailyLimit calls each account may make in a day, 0 for no limit
      * @param dailyTurns   goals a new account starts with
+     * @param ownScenarios whether learners may have scenarios written for themselves
+     * @param ownDaily     how many of them in a day
      */
     public record Settings(
             @NotNull(message = "请填写每天的 AI 次数") @Min(value = 0, message = "AI 次数需为 0–10000")
@@ -45,7 +49,10 @@ public class SystemSettings {
             @NotNull(message = "请填写对话目标") @Min(value = 1, message = "对话目标需为 1–100 轮")
             @Max(value = 100, message = "对话目标需为 1–100 轮") Integer dailyTurns,
             @NotNull(message = "请填写复习目标") @Min(value = 1, message = "复习目标需为 1–100 项")
-            @Max(value = 100, message = "复习目标需为 1–100 项") Integer dailyReviews
+            @Max(value = 100, message = "复习目标需为 1–100 项") Integer dailyReviews,
+            @NotNull(message = "请选择能不能自建情景") Boolean ownScenarios,
+            @NotNull(message = "请填写每天能写几个情景") @Min(value = 1, message = "每天能写 1–20 个情景")
+            @Max(value = 20, message = "每天能写 1–20 个情景") Integer ownDaily
     ) {
     }
 
@@ -54,7 +61,8 @@ public class SystemSettings {
         Map<String, String> stored = mapper.all().stream().collect(Collectors.toMap(Row::name, Row::value));
         return new Settings(Integer.valueOf(stored.getOrDefault(AI_LIMIT, String.valueOf(configuredLimit))),
                 Boolean.valueOf(stored.getOrDefault(SIGN_UP, "true")),
-                Integer.valueOf(stored.getOrDefault(TURNS, "10")), Integer.valueOf(stored.getOrDefault(REVIEWS, "15")));
+                Integer.valueOf(stored.getOrDefault(TURNS, "10")), Integer.valueOf(stored.getOrDefault(REVIEWS, "15")),
+                Boolean.valueOf(stored.getOrDefault(OWN, "true")), Integer.valueOf(stored.getOrDefault(OWN_DAILY, "3")));
     }
 
     @Transactional
@@ -65,6 +73,8 @@ public class SystemSettings {
         put(changes, SIGN_UP, "注册", before.signUpOpen(), next.signUpOpen(), next.signUpOpen() ? "开放" : "关闭");
         put(changes, TURNS, "默认对话目标", before.dailyTurns(), next.dailyTurns(), "");
         put(changes, REVIEWS, "默认复习目标", before.dailyReviews(), next.dailyReviews(), "");
+        put(changes, OWN, "自建情景", before.ownScenarios(), next.ownScenarios(), next.ownScenarios() ? "开放" : "关闭");
+        put(changes, OWN_DAILY, "每天自建", before.ownDaily(), next.ownDaily(), "");
         if (!changes.isEmpty()) {
             logs.write(AdminLogs.Action.SETTINGS_EDIT, "系统设置", String.join("；", changes));
         }

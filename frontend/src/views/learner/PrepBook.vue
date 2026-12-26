@@ -2,10 +2,7 @@
   <div class="toon book" :class="{ quizzing: tab === 'quiz' }" :style="{ '--table': `url(${picture('desk')})` }" role="dialog" aria-modal="true" :aria-label="`预习：${prep?.title ?? ''}`"
     @keydown.esc="emit('close')">
     <div class="desk">
-      <picture>
-        <source media="(max-width: 760px)" :srcset="picture('pad')" />
-        <img class="table" :src="picture('desk')" alt="" draggable="false" />
-      </picture>
+      <LivePicture class="table" :name="narrow ? 'pad' : 'desk'" />
       <button ref="out" type="button" class="toon-panel is-yellow out" @click="emit('close')"><ToonIcon name="back" :size="22" :weight="3" />{{ backText }}</button>
 
       <div v-if="prep && tabs.length" class="tabs" role="tablist" aria-label="预习内容">
@@ -111,9 +108,10 @@ import { ElMessage } from 'element-plus'
 import { getPrep, type PrepItem, type PrepKind, type ScenarioPrep } from '../../api/prep'
 import { saveWord } from '../../api/vocabulary'
 import { canSpeak, speak, stopSpeaking } from '../../utils/speech'
+import LivePicture from '../../world/LivePicture.vue'
 import { picture } from '../../world/pictures'
-import { useToonStyle } from '../../world/toon'
 import ToonIcon from '../../world/ToonIcon.vue'
+import { useNarrow } from '../../world/useNarrow'
 import { warmUp, type Question } from './warmUp'
 
 const props = defineProps<{
@@ -126,7 +124,7 @@ const props = defineProps<{
   backText: string
 }>()
 const emit = defineEmits<{ close: []; start: [] }>()
-useToonStyle()
+const narrow = useNarrow()
 
 type Item = ScenarioPrep['items'][number]
 type Tab = PrepKind | 'quiz'
@@ -370,7 +368,7 @@ onBeforeUnmount(stopSpeaking)
 @media (max-width: 760px) {
   .book { background: #f8ebc9; container-type: inline-size }
   .desk { position: static; display: flex; flex-direction: column; width: 100%; height: 100%; padding: 29cqw 7.5cqw 92px; aspect-ratio: auto; transform: none; container-type: normal }
-  .table { height: auto; inset: 0 0 auto }
+  .table { height: auto; aspect-ratio: 0.45; inset: 0 0 auto }
   .book::before { display: none }
   .table { mask-image: none }
   .out { left: 12px; top: 12px; height: 48px }

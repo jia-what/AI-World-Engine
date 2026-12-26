@@ -35,9 +35,13 @@ public class SensitiveWords {
                 .collect(Collectors.joining("|")) + "|" + chinese);
     }
 
+    public boolean foundIn(String text) {
+        return inText.matcher(text).find();
+    }
+
     /** Refuses what a learner is about to say or have corrected. */
     public void check(String text) {
-        if (inText.matcher(text).find()) {
+        if (foundIn(text)) {
             throw new BusinessException("SENSITIVE_WORD", "这句话里有不合适的词，换个说法再发吧");
         }
     }

@@ -3,7 +3,10 @@
     @pointerup="held = null" @pointercancel="held = null">
     <div ref="pano" class="pano">
       <div v-for="m in mounted" :key="m" class="set" :class="[landOf(m).hour, { hidden: m !== map }]" :inert="m !== map">
-        <img class="land" :src="picture(landOf(m).picture)" :alt="`${nameOf(m)}，情景沿小路排开`" decoding="sync" draggable="false" />
+        <LivePicture class="land" :name="landOf(m).picture" :alt="`${nameOf(m)}，情景沿小路排开`" :paused="m !== map || covered" fine />
+
+        <!-- Trees that he walks behind: the same picture once more, cut out along their outline. -->
+        <i v-for="(part, i) in landOf(m).front" :key="i" class="front" :style="frontStyle(m, part, i)" />
 
         <template v-for="level in levelsOn(m)" :key="level.key">
           <!-- The house is only a larger target for the mouse; the sign is the real button. -->
@@ -50,9 +53,10 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vu
 import type { Chapter } from '../api/study'
 import { chapterNumber, chapterOf, hourOf, inLight, ISLANDS, islandAt, landOf, PLOTS } from './lands'
 import { firstStop, type Level } from './levels'
+import LivePicture from './LivePicture.vue'
 import { MapScene, type Door } from './MapScene'
 import { loadPictures, picture } from './pictures'
-import { placeKey, PLACES, SITE_TOP } from './places'
+import { isOutdoors, placeKey, PLACES, SITE_TOP } from './places'
 import ToonIcon from './ToonIcon.vue'
 
 const props = defineProps<{
@@ -113,6 +117,16 @@ function signAt(m: number, slot: number, top: number) {
   // The picture hangs 78 % above its point on the ground.
   return { left: `${x}%`, top: `${(y - height * (0.78 - top / 100) - 1.6).toFixed(2)}%` }
 }
+const frontName = (m: number, i: number) => `front-${landOf(m).season}-${i + 1}`
+function frontStyle(m: number, [left, top, width, height, zIndex]: number[], i: number) {
+  return {
+    left: `${left}%`, top: `${top}%`, width: `${width}%`, height: `${height}%`, zIndex,
+    backgroundImage: `url("${picture(landOf(m).picture)}")`,
+    backgroundSize: `${10000 / width}% ${10000 / height}%`,
+    backgroundPosition: `${(left / (100 - width)) * 100}% ${(top / (100 - height)) * 100}%`,
+    maskImage: `url("${picture(frontName(m, i))}")`,
+  }
+}
 const houseStyle = (level: Level) => box(level.map, level.slot)
 const signStyle = (level: Level) => signAt(level.map, level.slot, PLACES[placeKey(level.step.place)].top)
 
@@ -120,7 +134,7 @@ const lit = (name: string, m: number) => inLight(name, hourOf(chapterOf(m)))
 const houseOf = (level: Level) => lit(`p-${placeKey(level.step.place)}`, level.map)
 function picturesOf(m: number) {
   const houses = levelsOn(m).map(houseOf)
-  return [landOf(m).picture, ...(siteOn(m) === null ? houses : [...houses, lit('p-plot', m)]), lit('post', m)]
+  return [landOf(m).picture, ...(siteOn(m) === null ? houses : [...houses, lit('p-plot', m)]), lit('post', m), ...landOf(m).front.map((_, i) => frontName(m, i))]
 }
 const mount = (m: number) => { if (!mounted.value.includes(m)) mounted.value.push(m) }
 
@@ -184,9 +198,10 @@ async function travel(to: number, level = firstStop(props.levels, to)) {
 // ---- through the door
 function doorOf(level: Level): Door {
   const [x, y, height] = landOf(level.map).plots[level.slot]
-  const { door, outdoors = false } = PLACES[placeKey(level.step.place)]
+  const { place, room, scenarioId } = level.step
+  const { door } = PLACES[placeKey(place)]
   // The picture is square, and the landscape is twice as wide as high.
-  return { x: x + ((door[0] / 100 - 0.5) * height) / 2, y: y + (door[1] / 100 - 0.78) * height, outdoors }
+  return { x: x + ((door[0] / 100 - 0.5) * height) / 2, y: y + (door[1] / 100 - 0.78) * height, outdoors: isOutdoors(place, room, scenarioId) }
 }
 // A hidden browser tab shows no frames; the page must go on anyway.
 const atMost = (seconds: number, movement: Promise<void>) =>
@@ -248,6 +263,9 @@ defineExpose({
 .set { position: absolute; inset: 0 }
 .set.hidden { visibility: hidden }
 .land { display: block; width: 100%; height: 100% }
+
+/* The mask is as large as the box. */
+.front { position: absolute; background-repeat: no-repeat; mask-size: 100% 100%; mask-repeat: no-repeat; pointer-events: none }
 
 .place { position: absolute; aspect-ratio: 1; transform: translate(-50%, -78%); pointer-events: none }
 .place img { display: block; width: 100%; height: 100%; transform-origin: 50% 80% }

@@ -17,9 +17,7 @@ import { useRoute } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import MainDock from './MainDock.vue'
 import MyMenu from './MyMenu.vue'
-import { useToonStyle } from './toon'
 
-useToonStyle()
 const route = useRoute()
 const auth = useAuthStore()
 </script>

@@ -165,10 +165,14 @@ export class MapScene {
   }
 
   private viewOf(slot: number): Point {
-    const [x, y] = this.land.plots[slot]
-    const narrow = this.parts.view.clientWidth <= NARROW
-    // On a wide screen two positions show every house; a phone follows the traveller.
-    return { x: narrow ? x / 100 : x < 30 ? 0.4 : 0.62, y: (y + 5.2) / 100 }
+    const [x, y, size] = this.land.plots[slot]
+    const { clientWidth: width, clientHeight: height } = this.parts.view
+    const aim = { x: x / 100, y: (y + 5.2) / 100 }
+    if (width <= NARROW) return aim
+    // On a wide screen two positions show every house, a phone follows the traveller.
+    // In between, as on an upright tablet, the view moves on until the whole house is inside.
+    const room = Math.max(0, width / 2 / Math.max(height * 2, width) - size / 400 - 0.02)
+    return { ...aim, x: clamp(x < 30 ? 0.4 : 0.62, aim.x - room, aim.x + room) }
   }
 
   private settleOn(land: Land, slot: number) {
@@ -226,7 +230,7 @@ export class MapScene {
     }
   }
 
-  /** Place on the road: x, y, size of a step there, and how far trees hide it. */
+  /** Place on the road: x, y and size of a step there. */
   private roadAt(spot: number) {
     const { way, stand } = this.land
     const index = clamp(Math.floor(spot), 0, way.length - 2)
@@ -339,7 +343,7 @@ export class MapScene {
       walking = true
     }
     const point = this.roadAt(spot)
-    const [x, y, size, hidden] = point
+    const [x, y, size] = point
     // The road winds, so walking on may mean going left on the screen.
     const right = this.roadAt(spot + facing * 0.8)[0] >= x
     const push = journey ? ease(0.75, 1.35, seconds) * (1 - ease(1.9, 2.8, seconds)) : 0
@@ -348,7 +352,7 @@ export class MapScene {
       top: `${y}%`,
       height: `${(size * 4.66).toFixed(2)}%`,
       zIndex: String(Math.round(y)),
-      opacity: (1 - clamp(hidden, 0, 1)).toFixed(2),
+      opacity: '1',
       transform: `translate(-50%,-78%) rotate(${((right ? 6 : -6) * push).toFixed(2)}deg)`,
     })
     const [standing, toRight, toLeft] = Array.from(hero.children) as HTMLElement[]

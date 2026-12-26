@@ -199,11 +199,13 @@ const cupsRow = (a, b, y) => { for (let x = a; x < b + 0.01; x += 0.14) mesh(cup
 const stool = (x, z) => group(() => { cyl(0, 0.66, 0, 0.23, 0.21, 0.08, '#c08a55', K.WOOD, 30); for (let i = 0; i < 4; i++) { const a = i * 1.571 + 0.785; stroke([[Math.cos(a) * 0.14, 0.66, Math.sin(a) * 0.14], [Math.cos(a) * 0.24, 0, Math.sin(a) * 0.24]], 0.026, '#7a4d30') } const r = mesh(new T.TorusGeometry(0.2, 0.014, 6, 30), GOLD, K.METAL, 0, 0.26, 0); r.rotation.x = Math.PI / 2 }, x, 0, z)
 const teapot = (x, y, z) => group(() => { turned([[0.001, 0], [0.1, 0.005], [0.17, 0.08], [0.165, 0.16], [0.09, 0.225], [0.001, 0.24]], '#2c6690', K.PLASTER); ball(0, 0.265, 0, 0.028, GOLD, K.METAL); stroke([[0.14, 0.09, 0], [0.24, 0.13, 0], [0.29, 0.23, 0]], 0.03, '#2c6690', K.PLASTER); stroke([[-0.14, 0.18, 0], [-0.26, 0.2, 0], [-0.25, 0.07, 0], [-0.15, 0.06, 0]], 0.019, '#2c6690', K.PLASTER) }, x, y, z)
 
+/** Rooms with a light of their own. */
+export const moods = {}
 export const room = (name) => (W, H) => {
   const scene = new T.Scene(), cam = lens(W, H, ROOM); glow = []; reseed(2024 + name.length * 31); facing.v = [0, 0.4, 1]
   scene.add(group(() => rooms[name]())); let lawn; scene.add(group(() => { lawn = meadow(name === 'airport' ? { clear: 40, far: 46, n: 200, rocks: false } : {}) })); scene.add(lawn)
   const unit = (z) => (100 / ROOM.tall) * (ROOM.D / (ROOM.z - z)), light = glow
-  return shot(scene, cam, W, H, { key: [0.42, 0.9, 0.62], center: [0, 1.5, -1], extent: 16, kuwahara: [1.5, 4], uniforms: { sun: new T.Vector2(0.56, 0.86), lit: V(1.2, 1.08, 0.88), dim: V(0.72, 0.6, 0.53) }, nodes: { glow: light.map(([x, y, z, r, c]) => [...E.project(cam, [x, y, z]), +(r * unit(z)).toFixed(2), c]) } })
+  return shot(scene, cam, W, H, { key: [0.42, 0.9, 0.62], center: [0, 1.5, -1], extent: 16, kuwahara: [1.5, 4], uniforms: { sun: new T.Vector2(0.56, 0.86), lit: V(1.2, 1.08, 0.88), dim: V(0.72, 0.6, 0.53), ...moods[name] }, nodes: { glow: light.map(([x, y, z, r, c]) => [...E.project(cam, [x, y, z]), +(r * unit(z)).toFixed(2), c]) } })
 }
 
 /** Asking the way happens out in the street, under the signpost. */
@@ -226,4 +228,4 @@ export const street = (W, H) => {
   return shot(scene, cam, W, H, { center: [0, 2, -8], extent: 34, kuwahara: [1.5, 5], uniforms: { sun: new T.Vector2(0.86, 0.9) }, nodes: { glow: [] } })
 }
 export const NAMES = Object.keys(rooms)
-export const parts = { shell, lamp, globe, counter, shelf, books, bottles, jars, clock, picture, scenery, rug, drapes, vase, palm, trunkcase, papers, board, light: (spot) => glow.push(spot) }
+export const parts = { armchair, books, till, bell, drapes, cup, dish, jar, stool, teapot, shell, lamp, globe, counter, shelf, bottles, jars, clock, picture, scenery, rug, vase, palm, trunkcase, papers, board, light: (spot) => glow.push(spot) }

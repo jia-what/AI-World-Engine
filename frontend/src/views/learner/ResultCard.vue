@@ -37,6 +37,8 @@
       <p v-if="feedback?.disclaimer" class="small">{{ scores.length && feedback.source === 'rules' ? '这次没有用上 AI，只按几条固定规则粗略打分。' : '' }}{{ feedback.disclaimer }}</p>
     </template>
 
+    <p v-if="first" class="tip"><ToonIcon name="cards" :size="26" :weight="1.8" fill="#58a9c4" /><span>{{ improvements.length ? '第一次对话完成！上面改过的句子' : '第一次对话完成！以后改过的句子' }}会放进<RouterLink to="/review">今日复习</RouterLink>，过几天到时间了，再来说一遍就记牢了。</span></p>
+
     <!-- Stays in view while the rest scrolls. -->
     <div class="foot">
       <NextLevel v-if="next" :item="next" go />
@@ -72,6 +74,7 @@ const props = defineProps<{
   scenarioId: number | null
   retrying: boolean
   restarting: boolean
+  first: boolean
 }>()
 const emit = defineEmits<{ retry: []; again: [level: string]; leave: [] }>()
 
@@ -120,6 +123,9 @@ h3 a { color: #41682a; text-decoration: underline; text-underline-offset: 3px }
 .good { margin-top: 12px; padding: 8px 16px; font-size: 16px; background: #e9f0cf; border-radius: 14px }
 .good b { margin-right: 10px; font-weight: 900 }
 .done .small { margin-top: 10px; font-size: 14.5px; color: var(--soft) }
+.done .tip { display: flex; align-items: center; gap: 12px; margin-top: 14px; padding: 10px 16px; font-size: 16px; background: #d9ebee; border: 2.5px solid var(--ink); border-radius: 15px 13px 16px 12px }
+.tip svg { flex: none }
+.tip a { color: #1f5075; text-decoration: underline; text-underline-offset: 3px }
 .foot { position: sticky; bottom: -14px; z-index: 1; margin: 14px -22px -18px; padding: 14px 22px 20px; background: var(--cream) var(--paper); background-blend-mode: multiply; border-top: 2px dashed #cdb27a }
 .ends { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 14px 16px }
 .foot > * + .ends { margin-top: 16px }

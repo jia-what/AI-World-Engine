@@ -21,6 +21,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Service
 public class ScenarioAdminService {
     private static final int PAGE_SIZE = 20;
+    private static final String REMOVED = "removed";
     private final AdminScenarioMapper mapper;
     private final ScenarioRules rules;
     private final Validator validator;
@@ -44,7 +45,8 @@ public class ScenarioAdminService {
 
     public ScenarioDetails detail(Long id) {
         StoredScenario stored = requireDetails(id);
-        return new ScenarioDetails(stored.scenarioId(), stored.publishStatus(), stored.versionNumber(), asDraft(stored));
+        return new ScenarioDetails(stored.scenarioId(), stored.publishStatus(), stored.versionNumber(), asDraft(stored),
+                stored.owner(), stored.idea());
     }
 
     @Transactional
@@ -58,7 +60,21 @@ public class ScenarioAdminService {
         return create(draft, "ai-");
     }
 
+    /** Ready to practise, but for this learner only. It is not the work of an administrator, so it is not in their log. */
+    @Transactional
+    public long createOwn(ScenarioDraft draft, long owner, String idea) {
+        long id = insert(draft, "own-");
+        mapper.giveTo(id, owner, idea);
+        return id;
+    }
+
     private ScenarioDetails create(ScenarioDraft input, String codePrefix) {
+        long id = insert(input, codePrefix);
+        logs.write(AdminLogs.Action.SCENARIO_CREATE, input.title(), "ai-".equals(codePrefix) ? "由 AI 起草" : null);
+        return detail(id);
+    }
+
+    private long insert(ScenarioDraft input, String codePrefix) {
         validateSettings(input);
         ScenarioDraft draft = input.place() == null ? input.at(leastUsedPlace()) : input;
         Map<String, Object> row = new HashMap<>(Map.of("code", codePrefix + UUID.randomUUID(),
@@ -66,8 +82,7 @@ public class ScenarioAdminService {
         mapper.insertScenario(row);
         Long id = ((Number) row.get("id")).longValue();
         saveVersion(id, 1, draft, null);
-        logs.write(AdminLogs.Action.SCENARIO_CREATE, draft.title(), "ai-".equals(codePrefix) ? "由 AI 起草" : null);
-        return detail(id);
+        return id;
     }
 
     /** Neighbouring new scenarios get different houses. The choice is stored, so a house never changes by itself. */
@@ -84,6 +99,9 @@ public class ScenarioAdminService {
         if (current == null) {
             throw new BusinessException("NOT_FOUND", "情景不存在");
         }
+        if (current.ownerId() != null) {
+            throw new BusinessException("SCENARIO_PRIVATE", "学习者自建的情景只能查看和下架");
+        }
         if (draft.versionId() == null || !Objects.equals(draft.versionId(), current.versionId())) {
             throw new BusinessException("SCENARIO_VERSION_CHANGED", "情景已更新，请重新打开再编辑");
         }
@@ -96,8 +114,8 @@ public class ScenarioAdminService {
     @Transactional
     public ScenarioDetails setStatus(Long id, String status) {
         var current = mapper.lock(id);
-        if (current == null) {
-            throw new BusinessException("NOT_FOUND", "情景不存在");
+        if (current == null || REMOVED.equals(current.publishStatus())) {
+            throw new BusinessException("NOT_FOUND", "情景不存在，可能已被删除");
         }
         if ("published".equals(status)) {
             ScenarioDraft draft = asDraft(requireDetails(id));
@@ -123,12 +141,30 @@ public class ScenarioAdminService {
         if (!"draft".equals(draft.publishStatus()) || draft.practices() > 0 || draft.onMap()) {
             throw new BusinessException("SCENARIO_IN_USE", "只能删除从没发布过、也没人练过的草稿。用过的情景可以下架");
         }
+        erase(id);
+        logs.write(AdminLogs.Action.SCENARIO_DELETE, draft.title(), null);
+    }
+
+    /** What the learner no longer wants. Practices keep their scenario, so then it is only out of sight. */
+    @Transactional
+    public void removeOwn(long id, long owner) {
+        AdminScenarioMapper.LockedScenario current = mapper.lock(id);
+        if (current == null || current.ownerId() == null || current.ownerId() != owner || REMOVED.equals(current.publishStatus())) {
+            throw new BusinessException("NOT_FOUND", "情景不存在，可能已被删除");
+        }
+        if (mapper.leavable(id).practices() > 0) {
+            mapper.setStatus(id, REMOVED);
+        } else {
+            erase(id);
+        }
+    }
+
+    private void erase(Long id) {
         mapper.deletePrepItems(id);
         mapper.deletePrep(id);
         mapper.forgetVersion(id);
         mapper.deleteVersions(id);
         mapper.deleteScenario(id);
-        logs.write(AdminLogs.Action.SCENARIO_DELETE, draft.title(), null);
     }
 
     private void saveVersion(Long id, int number, ScenarioDraft draft, StoredScenario previous) {
@@ -156,7 +192,7 @@ public class ScenarioAdminService {
                 scenario.topic(), scenario.background(), scenario.learnerRole(), scenario.aiRole(),
                 scenario.communicationGoal(), rules.openings(stored, scenario.difficulty(), scenario.openingText()),
                 rules.boundary(stored), rules.surprises(stored), rules.tasks(stored), scenario.place(),
-                scenario.focus());
+                scenario.focus(), scenario.room());
     }
 
     private static ScenarioRules.Stored columns(StoredScenario scenario) {
@@ -181,6 +217,8 @@ public class ScenarioAdminService {
                                AdminScenarioMapper.ScenarioCounts counts, int size) {
     }
 
-    public record ScenarioDetails(Long scenarioId, String publishStatus, int versionNumber, ScenarioDraft draft) {
+    /** owner, idea: only for a scenario that a learner had written, and only to look at */
+    public record ScenarioDetails(Long scenarioId, String publishStatus, int versionNumber, ScenarioDraft draft,
+                                  String owner, String idea) {
     }
 }

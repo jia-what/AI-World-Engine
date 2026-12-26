@@ -20,6 +20,8 @@ export type Step = {
   hasPrep: boolean
   /** Building on the map */
   place: string
+  /** Its own picture behind the conversation, see world/places.ts */
+  room?: string | null
   tasks: { label: string; done: boolean }[]
   /** Difficulty of the conversation in progress */
   level: string | null
@@ -36,9 +38,10 @@ export type Chapter = { id: number; title: string; islands: Island[] }
 
 /** The level to pass before this one, or nothing when it is open or not on the map. */
 export function levelBefore(chapters: Chapter[], scenarioId: number) {
-  for (const { steps } of chapters.flatMap((chapter) => chapter.islands)) {
-    const step = steps.find((item) => item.scenarioId === scenarioId)
-    if (step) return step.status === 'locked' ? steps.find((item) => item.status !== 'done')?.title : undefined
+  for (const chapter of chapters) {
+    const steps = chapter.islands.flatMap((island) => island.steps)
+    const at = steps.findIndex((item) => item.scenarioId === scenarioId)
+    if (at >= 0) return steps[at].status === 'locked' ? steps[at - 1]?.title : undefined
   }
 }
 

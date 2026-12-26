@@ -4,7 +4,7 @@ package com.aiworldengine.modules.scenario.application;
 final class SampleScenario {
     static final String JSON = """
             {
-              "title": "办借书证",
+              "title":"办借书证","place":"library",
               "level": "A2",
               "topic": "library",
               "focus": "tone",

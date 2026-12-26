@@ -105,7 +105,7 @@ public interface AnalyticsMapper {
                        WHERE status = 'committed' GROUP BY instance_id) t ON t.instance_id = i.id
             LEFT JOIN (SELECT instance_id, COUNT(*) AS hints FROM interaction_hints
                        GROUP BY instance_id) h ON h.instance_id = i.id
-            WHERE i.user_id = #{user,jdbcType=BIGINT} OR (#{user,jdbcType=BIGINT} IS NULL
+            WHERE i.user_id = #{user,jdbcType=BIGINT} OR (#{user,jdbcType=BIGINT} IS NULL AND s.owner_id IS NULL
               AND i.user_id IN (SELECT id FROM users WHERE role = 'learner'))
             GROUP BY s.id, s.title, s.difficulty, s.place
             ORDER BY started DESC, s.id LIMIT 20
@@ -152,8 +152,8 @@ public interface AnalyticsMapper {
               (SELECT COUNT(DISTINCT a.user_id) FROM
             """ + ACTIVE + """
               ) AS active_users,
-              (SELECT COUNT(*) FROM scenarios WHERE publish_status = 'published') AS published_scenarios,
-              (SELECT COUNT(*) FROM scenarios WHERE publish_status = 'draft') AS draft_scenarios,
+              (SELECT COUNT(*) FROM scenarios WHERE publish_status = 'published' AND owner_id IS NULL) AS published_scenarios,
+              (SELECT COUNT(*) FROM scenarios WHERE publish_status = 'draft' AND owner_id IS NULL) AS draft_scenarios,
               (SELECT COUNT(*) FROM learning_instances WHERE user_id IN (SELECT id FROM users WHERE role = 'learner')) AS practices,
               (SELECT COUNT(*) FROM learning_instances WHERE lifecycle_status = 'completed'
                 AND user_id IN (SELECT id FROM users WHERE role = 'learner')) AS completed_practices

@@ -47,7 +47,7 @@ public class AdminScenarioController {
     @GetMapping
     public ApiResponse<ScenarioAdminService.ScenarioPage> list(
             @RequestParam(defaultValue = "1") int page,
-            @RequestParam(required = false) @Pattern(regexp = "draft|published|archived", message = "状态无效") String status,
+            @RequestParam(required = false) @Pattern(regexp = "draft|published|archived|own", message = "状态无效") String status,
             @RequestParam(required = false) @Size(max = 64, message = "搜索内容过长") String keyword,
             HttpServletRequest request
     ) {
@@ -94,7 +94,7 @@ public class AdminScenarioController {
             @NotBlank(message = "请填写情景名称") @Size(max = 60, message = "名称不能超过 60 个字符")
             @Pattern(regexp = ScenarioDraft.TITLE, message = ScenarioDraft.TITLE_HINT) String title,
             @NotBlank(message = "请用一句话说明情景") @Size(max = 200, message = "说明不能超过 200 个字符")
-            @Pattern(regexp = "(?s)(?=(\\P{L}*\\p{L}){4})\\s*\\S.{6,}\\S\\s*", message = "请用至少 8 个字说说会发生什么") String idea,
+            @Pattern(regexp = ScenarioDraft.IDEA, message = ScenarioDraft.IDEA_HINT) String idea,
             @Pattern(regexp = ScenarioDraft.PLACES, message = "地点无效") String place
     ) {
     }

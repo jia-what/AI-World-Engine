@@ -18,8 +18,10 @@ export type Land = {
   plots: number[][]
   /** Where the traveller stops at each house: point of the road, then x and y beside it. */
   stand: number[][]
-  /** The road from left to right: x, y, size of one step there, and how far trees hide it (0 to 1). */
+  /** The road from left to right: x, y, and size of one step there. */
   way: number[][]
+  /** Trees that stand before the road: left, top, width, height, and in front of which height they stand. */
+  front: number[][]
 }
 
 /** One for every season, in the order in which the islands of a chapter are visited. */

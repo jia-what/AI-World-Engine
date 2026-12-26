@@ -93,6 +93,7 @@ export async function getInstance(instanceId: number | string) {
       scenarioId: number
       title?: string
       place?: string
+      room?: string | null
       level: string
       lifecycleStatus?: string
       passed?: boolean | null
@@ -170,6 +171,8 @@ export type LearningFeedback = {
   /** "rules" when no model was used */
   source?: string | null
   helpfulMark?: string | null
+  /** Only right after finishing: it was the learner's very first conversation. */
+  first?: boolean
   disclaimer?: string
 }
 
@@ -180,6 +183,8 @@ export type ScenarioItem = {
   difficulty: string
   topic: string
   place: string
+  /** Its own picture behind the conversation, see world/places.ts */
+  room?: string | null
   communicationGoal?: string
   /** Where it stands on the map, counted from 1. Missing without a place there. */
   chapter?: number

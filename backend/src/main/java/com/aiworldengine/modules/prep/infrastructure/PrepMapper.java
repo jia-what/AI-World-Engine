@@ -9,14 +9,15 @@ import org.apache.ibatis.annotations.Select;
 
 @Mapper
 public interface PrepMapper {
-    record Scenario(Long id, String title, String goal, String publishStatus) {
+    /** @param ownerId the learner who has it to themselves, or null */
+    record Scenario(Long id, String title, String goal, String publishStatus, Long ownerId) {
     }
 
     record StoredItem(String kind, String content, String meaning, String note, boolean saved, String band) {
     }
 
     @Select("""
-            SELECT s.id, s.title, v.communication_goal AS goal, s.publish_status
+            SELECT s.id, s.title, v.communication_goal AS goal, s.publish_status, s.owner_id
             FROM scenarios s JOIN scenario_versions v ON v.id = s.current_version_id
             WHERE s.id = #{id}
             """)

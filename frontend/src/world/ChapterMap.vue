@@ -1,6 +1,6 @@
 <template>
   <div class="chapter" :class="{ tall }">
-    <img class="sea" :src="picture(inLight(chart.picture, hour))" :alt="alt" draggable="false" />
+    <LivePicture class="sea" :name="inLight(chart.picture, hour)" :alt="alt" />
     <template v-for="(houses, island) in islands" :key="island">
       <template v-for="(house, i) in houses" :key="i">
         <div class="spot" :class="spotClass?.(island, i + 1)" :style="boxOf(island, i)">
@@ -17,6 +17,7 @@
 <script setup lang="ts" generic="H extends { place: string }">
 import { computed, type HTMLAttributes } from 'vue'
 import { CHART, inLight, type Hour } from './lands'
+import LivePicture from './LivePicture.vue'
 import { picture } from './pictures'
 import { placeKey, PLACES } from './places'
 
