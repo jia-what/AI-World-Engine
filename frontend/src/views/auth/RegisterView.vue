@@ -74,6 +74,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { signUpOpen } from '../../api/account'
+import { play } from '../../sound'
 import { useAuthStore } from '../../stores/auth'
 import LivePicture from '../../world/LivePicture.vue'
 import { picture } from '../../world/pictures'
@@ -122,6 +123,7 @@ const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, calm ?
 function refuse(message: string, field: 'username' | 'password' | 'email' | '') {
   error.value = message
   wrong.value = field
+  play('no')
   if (field) ({ username: nameField, password: wordField, email: mailField })[field].value?.focus()
 }
 
@@ -252,6 +254,7 @@ async function press(point?: { x: number; y: number }) {
     await wait(650)
     book.value?.animate({ transform: ['none', 'translateY(7px) rotate(-0.5deg)', 'translateY(-2px)', 'none'] }, 260)
   } else stamp.value!.style.transform = ''
+  play('stamp')
   mark.value = down
   held.value = false
   await wait(620)

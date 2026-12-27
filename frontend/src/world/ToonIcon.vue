@@ -25,6 +25,7 @@ const SHAPES = {
   up: 'M5 15l7-7 7 7',
   down: 'M5 9l7 7 7-7',
   back: 'M14 5l-7 7 7 7M8 12h12',
+  mute: 'M4 9.5v5h4l5 4v-13l-5 4zM16.5 9.5l5 5M21.5 9.5l-5 5',
   sound: 'M4 9.5v5h4l5 4v-13l-5 4zM16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11',
   check: 'M5 13l5 5 9-11',
   play: 'M7 5l11 7-11 7z',

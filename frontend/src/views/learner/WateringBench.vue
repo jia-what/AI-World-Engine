@@ -49,6 +49,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onUnmounted, ref } from 'vue'
+import { play } from '../../sound'
 import { reviewToday, type ReviewItem } from '../../api/review'
 import { plantName, plantOf, STAGES } from '../../world/growth'
 import { loadPictures, picture } from '../../world/pictures'
@@ -110,6 +111,7 @@ async function load() {
 
 /** The pot hops between its place on the shelf and the place in front. */
 function hop(down: boolean) {
+  play('set', calm ? 0 : 0.36)
   const mini = bench.value?.querySelectorAll('.row li img')[at.value - first.value]
   if (calm || !big.value || !mini) return
   const small = mini.getBoundingClientRect()
@@ -157,6 +159,7 @@ async function water({ next, answer, stage, forgot }: { next: string; answer: st
   open.value = false
   let droop: Animation | undefined
   if (forgot) {
+    play('droop')
     // A forgotten word droops first, and the water raises what is left of it.
     if (!calm) droop = big.value?.animate([UPRIGHT, DROOPING], { duration: 420, easing: 'ease-in-out', fill: 'forwards' })
     news.value = change < 0 ? '蔫下去了' : '还没记住'
@@ -166,6 +169,7 @@ async function water({ next, answer, stage, forgot }: { next: string; answer: st
     if (change < 0) faded.value++
   }
   pouring.value = true
+  play('pour')
   watered.value++
   left.value--
   await wait(1150)
@@ -176,6 +180,7 @@ async function water({ next, answer, stage, forgot }: { next: string; answer: st
     if (!calm) big.value?.animate([DROOPING, UPRIGHT], { duration: 380, easing: 'cubic-bezier(0.3, 1.5, 0.5, 1)' })
   } else if (change > 0) {
     grown.value++
+    play('grow')
     news.value = `${STAGES[stage]}！`
     if (!calm) big.value?.animate({ transform: ['scale(1.12, 0.8)', 'scale(0.92, 1.14)', 'scale(1.03, 0.97)', 'none'] }, { duration: 520, easing: 'ease-out' })
   }
@@ -190,6 +195,7 @@ async function water({ next, answer, stage, forgot }: { next: string; answer: st
   at.value++
   // The server sends one batch at a time.
   if (at.value >= pots.value.length && left.value > 0) await load()
+  else if (at.value >= pots.value.length) play('goal')
   else await bring()
 }
 

@@ -37,6 +37,7 @@ import { computed, onMounted, onUnmounted, ref } from 'vue'
 import { reviewToday, type ReviewItem } from '../../api/review'
 import { picture } from '../../world/pictures'
 import ScenePage from '../../world/ScenePage.vue'
+import { play } from '../../sound'
 import RecallCard from './RecallCard.vue'
 import ReviewNext from './ReviewNext.vue'
 
@@ -76,8 +77,10 @@ async function sendOff(tag: string) {
   held.value = true
   passed.value = [{ item: items.value[0], tag }, ...passed.value.slice(0, 4)]
   items.value.shift()
+  play('tag')
   await wait(800)
   running.value = true
+  play('belt')
   held.value = false
   await wait(1050)
   running.value = false
@@ -108,6 +111,7 @@ async function rated({ next, dueCount }: { next: string; dueCount: number }) {
   if (!alive) return
   // The server sends one batch at a time.
   if (!items.value.length && due.value > 0) await load()
+  else if (!items.value.length) play('goal')
   else open.value = true
 }
 

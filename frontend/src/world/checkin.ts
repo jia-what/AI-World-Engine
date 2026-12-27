@@ -1,6 +1,7 @@
 import { ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { attendance, type CalendarView } from '../api/study'
+import { play } from '../sound/effects'
 import { useAuthStore } from '../stores/auth'
 
 /** The check-in calendar of whoever is signed in. */
@@ -22,6 +23,7 @@ export async function checkIn() {
     const now = before.checked ? before : await attendance(true)
     if (who !== auth.userId) return
     calendar.value = now
+    if (!before.checked) play('checkin', 0.5)
     if (!before.checked) ElMessage({ type: 'success', message: `今天已自动签到，连续 ${now.streak} 天`, grouping: true })
   } catch (e) {
     if (who === auth.userId) checkinError.value = e instanceof Error ? e.message : '签到没有成功'

@@ -74,6 +74,7 @@ import { createInstance, getScenario, type ScenarioDetail, type ScenarioItem } f
 import { getLevelOverview } from '../../api/levelTest'
 import { removeScenario, type OwnScenario } from '../../api/myScenarios'
 import { getPrep } from '../../api/prep'
+import { play } from '../../sound'
 import { useAuthStore } from '../../stores/auth'
 import { usualDifficulty } from '../../world/difficulty'
 import LivePicture from '../../world/LivePicture.vue'
@@ -164,7 +165,7 @@ function hanging() {
   return pose(from.left + from.width / 2 - box.left - box.width / 2, from.top + from.height / 2 - box.top - box.height / 2, from.width / box.width, 0)
 }
 
-async function play(frames: string[], duration: number, easing: string) {
+async function move(frames: string[], duration: number, easing: string) {
   turning.value = true
   const run = card.value!.animate({ transform: frames }, { duration, easing, fill: 'forwards' })
   // A hidden browser tab may never finish an animation.
@@ -175,17 +176,19 @@ async function play(frames: string[], duration: number, easing: string) {
 async function leave() {
   if (calm || !card.value) return
   shade.value!.animate({ opacity: [1, 0] }, { duration: 460, fill: 'forwards' })
-  await play([pose(0, 0, 1, 180), hanging()], 520, 'cubic-bezier(0.4, 0, 0.3, 1)')
+  play('card')
+  await move([pose(0, 0, 1, 180), hanging()], 520, 'cubic-bezier(0.4, 0, 0.3, 1)')
 }
 defineExpose({ leave })
 
 /** The card turns its picture to the front and grows until it is the room itself. */
 async function walkIn() {
+  play('light', 0.5)
   const box = card.value!.getBoundingClientRect()
   const [x, y] = [window.innerWidth / 2 - box.left - box.width / 2, window.innerHeight / 2 - box.top - box.height / 2]
   const size = Math.max(window.innerWidth / box.width, window.innerHeight / box.height) * 1.12
   light.value!.animate({ opacity: [0, 1] }, { duration: 340, delay: 860, fill: 'both', easing: 'ease-in' })
-  await play([pose(0, 0, 1, 180), pose(x * 0.4, y * 0.4, 1.04, 0), pose(x, y, size, 0)], 1200, 'cubic-bezier(0.5, 0, 0.6, 1)')
+  await move([pose(0, 0, 1, 180), pose(x * 0.4, y * 0.4, 1.04, 0), pose(x, y, size, 0)], 1200, 'cubic-bezier(0.5, 0, 0.6, 1)')
 }
 
 async function start() {
@@ -205,9 +208,10 @@ async function start() {
 
 onMounted(async () => {
   void load()
+  play('card', calm ? 0 : 0.25)
   if (!calm) {
     shade.value!.animate({ opacity: [0, 1] }, { duration: 420 })
-    const run = await play([hanging(), pose(0, 0, 1, 180)], 780, 'cubic-bezier(0.35, 0, 0.15, 1)')
+    const run = await move([hanging(), pose(0, 0, 1, 180)], 780, 'cubic-bezier(0.35, 0, 0.15, 1)')
     turning.value = false
     run.cancel()
   }

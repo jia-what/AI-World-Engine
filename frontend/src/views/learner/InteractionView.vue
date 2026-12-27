@@ -20,6 +20,7 @@
           </ul>
         </section>
         <div class="pair">
+          <button v-if="canSpeak" type="button" class="toon-panel is-yellow" :aria-label="`声音，自动朗读${autoSpeak ? '开' : '关'}`" @click="voiceOpen = true"><ToonIcon :name="autoSpeak ? 'sound' : 'mute'" :size="22" :weight="2.4" /><span class="wide">声音</span></button>
           <button type="button" class="toon-panel is-yellow" aria-label="对话记录" @click="logOpen = true"><ToonIcon name="log" :size="22" :weight="2.4" /><span class="wide">对话记录</span></button>
           <button v-if="lifecycleStatus === 'active'" type="button" class="toon-panel is-yellow" aria-label="暂停"
             :disabled="busy || switching || !!pendingTurn" @click="switchLifecycle('pause')"><ToonIcon name="pause" :size="22" :weight="4" /><span class="wide">暂停</span></button>
@@ -40,7 +41,7 @@
               <p class="sr" role="status" lang="en">{{ sending ? '' : line }}</p>
               <div v-if="said" class="mine">
                 <p><span>你说</span><span lang="en">{{ said.text }}</span></p>
-                <LineNote v-if="said.sequenceNo !== null" :key="said.sequenceNo" :note="comments[said.sequenceNo]" :busy="commenting === said.sequenceNo"
+                <LineNote v-if="said.sequenceNo !== null && (comments[said.sequenceNo] || isEnglish(said.text))" :key="said.sequenceNo" :note="comments[said.sequenceNo]" :busy="commenting === said.sequenceNo"
                   :disabled="commenting !== null" @ask="comment(said.sequenceNo)" @keep="addToReview(comments[said.sequenceNo])" />
               </div>
             </section>
@@ -91,7 +92,7 @@
           <button v-if="!canComplete" type="button" class="toon-key" :disabled="!inputEnabled || !!pendingTurn || busy || hinting" @click="askHint">
             {{ hinting ? '正在想…' : '给我提示' }}
           </button>
-          <button type="submit" class="toon-key send" :disabled="busy || (!inputEnabled && !pendingTurn)">{{ pendingTurn && !sending ? '重试' : '发送' }}</button>
+          <button type="submit" class="toon-key send" data-sound="none" :disabled="busy || (!inputEnabled && !pendingTurn)">{{ pendingTurn && !sending ? '重试' : '发送' }}</button>
         </form>
       </main>
     </div>
@@ -120,7 +121,7 @@
               <small>{{ message.role === 'user' ? '你' : aiRole }}</small>
               <span lang="en">{{ message.text }}</span>
               <button v-if="message.role === 'ai' && canSpeak" type="button" class="toon-link" @click="speak(message.text, SPEED[level])">朗读</button>
-              <LineNote v-if="message.role === 'user'" :note="comments[message.sequenceNo]" :busy="commenting === message.sequenceNo"
+              <LineNote v-if="message.role === 'user' && (comments[message.sequenceNo] || isEnglish(message.text))" :note="comments[message.sequenceNo]" :busy="commenting === message.sequenceNo"
                 :disabled="commenting !== null" @ask="comment(message.sequenceNo)" @keep="addToReview(comments[message.sequenceNo])" />
             </li>
           </ul>
@@ -131,6 +132,8 @@
         </div>
       </section>
     </div>
+
+    <VoiceBox v-if="voiceOpen" :rate="SPEED[level]" @close="voiceOpen = false" />
 
     <!-- The page begins and ends in the light of the door. -->
     <div class="light">
@@ -165,8 +168,10 @@ import {
   type CommittedEvent,
   type LearningFeedback,
 } from '../../api/learning'
+import { play } from '../../sound'
 import { useAuthStore } from '../../stores/auth'
-import { canSpeak, speak, stopSpeaking, useDictation } from '../../utils/speech'
+import { isEnglish } from '../../utils/compareWords'
+import { autoSpeak, canSpeak, speak, stopSpeaking, useDictation } from '../../utils/speech'
 import { SPEED } from '../../world/difficulty'
 import LivePicture from '../../world/LivePicture.vue'
 import { passage } from '../../world/passage'
@@ -175,6 +180,7 @@ import { roomOf } from '../../world/places'
 import ToonIcon from '../../world/ToonIcon.vue'
 import LineNote from './LineNote.vue'
 import ResultCard from './ResultCard.vue'
+import VoiceBox from './VoiceBox.vue'
 
 type Message = { role: 'user' | 'ai'; text: string; sequenceNo: number }
 type PendingTurn = { clientTurnKey: string; inputText: string }
@@ -220,6 +226,10 @@ const unfinished = computed(() => ['active', 'paused'].includes(lifecycleStatus.
 const canComplete = computed(() => unfinished.value
   && (['ready_to_complete', 'completed'].includes(completionStatus.value)
     || (tasks.value.length > 0 && tasks.value.every((task) => task.done))))
+/** A task is ticked off while the learner is here. */
+watch(() => tasks.value.filter((task) => task.done).length, (now, before) => {
+  if (opened.value && now > before) play(canComplete.value ? 'goal' : 'task', 0.15)
+})
 const inputEnabled = computed(() => lifecycleStatus.value === 'active' && canContinue.value)
 
 function toMessages(events: CommittedEvent[]) {
@@ -280,6 +290,7 @@ async function enter() {
   opened.value = true
   later(() => {
     write()
+    readAloud()
     focusField()
   }, calm ? 0 : 450)
 }
@@ -321,8 +332,15 @@ function write() {
 watch(() => lastLine.value?.sequenceNo, () => {
   if (!opened.value) return
   cards.value?.scrollTo({ top: 0 })
+  play('pop')
   write()
+  readAloud()
 })
+/** The browser stays silent when the page was opened without a click; the button beside the line still works. */
+function readAloud() {
+  if (autoSpeak.value && line.value && lifecycleStatus.value === 'active' && !dictation.listening.value) void speak(line.value, SPEED[level.value])
+}
+const voiceOpen = ref(false)
 
 /** What the learner said last. While it is on its way it has no number yet and cannot be commented on. */
 const said = computed(() => {
@@ -377,6 +395,7 @@ async function send() {
     pendingTurn.value = draft
   }
   sending.value = true
+  play('send')
   try {
     await submitTurn(instanceId, pendingTurn.value)
     forgetPending()
@@ -437,6 +456,7 @@ async function fetchHint(request: typeof requestHint) {
   hinting.value = true
   try {
     hint.value = await request(instanceId)
+    play('hint')
     help.value = hint.value.help
     unsureExample.value = false
     // On a small screen the cards may already fill the space above the field.
@@ -497,7 +517,7 @@ async function loadEarlier() {
 // ---- pausing, giving up, finishing
 const unsure = ref(false)
 const resumeKey = ref<HTMLButtonElement>()
-const covered = computed(() => logOpen.value || lifecycleStatus.value === 'paused')
+const covered = computed(() => logOpen.value || voiceOpen.value || lifecycleStatus.value === 'paused')
 watch(() => opened.value && lifecycleStatus.value, async (status) => {
   unsure.value = false
   await nextTick()
@@ -530,16 +550,19 @@ const feedbackRetrying = ref(false)
 /** This was the learner's very first conversation. */
 const first = ref(false)
 async function completeLearning() {
+  let ended = false
   completing.value = true
   stopSpeaking()
   try {
     feedback.value = (await completeInstance(instanceId)).data
     first.value = Boolean(feedback.value.first)
+    ended = true
   } catch (e) {
     ElMessage.error(e instanceof Error ? e.message : '完成失败')
   } finally {
     await reload()
     completing.value = false
+    if (ended && lifecycleStatus.value === 'completed') play(passed.value ? 'win' : 'over', 0.2)
   }
 }
 async function recoverFeedback() {

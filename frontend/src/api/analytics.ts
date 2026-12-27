@@ -62,7 +62,7 @@ export type SiteReport = {
   }
   aiCalls: { total: number; failed: number; averageLatencyMs: number | null }
   /** What the calls were for, the most frequent first. `tokens` stays 0 in demo mode. */
-  aiKinds: { kind: 'turn' | 'feedback' | 'hint' | 'correction' | 'draft'; total: number; failed: number; averageLatencyMs: number | null; tokens: number }[]
+  aiKinds: { kind: 'turn' | 'feedback' | 'hint' | 'correction' | 'draft' | 'own' | 'review'; total: number; failed: number; averageLatencyMs: number | null; tokens: number }[]
   days: Day<'activeUsers' | 'started' | 'aiCalls'>[]
   scenarios: ScenarioStats[]
 }

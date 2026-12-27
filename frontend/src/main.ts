@@ -9,6 +9,7 @@ import router from './router'
 import './styles/main.css'
 import './world/world.css'
 import { onSessionExpired } from './api/http'
+import { startSound } from './sound'
 import { useAuthStore } from './stores/auth'
 
 onSessionExpired(() => {
@@ -18,4 +19,5 @@ onSessionExpired(() => {
   void router.replace({ name: 'login', query: { redirect: router.currentRoute.value.fullPath } })
 })
 
+startSound(router)
 createApp(App).use(createPinia()).use(router).use(ElementPlus).mount('#app')

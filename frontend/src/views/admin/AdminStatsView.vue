@@ -92,7 +92,7 @@ const PARTS = [
   { key: 'abandoned', name: '放弃', color: '#e0912f' },
   { key: 'open', name: '没练完', color: '#cbbd9b' },
 ] as const
-const USES = { turn: '情景对话', feedback: '学习小结', hint: '提示', correction: '句子纠错', draft: '起草情景', own: '自建情景' }
+const USES = { turn: '情景对话', feedback: '学习小结', hint: '提示', correction: '句子纠错', draft: '起草情景', own: '自建情景', review: '复习判断' }
 const days = ref(30)
 const kind = ref<keyof SiteReport['days'][number]['counts']>('activeUsers')
 const report = ref<SiteReport | null>(null)

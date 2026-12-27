@@ -167,6 +167,7 @@
 import { computed, nextTick, onMounted, onUnmounted, ref, watch } from 'vue'
 import { ElMessage } from 'element-plus'
 import { abandonLevelTest, getLevelOverview, startLevelTest, submitLevelStage, type LevelPaper, type LevelPart, type LevelQuestion, type LevelResult } from '../../api/levelTest'
+import { play as ring } from '../../sound'
 import { useAuthStore } from '../../stores/auth'
 import { canSpeakEnglish, speakDialogue, stopSpeaking } from '../../utils/speech'
 import { SPEED } from '../../world/difficulty'
@@ -278,6 +279,7 @@ function choose(index: number) {
   if (performance.now() - moved < 260) return
   answers.value[item.value.index] = index
   burst.value++
+  ring('burner')
   clearTimeout(timer)
   // The choice stays in sight for a moment.
   timer = window.setTimeout(() => go(at.value + 1), 420)
@@ -338,6 +340,7 @@ function resumeListening() {
   go(next)
 }
 function takeOff() {
+  ring('burner')
   hush()
   intro.value = false
 }
@@ -424,6 +427,7 @@ async function submit() {
     arriving.value = !calm
     paper.value = null
     unfinished.value = false
+    ring('win', arriving.value ? time.value / 1000 : 0)
     timer = window.setTimeout(() => {
       arriving.value = false
       void nextTick(focusHeading)

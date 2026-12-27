@@ -108,10 +108,11 @@ import { getLevelOverview } from '../../api/levelTest'
 import { getToday, missing, type Today } from '../../api/analytics'
 import { finishTour, getProfile } from '../../api/management'
 import { enterStep, recommendedLevel, studyMap, type Chapter, type Recommendation } from '../../api/study'
+import { island as tune } from '../../sound'
 import { useAuthStore } from '../../stores/auth'
 import { calendar, checkIn, checkinError } from '../../world/checkin'
 import { usualDifficulty } from '../../world/difficulty'
-import { chapterNumber, chapterOf, islandAt } from '../../world/lands'
+import { chapterNumber, chapterOf, islandAt, landOf } from '../../world/lands'
 import { toLevels, type Level } from '../../world/levels'
 import MainDock from '../../world/MainDock.vue'
 import MapAtlas from '../../world/MapAtlas.vue'
@@ -156,6 +157,7 @@ const atlasOpen = ref(false)
 const levels = computed(() => toLevels(chapters.value ?? []))
 const island = computed(() => (map.value && chapters.value ? islandAt(chapters.value, map.value.map) : undefined))
 const place = computed(() => (map.value ? `${chapterNumber(chapterOf(map.value.map))} · ${island.value?.title}` : ''))
+watch(() => map.value?.map, (now) => { if (now !== undefined) tune.value = landOf(now) })
 const won = computed(() => levels.value.filter((item) => item.state === 'done').length)
 const next = computed(() => levels.value.find((item) => item.state === 'next'))
 const current = computed<Level | undefined>(() => levels.value[map.value?.selected ?? -1])

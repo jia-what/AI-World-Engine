@@ -106,6 +106,7 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { ElMessage } from 'element-plus'
 import { getPrep, type PrepItem, type PrepKind, type ScenarioPrep } from '../../api/prep'
+import { play } from '../../sound'
 import { saveWord } from '../../api/vocabulary'
 import { canSpeak, speak, stopSpeaking } from '../../utils/speech'
 import LivePicture from '../../world/LivePicture.vue'
@@ -184,8 +185,12 @@ function answer(option: string) {
   tried.value.push(option)
   const item = question.value.item as Item
   if (option !== question.value.answer) {
+    play('wrong')
     if (!missed.value.includes(item)) missed.value.push(item)
-  } else if (question.value.lang === 'en') speak(option)
+    return
+  }
+  play('right')
+  if (question.value.lang === 'en') speak(option)
 }
 function nextQuestion() {
   if (asked.value < questions.value.length - 1) {
@@ -195,6 +200,7 @@ function nextQuestion() {
   }
   turnPage(true)
   finished.value = true
+  play('goal', 0.4)
 }
 
 // ---- turning pages
@@ -219,6 +225,7 @@ function open(next: Tab) {
 }
 
 function turnPage(forward: boolean) {
+  play('page')
   if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
   if (window.matchMedia('(max-width: 760px)').matches) {
     for (const page of [left.value, rightPage.value]) {
@@ -255,6 +262,7 @@ async function keep(item: Item) {
   try {
     await saveWord(null, { word: item.content, meaning: item.meaning ?? '', example: item.note ?? '' })
     item.saved = true
+    play('keep')
     ElMessage.success('已加入生词本，今天就可以复习')
   } catch (e) {
     // It was added in another tab, which is what the learner wanted.

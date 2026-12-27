@@ -3,12 +3,10 @@
     <div class="spread" :class="{ reading: narrowReading }">
       <section class="page left">
         <h2>纠错本<small v-if="total">{{ kind ? '' : '共 ' }}{{ total }} 句</small><RouterLink v-if="total" class="toon-key go" to="/review/sentences">去复习<b v-if="due">{{ due }} 句</b></RouterLink></h2>
-        <label v-if="types.length" class="kinds">只看
-          <select v-model="kind" @change="open(1)">
-            <option value="">全部句子</option>
-            <option v-for="item in types" :key="item.type" :value="item.type">{{ MISTAKES[item.type] ?? item.type }}（{{ item.total }} 句）</option>
-          </select>
-        </label>
+        <div v-if="types.length" class="kinds" role="group" aria-label="只看一种错误">
+          <button type="button" :aria-pressed="!kind" @click="choose('')">全部</button>
+          <button v-for="item in types" :key="item.type" type="button" :aria-pressed="kind === item.type" @click="choose(item.type)">{{ MISTAKES[item.type] ?? item.type }}<small>{{ item.total }}</small></button>
+        </div>
         <p v-if="error" class="bad" role="alert">纠错本没有打开。<button type="button" class="toon-link" @click="open(page)">重新加载</button></p>
         <p v-else-if="loading && !lines.length" role="status">正在翻开本子…</p>
         <p v-else-if="!lines.length">还没有收进来的句子，写下第一句吧。</p>
@@ -29,12 +27,16 @@
           <p class="date">{{ formatTime(picked.createdAt) }}</p>
           <div class="sheet"><CorrectedSheet :key="picked.id" :item="picked" /></div>
           <p v-if="switchError" class="bad" role="alert">{{ switchError }}</p>
-          <p v-else-if="sure" class="bad">移出后，这句话已有的复习进度会清除。</p>
+          <p v-else-if="sure" class="bad">{{ sure === 'delete' ? '删除后，这句话和它的复习进度都找不回来。' : '移出后，这句话还在本子里，但已有的复习进度会清除。' }}</p>
           <div class="keys">
-            <button type="button" class="toon-key" :disabled="switching" @click="toggleReview(picked)">
-              {{ sure ? '确定移出' : picked.inReview ? '移出复习' : '加入复习' }}
-            </button>
-            <button v-if="sure" type="button" class="toon-key" :disabled="switching" @click="sure = false">先留着</button>
+            <template v-if="sure">
+              <button type="button" class="toon-key" :disabled="switching" @click="sure === 'delete' ? remove(picked) : toggleReview(picked)">{{ sure === 'delete' ? '确定删除' : '确定移出' }}</button>
+              <button type="button" class="toon-key" :disabled="switching" @click="sure = ''">先留着</button>
+            </template>
+            <template v-else>
+              <button v-if="picked.inReview || changed(picked)" type="button" class="toon-key" :disabled="switching" @click="toggleReview(picked)">{{ picked.inReview ? '移出复习' : '加入复习' }}</button>
+              <button type="button" class="toon-key" :disabled="switching" @click="sure = 'delete'">删除</button>
+            </template>
           </div>
         </template>
       </section>
@@ -46,7 +48,8 @@
 
 <script setup lang="ts">
 import { onMounted, ref } from 'vue'
-import { listCorrections, setCorrectionReview, type SentenceCorrection } from '../../api/corrections'
+import { deleteCorrection, listCorrections, setCorrectionReview, type SentenceCorrection } from '../../api/corrections'
+import { play } from '../../sound'
 import PageNumbers from '../../components/PageNumbers.vue'
 import { MISTAKES } from '../../world/skills'
 import ToonIcon from '../../world/ToonIcon.vue'
@@ -55,13 +58,13 @@ import CorrectedSheet from './CorrectedSheet.vue'
 /** All corrected sentences: the list on the left page, the marked sentence on the right one. Use it with v-if. */
 /** `due` is the number of sentences to review today, `type` the kind of mistake to begin with. */
 const props = defineProps<{ due: number; type?: string }>()
-const emit = defineEmits<{ close: []; review: [id: number, inReview: boolean] }>()
+const emit = defineEmits<{ close: []; review: [id: number, inReview: boolean]; removed: [id: number] }>()
 
 const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches
 const box = ref<HTMLDialogElement>()
 const leaf = ref<HTMLElement>()
 // As many lines as a page of the book is high.
-const size = Math.min(9, Math.max(5, Math.floor((Math.min(window.innerHeight - 40, 760) - 262) / 60)))
+const size = Math.min(9, Math.max(5, Math.floor((Math.min(window.innerHeight - 40, 760) - 272) / 60)))
 const lines = ref<SentenceCorrection[]>([])
 const total = ref(0)
 /** Kind of mistake to show, empty for all sentences */
@@ -74,7 +77,8 @@ const error = ref(false)
 const picked = ref<SentenceCorrection | null>(null)
 /** A phone shows one page at a time. */
 const narrowReading = ref(false)
-const sure = ref(false)
+/** What the learner has to confirm */
+const sure = ref<'' | 'review' | 'delete'>('')
 const switching = ref(false)
 const switchError = ref('')
 
@@ -98,6 +102,7 @@ async function open(target: number) {
     } else {
       // The leaf hides the page it rises from at once and the page it falls on at the end.
       turning.value = true
+      play('page')
       if (forward) pick(null)
       else turn()
       await leaf.value!.animate(
@@ -119,13 +124,21 @@ const narrow = () => window.innerWidth <= 860
 
 function pick(item: SentenceCorrection | null) {
   picked.value = item
-  sure.value = false
+  sure.value = ''
   switchError.value = ''
 }
 
+function choose(type: string) {
+  kind.value = type
+  void open(1)
+}
+
+/** Without a kind of mistake nothing was wrong, or nobody knows. */
+const changed = (item: SentenceCorrection) => Boolean(item.errorType) || item.originalText.trim() !== item.correctedText.trim()
+
 async function toggleReview(item: SentenceCorrection) {
   if (item.inReview && !sure.value) {
-    sure.value = true
+    sure.value = 'review'
     return
   }
   switching.value = true
@@ -133,10 +146,28 @@ async function toggleReview(item: SentenceCorrection) {
   try {
     await setCorrectionReview(item.id, !item.inReview)
     item.inReview = !item.inReview
-    sure.value = false
+    sure.value = ''
     emit('review', item.id, item.inReview)
   } catch (e) {
     switchError.value = e instanceof Error ? e.message : '操作失败，请重试'
+  } finally {
+    switching.value = false
+  }
+}
+
+async function remove(item: SentenceCorrection) {
+  switching.value = true
+  switchError.value = ''
+  try {
+    await deleteCorrection(item.id)
+    emit('removed', item.id)
+    narrowReading.value = false
+    // The last sentence of the last page takes the page with it, the last one of its kind the kind.
+    if (lines.value.length === 1 && page.value > 1) page.value--
+    else if (lines.value.length === 1) kind.value = ''
+    await open(page.value)
+  } catch (e) {
+    switchError.value = e instanceof Error ? e.message : '没有删掉，请重试'
   } finally {
     switching.value = false
   }
@@ -163,8 +194,13 @@ function formatTime(value: string) {
 h2 { display: flex; align-items: baseline; gap: 12px; margin: 0 0 10px; font-size: 28px; font-weight: 900 }
 h2 small { font-size: 16px; color: var(--soft) }
 .go { display: flex; align-items: center; justify-content: center; gap: 7px; align-self: center; width: auto; height: 42px; margin: 0 26px 0 auto; padding: 0 16px; font-size: 17px; background-color: #a9cb7f }
-.kinds { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; font-size: 16px; font-weight: 700 }
-.kinds select { height: 40px; padding: 0 12px; font: inherit; font-weight: 900; color: var(--ink); background: #fffdf6; border: 2.5px solid var(--ink); border-radius: 12px 10px 13px 9px; cursor: pointer }
+/* Paper tabs. All of them stay in sight, on a second line if need be. */
+.kinds { flex: none; display: flex; flex-wrap: wrap; gap: 7px 8px; margin-bottom: 10px }
+.kinds button { height: 34px; padding: 0 12px; font-size: 16px; font-weight: 900; color: var(--ink); background: #fffdf6; border: 2.5px solid var(--ink); border-radius: 12px 10px 13px 9px; transition: transform 0.15s, background-color 0.15s }
+.kinds button:hover { background: #f6e3ae }
+.kinds button:active { transform: translateY(2px) }
+.kinds [aria-pressed='true'], .kinds [aria-pressed='true']:hover { color: #fff8e6; background: var(--blue) }
+.kinds small { margin-left: 6px; font-size: 15px }
 .page > p { margin: 6px 0 }
 ul { flex: 1; min-height: 0; margin: 0 -8px 10px; padding: 0 8px; overflow-y: auto; list-style: none }
 li button { display: flex; align-items: center; gap: 12px; width: 100%; height: 60px; padding: 0 10px; text-align: left; border-bottom: 2px solid #2c669038; border-radius: 6px 6px 0 0 }

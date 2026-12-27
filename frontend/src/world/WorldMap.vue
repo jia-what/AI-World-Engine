@@ -58,6 +58,7 @@ import { MapScene, type Door } from './MapScene'
 import { loadPictures, picture } from './pictures'
 import { isOutdoors, placeKey, PLACES, SITE_TOP } from './places'
 import ToonIcon from './ToonIcon.vue'
+import { play } from '../sound'
 
 const props = defineProps<{
   chapters: Chapter[]
@@ -177,6 +178,7 @@ async function goTo(level: Level) {
     return
   }
   selected.value = level.index
+  if (level.state === 'locked') play('locked')
   // He does not walk to a house that is still locked, he only looks at it.
   scene.value?.goTo(level.slot, level.state !== 'locked')
 }
@@ -191,6 +193,7 @@ async function travel(to: number, level = firstStop(props.levels, to)) {
     arrival.value = chapterOf(to) === chapterOf(map.value) ? nameOf(to) : chapterName(to)
     map.value = to
     selected.value = level?.index ?? -1
+    play('arrive', 0.8)
   }, arrived))
   moving.value = false
 }

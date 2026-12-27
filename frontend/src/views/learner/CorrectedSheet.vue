@@ -1,13 +1,15 @@
 <template>
   <div class="marked">
-    <p class="line" lang="en">
+    <!-- There is nothing to mark word by word when it was not said in English. -->
+    <p v-if="!english" class="line own">{{ item.originalText }}</p>
+    <p v-else class="line" lang="en">
       <template v-for="(mark, i) in marks" :key="i">
         <template v-if="'kept' in mark">{{ mark.kept }}</template>
         <ruby v-else :class="{ insert: !mark.removed }"><del>{{ mark.removed || '‸' }}</del><rt>{{ mark.added }}</rt></ruby>
         {{ ' ' }}
       </template>
     </p>
-    <h3>建议表达 <small v-if="item.source === 'mock'">模拟结果</small></h3>
+    <h3>{{ english ? '建议表达' : '用英语可以这样说' }} <small v-if="item.source === 'mock'">模拟结果</small></h3>
     <p class="good" lang="en">{{ item.correctedText }}<SpeakButton :text="item.correctedText" /></p>
     <h3>修改说明 <MistakeTag :type="item.errorType" /></h3>
     <p class="why">{{ item.explanation }}</p>
@@ -19,16 +21,18 @@ import { computed } from 'vue'
 import type { SentenceCorrection } from '../../api/corrections'
 import SpeakButton from '../../components/SpeakButton.vue'
 import MistakeTag from '../../world/MistakeTag.vue'
-import { markChanges } from '../../utils/compareWords'
+import { isEnglish, markChanges } from '../../utils/compareWords'
 
 /** A typed sentence with the red pen on it. */
 const props = defineProps<{ item: SentenceCorrection }>()
+const english = computed(() => isEnglish(props.item.originalText))
 const marks = computed(() => markChanges(props.item.originalText, props.item.correctedText))
 </script>
 
 <style scoped>
 .marked { overflow-wrap: anywhere }
 .line { margin: 0; padding-top: 8px; font-family: 'Courier New', Consolas, monospace; font-size: 23px; line-height: 2.3 }
+.own { font-family: inherit; line-height: 1.6 }
 ruby { ruby-align: center }
 del { text-decoration: line-through 3px #c9341f }
 .insert del { color: #c9341f; text-decoration: none }

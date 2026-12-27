@@ -19,7 +19,12 @@ export type ReviewItem = {
 export type ReviewToday = { dueCount: number; reviewedCount: number; items: ReviewItem[] }
 
 export type ReviewResult = {
+  /** The same as the stored answer; short forms and punctuation do not matter */
   matched: boolean
+  /** Right, in these words or in others */
+  accepted: boolean
+  /** What the model says about an answer in other words, empty when it could not be asked */
+  note: string | null
   answer: string
   explanation: string | null
   intervals: Record<Rating, number>

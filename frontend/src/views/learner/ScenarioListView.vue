@@ -4,7 +4,7 @@
     <div class="content" :inert="shown !== null">
       <header>
         <h1>情景明信片</h1>
-        <p>翻过来看看背面，喜欢就走进照片里聊一聊。红标是建议难度，出发前可以自己换</p>
+        <p>翻过来看看背面，喜欢就走进照片里聊一聊。难度在出发前自己选</p>
         <div v-if="chapters.length > 1 || mine" class="chapters" role="group" aria-label="章节">
           <button v-for="one in chapters" :key="one.chapter" type="button" class="toon-key" :class="{ 'is-on': one === chapter }" :aria-pressed="one === chapter" @click="open = one.chapter">
             <ToonIcon v-if="one.chapter === MINE" name="pen" :size="20" :weight="2.4" />{{ one.title }}<small>{{ one.cards.length }} 张</small>
@@ -29,7 +29,7 @@
             <RouterLink v-if="item" :to="`/scenarios/${item.scenarioId}`" class="card" :class="{ away: shown === item.scenarioId }" :data-card="item.scenarioId">
               <img :src="picture(roomOf(item.place, item.room, item.scenarioId).replace('room-', 'card-'))" alt="" draggable="false" />
               <i v-if="before(item.scenarioId) || ownOf(item.scenarioId)?.open === false" class="shut" role="img" :aria-label="before(item.scenarioId) ? '还没解锁' : '已下架'"><ToonIcon name="lock" :size="21" :weight="3" /></i>
-              <strong>{{ item.title }}</strong><b :aria-label="`建议难度 ${item.difficulty}`">{{ item.difficulty }}</b>
+              <strong>{{ item.title }}</strong>
             </RouterLink>
             <button v-else-if="chapter?.chapter === MINE" type="button" class="card note" :disabled="noNew !== ''" @click="old = undefined; writing = true">
               <strong>{{ mine!.items.length ? '再写一张' : '写一张自己的' }}</strong><span>{{ noNew || '一句话，变成一次对话' }}</span>
@@ -224,7 +224,6 @@ header p { margin: 2px 0 0; font-size: 18px; -webkit-text-stroke: 5px #2b1f18; p
 .card { position: relative; display: block; padding: 10px 10px 0; background: #fffaf0 var(--paper); background-blend-mode: multiply; border: 3px solid var(--ink); border-radius: 9px 11px 8px 10px; box-shadow: 0 5px 0 var(--ink), 0 16px 20px #2b1f184d; transition: transform 0.35s cubic-bezier(0.2, 2, 0.4, 1) }
 .card img { display: block; width: 100%; aspect-ratio: 1.5; object-fit: cover; border: 2.5px solid var(--ink); border-radius: 5px }
 .card strong { display: block; padding: 5px 2px 8px; font-size: clamp(17px, 1.6vw, 24px); font-weight: 900; line-height: 1.35; text-align: center }
-.card b { position: absolute; right: -9px; top: -9px; display: grid; place-items: center; width: 46px; height: 46px; font-size: 17px; font-weight: 900; color: #fff7e2; background: var(--red); border: 3px solid var(--ink); border-radius: 50%; transform: rotate(9deg) }
 .shut { position: absolute; left: -9px; top: -9px; display: grid; place-items: center; width: 42px; height: 42px; background: #f6e3ae; border: 3px solid var(--ink); border-radius: 14px 12px 15px 11px; transform: rotate(-6deg) }
 /* The rule for the washing lines would stretch it. */
 .card .shut svg { position: static; width: 21px; height: 21px; filter: none }
@@ -243,7 +242,6 @@ header p { margin: 2px 0 0; font-size: 18px; -webkit-text-stroke: 5px #2b1f18; p
   .chapters { gap: 8px; margin-top: 10px }
   .chapters .toon-key { min-width: 0; padding: 0 12px; font-size: 17px }
   .card { padding: 7px 7px 0 }
-  .card b { width: 38px; height: 38px; font-size: 15px }
   .peg { width: 25px; margin-left: -12px; top: -13px }
 }
 @media (prefers-reduced-motion: reduce) {

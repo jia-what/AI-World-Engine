@@ -12,7 +12,7 @@
             </article>
             <form v-else key="blank" class="sheet" @submit.prevent="submit">
               <textarea ref="field" v-model="text" rows="4" maxlength="500" :readonly="submitting" aria-label="英文原句" lang="en"
-                placeholder="在这里输入英文句子…" spellcheck="false" @input="submitError = ''" @keydown.enter.exact.prevent="submit" />
+                placeholder="在这里输入英文句子…" spellcheck="false" @input="submitError = ''; play('type')" @keydown.enter.exact.prevent="submit" />
               <p v-if="submitError" class="bad" role="alert">{{ submitError }}</p>
               <p class="small"><span>{{ text.length }} / 500</span><button type="button" class="toon-link" :disabled="submitting" @click="fillExample">填入示例句</button></p>
               <div class="row"><button type="submit" class="toon-key is-go" :disabled="submitting || !text.trim()">{{ submitting ? '正在改…' : '开始纠错' }}</button></div>
@@ -32,7 +32,7 @@
       </div>
     </div>
 
-    <CorrectionBook v-if="reading" :due="due" :type="kind" @close="reading = false" @review="reviewChanged" />
+    <CorrectionBook v-if="reading" :due="due" :type="kind" @close="reading = false" @review="reviewChanged" @removed="removed" />
   </ScenePage>
 </template>
 
@@ -41,6 +41,7 @@ import { nextTick, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { listCorrections, submitCorrection, type SentenceCorrection } from '../../api/corrections'
 import { getReviewSummary } from '../../api/review'
+import { play } from '../../sound'
 import { loadPictures, picture } from '../../world/pictures'
 import ScenePage from '../../world/ScenePage.vue'
 import CorrectedSheet from './CorrectedSheet.vue'
@@ -99,6 +100,7 @@ async function collect() {
     ], { duration: 780, fill: 'forwards' }).finished
   }
   storing.value = false
+  play('set')
   if (!calm) book.value?.animate({ transform: ['none', 'scale(1.09, 0.86)', 'scale(0.97, 1.05)', 'none'] }, { duration: 380, easing: 'ease-out' })
   void count()
   text.value = ''
@@ -114,6 +116,12 @@ async function collect() {
 function reviewChanged(id: number, inReview: boolean) {
   if (result.value?.id === id) result.value.inReview = inReview
   void countDue()
+}
+
+/** The sheet in the machine may be the one that is gone from the book. */
+function removed(id: number) {
+  if (result.value?.id === id) result.value = null
+  void count()
 }
 
 function fillExample() {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { compareWords, markChanges } from '../src/utils/compareWords'
+import { compareWords, isEnglish, markChanges } from '../src/utils/compareWords'
 
 const wrong = (answer: string, expected: string) =>
   compareWords(answer, expected).answer.filter((part) => !part.same).map((part) => part.text)
@@ -26,13 +26,35 @@ describe('逐词对照', () => {
     expect(expected.filter((part) => !part.same).map((part) => part.text)).toEqual(['a'])
   })
 
+  it('缩写和完整写法是一回事', () => {
+    expect(wrong('Okay, I will take it', "Okay, I'll take it")).toEqual([])
+    expect(wrong("I can't go, it's late", 'I cannot go. It is late.')).toEqual([])
+    const { answer, expected } = compareWords('I will takes it', "I'll take it")
+    expect(answer.map((part) => part.same)).toEqual([true, true, false, true])
+    expect(expected.map((part) => part.same)).toEqual([true, false, true])
+    expect(wrong("John's book", 'John is book')).toEqual(["John's"])
+  })
+
   it('空答案全错，单独的破折号不算错', () => {
     expect(compareWords('', 'Good morning').expected.every((part) => !part.same)).toBe(true)
     expect(wrong('Yes – thanks', 'Yes thanks')).toEqual([])
   })
 })
 
+describe('是不是英语', () => {
+  it('名字、数字和夹一两个外语词都算英语', () => {
+    for (const text of ['rocket', '28', 'My name is 李明.', 'I want 牛肉面, please', 'Let’s go!']) expect(isEnglish(text), text).toBe(true)
+  })
+  it('整句中文不算', () => {
+    for (const text of ['火车', '28号走', '就坐火箭去', 'OK 我们坐火车去北京']) expect(isEnglish(text), text).toBe(false)
+  })
+})
+
 describe('批改标记', () => {
+  it('缩写改成完整写法也照样标出来', () => {
+    expect(markChanges("I'll go", 'I will go')).toEqual([{ removed: "I'll", added: 'I will' }, { kept: 'go' }])
+  })
+
   it('改了的词成对出现，没改的原样留下', () => {
     expect(markChanges('He go to school.', 'He goes to school.')).toEqual([
       { kept: 'He' }, { removed: 'go', added: 'goes' }, { kept: 'to' }, { kept: 'school.' },

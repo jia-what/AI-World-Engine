@@ -1,5 +1,6 @@
 import type { Hour, Land } from './lands'
 import { ease, JOURNEY, SeasonWind } from './SeasonWind'
+import { play } from '../sound/effects'
 
 type Parts = {
   view: HTMLElement
@@ -64,6 +65,8 @@ export class MapScene {
   private panoWidth = 0
   private lastFrame = 0
   private frame = 0
+  /** Counts his steps, for their sound. */
+  private foot = 0
 
   constructor(private readonly parts: Parts, land: Land, slot: number) {
     this.land = land
@@ -104,6 +107,7 @@ export class MapScene {
       this.spot = to
       return
     }
+    this.foot = 0
     this.walk = { from: this.spot, to, start: performance.now(), seconds: clamp(distance / 26, 0.55, 2.3) }
   }
 
@@ -116,17 +120,23 @@ export class MapScene {
       onArrive()
       return
     }
+    this.foot = 0
+    play('gust', 0, land.wind)
     this.journey = { land, from: this.land.hour, slot, direction, start: performance.now(), swapped: false, arrived: false, onSwap, onArrive }
   }
 
   /** One movement: while he walks to the house the camera already heads for the door, until its light fills the screen. */
   goIn(slot: number, door: Door) {
     this.goTo(slot, true)
+    const there = this.walk?.seconds ?? 0
+    if (!door.outdoors) play('door', there)
+    play('light', there + 0.4)
     return this.pass(door, true, (this.walk?.seconds ?? 0) + 0.85)
   }
 
   /** The same movement backwards. */
   comeOut(door: Door) {
+    play('out')
     return this.pass(door, false, 1.25)
   }
 
@@ -360,6 +370,10 @@ export class MapScene {
     toRight.style.visibility = walking && right ? 'visible' : 'hidden'
     toLeft.style.visibility = walking && !right ? 'visible' : 'hidden'
     if (walking) {
+      // Two steps in one round of the pictures
+      const foot = Math.floor(((now / 1000) * 27) / (WALK_FRAMES / 2))
+      if (foot !== this.foot) play('step', 0, this.land.wind)
+      this.foot = foot
       const step = Math.floor((now / 1000) * 27) % WALK_FRAMES
       ;(right ? toRight : toLeft).style.transform = `translateX(${(-step * 100) / (WALK_FRAMES + 1)}%)`
     }

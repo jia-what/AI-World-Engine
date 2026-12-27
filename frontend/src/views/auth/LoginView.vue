@@ -73,6 +73,7 @@
 import { onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { signUpOpen } from '../../api/account'
+import { play } from '../../sound'
 import { useAuthStore } from '../../stores/auth'
 import LivePicture from '../../world/LivePicture.vue'
 import { passage } from '../../world/passage'
@@ -107,6 +108,7 @@ const check = ref<InstanceType<typeof CaptchaPicture>>()
 
 function refuse(message: string, field?: HTMLInputElement) {
   error.value = message
+  play('no')
   field?.focus()
   if (!calm) ticket.value?.animate({ transform: ['none', 'translateX(-11px) rotate(-0.6deg)', 'translateX(9px) rotate(0.5deg)', 'translateX(-5px)', 'none'] }, 380)
 }
@@ -138,6 +140,9 @@ async function onSubmit() {
 
 /** The stub is torn off, then the camera goes through the door of the station. */
 async function depart() {
+  play('tear')
+  play('door', 0.75)
+  play('light', 1.05)
   const land = world.value!.getBoundingClientRect()
   const house = station.value!.getBoundingClientRect()
   const [x, y] = PLACES.station.door.map((part, i) => (i ? house.top + house.height * part / 100 : house.left + house.width * part / 100))
