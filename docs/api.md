@@ -129,7 +129,7 @@
 | POST | `/instances/{instanceId}/hints/example` | 完整例句 |
 | POST | `/instances/{instanceId}/events/{sequenceNo}/comment` | 点评一句话 |
 
-**纠错、生词和复习**（12 个）
+**纠错、生词和复习**（13 个）
 
 | 方法 | 路径 | 用途 |
 |---|---|---|
