@@ -45,6 +45,12 @@ public class SentenceCorrectionController {
                 (String) request.getAttribute("requestId"));
     }
 
+    @DeleteMapping("/{id}")
+    public ApiResponse<Void> delete(@PathVariable Long id, HttpServletRequest request) {
+        service.delete(SecurityUtils.currentUser().getUserId(), id);
+        return ApiResponse.ok(null, (String) request.getAttribute("requestId"));
+    }
+
     @PostMapping("/{id}/review")
     public ApiResponse<Void> addToReview(@PathVariable Long id, HttpServletRequest request) {
         service.addToReview(SecurityUtils.currentUser().getUserId(), id);

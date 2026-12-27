@@ -3,6 +3,7 @@ package com.aiworldengine.modules.ai.infrastructure;
 import com.aiworldengine.modules.runtime.domain.model.Proposal;
 import com.aiworldengine.modules.runtime.domain.port.ProposalProvider;
 import com.aiworldengine.shared.json.JsonSupport;
+import com.aiworldengine.shared.text.EnglishText;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import java.util.List;
@@ -25,6 +26,9 @@ implements ProposalProvider {
 
     @Override
     public Proposal propose(ProposalProvider.ProposalContext context) {
+        if (!EnglishText.isEnglish(context.inputText())) {
+            return new Proposal("Sorry, I only speak English. Could you say that in English, please?", "{}", "[]");
+        }
         JsonNode state = this.jsonSupport.readTree(context.currentStateJson());
         JsonNode taskProgress = state.path("taskProgress");
         JsonNode rules = jsonSupport.readTree(context.scenarioRulesJson());

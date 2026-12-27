@@ -29,7 +29,7 @@ public class AiCalls {
     }
 
     /** What the model was asked for */
-    public enum Kind { TURN, FEEDBACK, HINT, CORRECTION, DRAFT, OWN }
+    public enum Kind { TURN, FEEDBACK, HINT, CORRECTION, DRAFT, OWN, REVIEW }
 
     /** The model did answer: it says that it cannot make a conversation of what it was given. */
     public static final String UNCLEAR = "IDEA_UNCLEAR";

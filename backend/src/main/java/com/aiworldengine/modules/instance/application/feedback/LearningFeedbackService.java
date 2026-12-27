@@ -62,6 +62,7 @@ public class LearningFeedbackService {
               type: the most important mistake in this line, one of
             """ + ErrorType.GUIDE + """
             .
+            A line in another language is a mistake of type word: corrected says the same in English.
             Leave out lines that are fine. Never report punctuation, capital letters or pronunciation.
             """;
 

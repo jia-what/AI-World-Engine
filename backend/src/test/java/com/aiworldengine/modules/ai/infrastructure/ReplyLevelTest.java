@@ -65,6 +65,20 @@ class ReplyLevelTest {
     }
 
     @Test
+    void theModelIsToldWhenTheLearnerDidNotSpeakEnglish() {
+        for (String input : List.of("火车", "By train.")) {
+            var said = containsString("This learnerInput is not in English");
+            server.reset();
+            server.expect(requestTo(URL))
+                    .andExpect(jsonPath("$.messages[0].content").value(containsString("Only English counts")))
+                    .andExpect(jsonPath("$.messages[1].content").value(input.equals("火车") ? said : not(said)))
+                    .andRespond(withSuccess(answer("Sorry, in English, please?", false), MediaType.APPLICATION_JSON));
+            provider.propose(new ProposalProvider.ProposalContext(1L, "{}", "{}", "[]", input, DialogueLevel.A1));
+            server.verify();
+        }
+    }
+
+    @Test
     void aReplyFarAboveTheLevelIsSaidAgainWithoutTouchingTheProgress() {
         server.expect(requestTo(URL)).andRespond(withSuccess(answer(LONG, true), MediaType.APPLICATION_JSON));
         server.expect(requestTo(URL))

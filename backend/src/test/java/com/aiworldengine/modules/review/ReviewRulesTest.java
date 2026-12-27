@@ -23,7 +23,12 @@ class ReviewRulesTest {
     @CsvSource(delimiter = '|', value = {
             "i have a reservation  | I have a reservation.",
             "I’d like to check-in! | I'd like to check in",
-            "Hello,world           | hello world"
+            "Hello,world           | hello world",
+            "Okay, I will take it  | Okay - I’ll take it.",
+            "I cannot go           | I can't go",
+            "it is fine, let us go | It's fine, let's go",
+            "I had better go       | I'd better go",
+            "They do not, he won't | They don't. He will not."
     })
     void formattingDifferencesAreAccepted(String answer, String expected) {
         assertTrue(AnswerText.same(answer, expected));
@@ -34,6 +39,9 @@ class ReviewRulesTest {
             "I has a reservation.  | I have a reservation.",
             "a reservation I have  | I have a reservation",
             "well                  | we'll",
+            "its colour            | it's colour",
+            "Johns book            | John's book",
+            "John is book          | John's book",
             "''                    | reserve"
     })
     void wordingDifferencesAreNot(String answer, String expected) {

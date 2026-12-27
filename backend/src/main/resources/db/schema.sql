@@ -162,7 +162,7 @@ CREATE TABLE IF NOT EXISTS learning_scores (
 CREATE TABLE IF NOT EXISTS ai_call_logs (
   id                BIGINT PRIMARY KEY AUTO_INCREMENT,
   user_id           BIGINT       NOT NULL,
-  -- turn, feedback, hint, correction or draft
+  -- turn, feedback, hint, correction, draft, own or review
   kind              VARCHAR(16)  NOT NULL,
   -- Both empty for calls outside of a practice
   instance_id       BIGINT       NULL,

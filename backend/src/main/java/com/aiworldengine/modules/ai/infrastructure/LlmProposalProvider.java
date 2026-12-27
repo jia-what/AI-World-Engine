@@ -5,6 +5,7 @@ import com.aiworldengine.modules.runtime.domain.model.Proposal;
 import com.aiworldengine.modules.runtime.domain.port.ProposalProvider;
 import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.json.JsonSupport;
+import com.aiworldengine.shared.text.EnglishText;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -18,6 +19,24 @@ import org.springframework.stereotype.Component;
 public class LlmProposalProvider
 implements ProposalProvider {
     private static final Logger log = LoggerFactory.getLogger(LlmProposalProvider.class);
+    /** How a partner behaves who wants to talk, not to examine. */
+    private static final String MANNERS = """
+            How to talk:
+            - React first to what the learner has just said, like a real person would. Then go on with one question at most.
+            - Never put the learner's answer into their mouth. Do not say a sentence for them to repeat, never ask them to \
+            say something back, and never tell them which task comes next.
+            - When they gave the information or agreed, take it as settled. A plain yes is enough to confirm something.
+            - When they talk about something else, answer it kindly first and find a natural way back. Do not ask the same \
+            question twice in the same words.
+            Only English counts:
+            - The learner is here to practise English. A name or a word or two in another language inside an English \
+            sentence is fine.
+            - When learnerInput is in another language, you do not understand it, even if you could guess it. Say so in one \
+            short friendly sentence in your role and ask them to say it in English. Do not repeat its meaning and do not \
+            give the English for it. Set no task and no fact.
+            - What was said earlier in another language never counts for a task either.
+            """;
+    private static final String NOT_ENGLISH = "This learnerInput is not in English. You did not understand it.\n\n";
     private final AiProperties aiProperties;
     private final OpenAiCompatibleChatClient chatClient;
     private final JsonSupport jsonSupport;
@@ -107,11 +126,12 @@ implements ProposalProvider {
         return "You are the AI role inside an English learning role-play scenario.\nFollow the scenario rules strictly and never leave your role.\n"
                 + "The field boundary, when present, says what you may talk about. When the learner leaves it, react in one short sentence in your role and lead back to the situation.\n"
                 + "The field surprise, when present, is the one incident of this conversation and replaces any other complication. Bring it up once, after the first task is done, unless recentEvents show that it already happened.\n"
-                + level.rules() + "You MUST output a single JSON object only (no markdown, no commentary) with this shape:\n{\n  \"presentationText\": \"string - your in-character reply\",\n  \"candidateEffects\": {\n    \"taskProgress\": { \"existingKey\": true },\n    \"facts\": { \"existingFactKey\": \"value\" },\n    \"completionStatus\": \"in_progress | ready_to_complete\"\n  },\n  \"lightweightHints\": [\n    { \"original\": \"learner phrase\", \"suggestion\": \"more natural alternative\" }\n  ]\n}\nRules for candidateEffects:\n- taskProgress keys MUST already exist in current state; only set keys you intentionally advance; values must be boolean.\n- Set completionStatus to ready_to_complete when the communication goal is essentially achieved.\n- Never set completionStatus to completed; the learner completes the instance.\n- Do not invent taskProgress keys or revert true flags to false.\n- facts keys MUST exist in current state. Preserve their types; null slots accept non-empty strings only. Never change location or clear an existing fact. Text facts must be at most 256 characters.\n- Only taskProgress, facts and completionStatus are allowed in candidateEffects.\n- lightweightHints must be an array of objects containing only original and suggestion, both non-empty strings; use [] when there is no useful hint.\n";
+                + MANNERS + level.rules() + "You MUST output a single JSON object only (no markdown, no commentary) with this shape:\n{\n  \"presentationText\": \"string - your in-character reply\",\n  \"candidateEffects\": {\n    \"taskProgress\": { \"existingKey\": true },\n    \"facts\": { \"existingFactKey\": \"value\" },\n    \"completionStatus\": \"in_progress | ready_to_complete\"\n  },\n  \"lightweightHints\": [\n    { \"original\": \"learner phrase\", \"suggestion\": \"more natural alternative\" }\n  ]\n}\nRules for candidateEffects:\n- taskProgress keys MUST already exist in current state; only set keys you intentionally advance; values must be boolean.\n- Set completionStatus to ready_to_complete when the communication goal is essentially achieved.\n- Never set completionStatus to completed; the learner completes the instance.\n- Do not invent taskProgress keys or revert true flags to false.\n- facts keys MUST exist in current state. Preserve their types; null slots accept non-empty strings only. Never change location or clear an existing fact. Text facts must be at most 256 characters.\n- Only taskProgress, facts and completionStatus are allowed in candidateEffects.\n- lightweightHints must be an array of objects containing only original and suggestion, both non-empty strings; use [] when there is no useful hint.\n";
     }
 
     private String buildUserPrompt(ProposalProvider.ProposalContext context) {
-        return "scenarioRulesJson:\n%s\n\ncurrentStateJson:\n%s\n\nrecentEventsJson:\n%s\n\nlearnerInput:\n%s\n\nSpeak at CEFR level %s. %s\n".formatted(this.rulesForModel(context.scenarioRulesJson()), LlmProposalProvider.nullToEmpty(context.currentStateJson()), LlmProposalProvider.nullToEmpty(context.recentEventsJson()), LlmProposalProvider.nullToEmpty(context.inputText()),
+        return "scenarioRulesJson:\n%s\n\ncurrentStateJson:\n%s\n\nrecentEventsJson:\n%s\n\nlearnerInput:\n%s\n\n%sSpeak at CEFR level %s. %s\n".formatted(this.rulesForModel(context.scenarioRulesJson()), LlmProposalProvider.nullToEmpty(context.currentStateJson()), LlmProposalProvider.nullToEmpty(context.recentEventsJson()), LlmProposalProvider.nullToEmpty(context.inputText()),
+                EnglishText.isEnglish(LlmProposalProvider.nullToEmpty(context.inputText())) ? "" : NOT_ENGLISH,
                 context.level(), context.level().limits());
     }
 

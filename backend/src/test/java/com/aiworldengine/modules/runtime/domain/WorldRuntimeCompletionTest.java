@@ -6,6 +6,8 @@ import com.aiworldengine.modules.ai.infrastructure.AiCallMapper;
 import com.aiworldengine.modules.ai.infrastructure.AiProperties;
 import com.aiworldengine.shared.text.SensitiveWords;
 import com.aiworldengine.modules.instance.infrastructure.*;
+import com.aiworldengine.modules.runtime.domain.model.Proposal;
+import com.aiworldengine.modules.runtime.domain.model.TurnCommand;
 import com.aiworldengine.modules.runtime.domain.port.InstanceTruthRepository;
 import com.aiworldengine.modules.runtime.domain.port.ProposalProvider;
 import com.aiworldengine.modules.scenario.infrastructure.ScenarioMapper;
@@ -111,5 +113,18 @@ class WorldRuntimeCompletionTest {
         when(scenarios.findVersionBundle(3L)).thenReturn(Map.of());
         assertThrows(BusinessException.class, () -> runtime.complete(1L, 7L));
         verifyNoInteractions(truth, provider);
+    }
+
+    @Test
+    void whatWasSaidInAnotherLanguageCompletesNothingWhateverTheModelClaims() {
+        state.setTaskProgressJson("{\"receivedKey\":false}");
+        when(instances.findById(1L)).thenReturn(instance);
+        when(scenarios.findVersionBundle(3L)).thenReturn(
+                Map.of("completionRulesJson", "{\"requiredFlags\":[\"receivedKey\"]}", "rulesJson", "{}"));
+        when(provider.propose(any())).thenReturn(
+                new Proposal("Here is your key.", "{\"taskProgress\":{\"receivedKey\":true},\"completionStatus\":\"ready_to_complete\"}", "[]"));
+        when(truth.commit(any())).thenReturn(new InstanceTruthRepository.CommitResult(1L, 1, 5));
+        assertEquals("in_progress", runtime.handleTurn(new TurnCommand(1L, 7L, "a", "给我钥匙")).completionStatus());
+        assertEquals("ready_to_complete", runtime.handleTurn(new TurnCommand(1L, 7L, "b", "My key, please")).completionStatus());
     }
 }

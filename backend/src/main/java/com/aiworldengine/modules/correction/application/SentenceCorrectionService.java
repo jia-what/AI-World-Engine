@@ -143,6 +143,16 @@ public class SentenceCorrectionService {
         reviews.remove(userId, ReviewService.CORRECTION, id);
     }
 
+    /** Takes the sentence out of the book for good, together with its card. What was reviewed so far stays counted. */
+    public void delete(Long userId, Long id) {
+        transaction.executeWithoutResult(status -> {
+            if (mapper.delete(userId, id) != 1) {
+                throw new BusinessException("NOT_FOUND", "纠错记录不存在");
+            }
+            reviews.remove(userId, ReviewService.CORRECTION, id);
+        });
+    }
+
     /** @param type only sentences with this kind of mistake, or null for all of them */
     public HistoryPage list(Long userId, String type, Paging paging) {
         return new HistoryPage(mapper.list(userId, type, paging.size(), paging.offset()), mapper.count(userId, type),

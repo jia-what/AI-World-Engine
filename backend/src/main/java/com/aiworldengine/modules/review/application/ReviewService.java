@@ -26,9 +26,11 @@ public class ReviewService {
     private static final ZoneId ZONE = ZoneId.of("Asia/Shanghai");
 
     private final ReviewMapper mapper;
+    private final AnswerJudge judge;
 
-    public ReviewService(ReviewMapper mapper) {
+    public ReviewService(ReviewMapper mapper, AnswerJudge judge) {
         this.mapper = mapper;
+        this.judge = judge;
     }
 
     /** What the learner sees before answering. It never contains the answer. */
@@ -39,7 +41,13 @@ public class ReviewService {
     public record Today(int dueCount, int reviewedCount, List<Item> items) {
     }
 
-    public record Checked(boolean matched, String answer, String explanation, Map<String, Long> intervals) {
+    /**
+     * @param matched  the same as the stored answer, apart from spelling it out
+     * @param accepted right, whether in these words or in others
+     * @param note     what the model says about an answer in other words, or null when it was not asked or did not answer
+     */
+    public record Checked(boolean matched, boolean accepted, String note, String answer, String explanation,
+                          Map<String, Long> intervals) {
     }
 
     /**
@@ -81,7 +89,10 @@ public class ReviewService {
             LocalDate next = schedule(card).review(rating, today).due();
             intervals.put(rating.name().toLowerCase(Locale.ROOT), ChronoUnit.DAYS.between(today, next));
         }
-        return new Checked(matches(card, answer), expected(card),
+        boolean matched = matches(card, answer);
+        AnswerJudge.Verdict verdict = matched || isWord(card) ? null : judge.judge(user, card, answer);
+        return new Checked(matched, matched || verdict != null && verdict.accepted(),
+                verdict == null ? null : verdict.note(), expected(card),
                 isWord(card) ? card.example() : card.explanation(), intervals);
     }
 
@@ -94,7 +105,9 @@ public class ReviewService {
         if (mapper.reschedule(user, cardId, reviewCount, rating == Rating.AGAIN ? 1 : 0, next) != 1) {
             throw alreadyReviewed();
         }
-        mapper.log(user, cardId, card.itemType(), ratingName, matches(card, answer), answer, today);
+        AnswerJudge.Verdict verdict = judge.known(user, card, answer);
+        mapper.log(user, cardId, card.itemType(), ratingName, matches(card, answer) || verdict != null && verdict.accepted(),
+                answer, today);
         return new Rated(next.due(), mapper.countDue(user, card.itemType(), today), Growth.stage(next.stability()));
     }
 

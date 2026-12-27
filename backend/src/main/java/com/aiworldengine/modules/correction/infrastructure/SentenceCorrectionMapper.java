@@ -3,6 +3,7 @@ package com.aiworldengine.modules.correction.infrastructure;
 import com.aiworldengine.modules.correction.application.SentenceCorrectionService;
 import com.aiworldengine.modules.correction.domain.SentenceCorrection;
 import java.util.List;
+import org.apache.ibatis.annotations.Delete;
 import org.apache.ibatis.annotations.Insert;
 import org.apache.ibatis.annotations.Mapper;
 import org.apache.ibatis.annotations.Param;
@@ -62,6 +63,9 @@ public interface SentenceCorrectionMapper {
             WHERE user_id = #{userId} AND (#{type,jdbcType=VARCHAR} IS NULL OR error_type = #{type,jdbcType=VARCHAR})
             """)
     int count(@Param("userId") Long userId, @Param("type") String type);
+
+    @Delete("DELETE FROM sentence_corrections WHERE user_id = #{userId} AND id = #{id}")
+    int delete(@Param("userId") Long userId, @Param("id") Long id);
 
     record TypeCount(String type, int total) {
     }

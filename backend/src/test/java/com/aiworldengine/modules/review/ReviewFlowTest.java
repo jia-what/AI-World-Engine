@@ -163,6 +163,21 @@ class ReviewFlowTest {
     }
 
     @Test
+    void aDeletedSentenceIsGoneFromTheBookAndTheQueueButNotForOthers() throws Exception {
+        for (String text : new String[]{"I has a dog.", "She have a cat."}) {
+            call(OWNER, HttpMethod.POST, "/corrections", Map.of("clientRequestId", UUID.randomUUID().toString(), "text", text));
+        }
+        long first = db.queryForObject("SELECT MIN(id) FROM sentence_corrections", Long.class);
+        call(STRANGER, HttpMethod.DELETE, "/corrections/" + first, null).andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
+        assertEquals(2, cards());
+        call(OWNER, HttpMethod.DELETE, "/corrections/" + first, null).andExpect(status().isOk());
+        assertEquals(1, cards());
+        call(OWNER, HttpMethod.GET, "/corrections", null).andExpect(jsonPath("$.data.total").value(1))
+                .andExpect(jsonPath("$.data.items[0].originalText").value("She have a cat."));
+        call(OWNER, HttpMethod.DELETE, "/corrections/" + first, null).andExpect(jsonPath("$.error.code").value("NOT_FOUND"));
+    }
+
+    @Test
     void wordsArePrivateUniqueSearchableAndRemovedTogetherWithTheirCard() throws Exception {
         long id = saveWord(OWNER, " reserve ", "预订");
         call(OWNER, HttpMethod.POST, "/vocabulary", word("Reserve", "保留", null))

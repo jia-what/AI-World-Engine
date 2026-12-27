@@ -18,6 +18,7 @@ import com.aiworldengine.modules.runtime.domain.port.ProposalProvider;
 import com.aiworldengine.modules.scenario.infrastructure.ScenarioMapper;
 import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.json.JsonSupport;
+import com.aiworldengine.shared.text.EnglishText;
 import com.aiworldengine.shared.text.SensitiveWords;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
@@ -150,8 +151,11 @@ public class WorldRuntime {
                     buildRecentEventsJson(command.instanceId()), command.inputText(), DialogueLevel.of(instance.getLevel()));
             Proposal answer = calls.run(AiCalls.Kind.TURN, new AiCalls.Caller(command.userId(), command.instanceId(), turn.getId()),
                     () -> this.proposalProvider.propose(context));
+            // The model is told that only English counts. This makes sure of it.
             proposal = answer == null || answer.presentationText() == null ? answer : new Proposal(
-                    words.cover(answer.presentationText()), answer.candidateEffectsJson(), answer.lightweightHintsJson());
+                    words.cover(answer.presentationText()),
+                    EnglishText.isEnglish(command.inputText()) ? answer.candidateEffectsJson() : "{}",
+                    answer.lightweightHintsJson());
         } catch (RuntimeException ex) {
             if (ex instanceof BusinessException business) throw business;
             throw new BusinessException("AI_UNAVAILABLE", "模型服务暂时不可用，请重试");
