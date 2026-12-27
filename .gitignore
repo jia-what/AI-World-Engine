@@ -52,6 +52,14 @@ design/source/out/
 # Local overrides
 backend/src/main/resources/application-local.yml
 
+# Docker: passwords, a copy of the database and what is built into the images
+deploy/.env
+deploy/mysql/import/*
+!deploy/mysql/import/.gitkeep
+deploy/build/
+deploy/backend/app.jar
+deploy/frontend/dist/
+
 # Logs & temp
 *.log
 tmp/

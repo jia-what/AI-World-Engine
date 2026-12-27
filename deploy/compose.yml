@@ -1,0 +1,92 @@
+# The whole system in four containers. Start it with deploy.bat in the folder above.
+name: awe
+
+services:
+  frontend:
+    build: ./frontend
+    image: awe-frontend
+    ports:
+      # Only this computer can open it. For others in the same network, set WEB_ADDRESS=0.0.0.0 in .env.
+      - "${WEB_ADDRESS:-127.0.0.1}:${WEB_PORT:-80}:80"
+    depends_on:
+      backend:
+        condition: service_healthy
+    restart: unless-stopped
+
+  backend:
+    build: ./backend
+    image: awe-backend
+    environment:
+      TZ: Asia/Shanghai
+      SPRING_PROFILES_ACTIVE: local
+      SPRING_DATASOURCE_URL: jdbc:mysql://mysql:3306/ai_english_learning?useUnicode=true&characterEncoding=utf8&serverTimezone=UTC&allowPublicKeyRetrieval=true&useSSL=false
+      SPRING_DATASOURCE_USERNAME: awe
+      SPRING_DATASOURCE_PASSWORD: ${MYSQL_PASSWORD:?run deploy.bat first}
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PASSWORD: ${REDIS_PASSWORD:?run deploy.bat first}
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      APP_STORE: redis
+      APP_JWT_SECRET: ${JWT_SECRET:?run deploy.bat first}
+      APP_AI_TIMEOUT_MS: 30000
+    volumes:
+      # The model key and the mailbox. They are read from outside and are not part of the image.
+      - type: bind
+        source: ../backend/src/main/resources/application-local.yml
+        target: /app/config/application-local.yml
+        read_only: true
+        bind:
+          create_host_path: false
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8080"]
+      interval: 5s
+      timeout: 3s
+      retries: 30
+    restart: unless-stopped
+
+  mysql:
+    image: mysql:8.0
+    command: --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci --default-time-zone=+08:00
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?run deploy.bat first}
+      MYSQL_DATABASE: ai_english_learning
+      MYSQL_USER: awe
+      MYSQL_PASSWORD: ${MYSQL_PASSWORD:?run deploy.bat first}
+    ports:
+      # 3306 may be taken by a MySQL installed on this computer.
+      - "127.0.0.1:${MYSQL_PORT:-3307}:3306"
+    volumes:
+      - mysql-data:/var/lib/mysql
+      # Runs once, while the volume is still empty.
+      - ./mysql/init.sh:/docker-entrypoint-initdb.d/init.sh:ro
+      - ./mysql/import:/import:ro
+      - ../backend/src/main/resources/db:/db:ro
+    healthcheck:
+      # Over TCP: the temporary server that fills a new database listens on a socket only.
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uawe -p$$MYSQL_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 60
+    restart: unless-stopped
+
+  redis:
+    image: redis:7.4-alpine
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDISCLI_AUTH\" --appendonly yes"]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?run deploy.bat first}
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+    restart: unless-stopped
+
+volumes:
+  mysql-data:
+  redis-data:

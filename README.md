@@ -54,6 +54,8 @@
 |------|------|
 | 后端 | Java 17、Spring Boot 3.3、Spring Security + JWT、MyBatis、MySQL 8 |
 | 前端 | Vue 3、TypeScript、Vite、Pinia、Element Plus |
+| 缓存和短期数据 | Redis 7（用 Docker 部署时） |
+| 部署 | Docker、Docker Compose、Nginx |
 | Excel | Apache POI |
 | 复习算法 | [FSRS](https://github.com/open-spaced-repetition)（Java 实现，MIT 许可） |
 | AI | OpenAI 兼容接口（如 DeepSeek），默认使用不联网的模拟模式 |
@@ -63,9 +65,16 @@
 ```text
 backend/    后端，按业务模块划分（scenario、prep、instance、runtime、coach、correction、vocabulary、review、leveltest、study、analytics、user、admin、notice、ai）
 frontend/   前端
+deploy/     Docker 部署：四个容器的配置和一键启动脚本
 design/     界面样稿和美术素材，打开方法见 design/README.md
 docs/       接口说明，目录见 docs/README.md；docs/archive 是过时的旧文档
 ```
+
+## 用 Docker 运行
+
+安装并打开 Docker Desktop，双击 `deploy.bat`，完成后打开 http://localhost 。它会启动 Nginx（前端）、后端、MySQL 和 Redis 四个容器，详见[部署说明](deploy/README.md)。
+
+下面是开发时不用 Docker 的方式。
 
 ## 本地运行
 
@@ -108,6 +117,8 @@ npm run dev
 
 也可以双击 `start-dev.bat` 一起启动前后端，`stop-dev.bat` 关闭。需要 `java`（或 `JAVA_HOME`）、`mvn` 和 `npm` 能在命令行里找到，并先设置好上面的数据库密码；存在 `application-local.yml` 时会自动使用它。
 
+这种方式不需要 Redis：验证码和计数放在后端的内存里，重启后清空。要改用 Redis，设置 `APP_STORE=redis`、`SPRING_DATA_REDIS_HOST` 和 `SPRING_DATA_REDIS_PASSWORD`。
+
 字体和图片都在项目里，打开页面不需要外网。只有真实模型、寄邮件和部分浏览器的语音识别要联网。
 
 **接入真实模型**：把 `backend/src/main/resources/application-local.yml.example` 复制为 `application-local.yml` 并填写密钥，启动时加 `--spring.profiles.active=local`。该文件已被忽略，不会提交。
@@ -126,7 +137,7 @@ cd frontend
 npm test
 ```
 
-后端默认使用 H2 内存数据库，并跳过仅限 MySQL 的两项。设置 `TEST_MYSQL_SERVER`、`TEST_MYSQL_USER`、`TEST_MYSQL_PASSWORD` 后，事务测试和“从注册到通关”的整条流程会在 MySQL 的临时库中运行，结束后删除临时库，见[后端说明](backend/README.md#测试)。
+后端默认使用 H2 内存数据库，并跳过要连真实 MySQL 和 Redis 的几项。设置 `TEST_MYSQL_SERVER`、`TEST_MYSQL_USER`、`TEST_MYSQL_PASSWORD` 后，事务测试和“从注册到通关”的整条流程会在 MySQL 的临时库中运行，结束后删除临时库，见[后端说明](backend/README.md#测试)。
 
 ## 文档
 

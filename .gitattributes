@@ -1,0 +1,5 @@
+# These run inside Linux containers and break with Windows line endings.
+*.sh text eol=lf
+Dockerfile text eol=lf
+nginx.conf text eol=lf
+*.bat text eol=crlf
