@@ -36,6 +36,7 @@ public class GlobalExceptionHandler {
         HttpStatus status = switch (ex.getCode()) {
             case "EMAIL_ALREADY_IN_USE", "SCENARIO_VERSION_CHANGED" -> HttpStatus.CONFLICT;
             case "AI_DAILY_LIMIT", "PASSWORD_LOCKED", "CODE_TOO_SOON", "CODE_TOO_MANY" -> HttpStatus.TOO_MANY_REQUESTS;
+            case "SERVICE_UNAVAILABLE" -> HttpStatus.SERVICE_UNAVAILABLE;
             default -> HttpStatus.BAD_REQUEST;
         };
         return ResponseEntity.status(status).body(ApiResponse.fail(ex.getCode(), ex.getMessage(), requestId));

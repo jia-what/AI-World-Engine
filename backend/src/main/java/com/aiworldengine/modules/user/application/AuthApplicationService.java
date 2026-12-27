@@ -26,12 +26,13 @@ public class AuthApplicationService {
     private final PasswordGuard guard;
     private final SensitiveWords words;
     private final SystemSettings settings;
+    private final AccountAccess access;
     /** Compared with when there is no such account, so that the answer takes as long as for a wrong password. */
     private final String nobody;
 
     public AuthApplicationService(UserRepository users, UserMapper accounts, PasswordEncoder passwords, JwtTokenService tokens,
                                   CaptchaService captchas, EmailCodeService codes, PasswordGuard guard, SensitiveWords words,
-                                  SystemSettings settings) {
+                                  SystemSettings settings, AccountAccess access) {
         this.users = users;
         this.accounts = accounts;
         this.passwords = passwords;
@@ -41,6 +42,7 @@ public class AuthApplicationService {
         this.guard = guard;
         this.words = words;
         this.settings = settings;
+        this.access = access;
         this.nobody = passwords.encode("nobody");
     }
 
@@ -138,6 +140,7 @@ public class AuthApplicationService {
         }
         int version = accounts.lockCredentials(id).tokenVersion() + 1;
         accounts.setPassword(id, passwords.encode(password), version);
+        access.changed(id);
         guard.clear(id);
         return accounts.findProfile(id).username();
     }

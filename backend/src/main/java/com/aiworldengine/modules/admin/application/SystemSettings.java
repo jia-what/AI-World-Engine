@@ -2,9 +2,12 @@ package com.aiworldengine.modules.admin.application;
 
 import com.aiworldengine.modules.admin.infrastructure.SettingMapper;
 import com.aiworldengine.modules.admin.infrastructure.SettingMapper.Row;
+import com.aiworldengine.shared.store.ReadCache;
+import com.fasterxml.jackson.core.type.TypeReference;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import jakarta.validation.constraints.NotNull;
+import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -26,11 +29,17 @@ public class SystemSettings {
     private static final String REVIEWS = "dailyReviews";
     private static final String OWN = "ownScenarios";
     private static final String OWN_DAILY = "ownDaily";
+    private static final Duration LIFE = Duration.ofMinutes(10);
+    private static final TypeReference<Settings> TYPE = new TypeReference<>() {
+    };
     private final SettingMapper mapper;
+    private final ReadCache cache;
     private final AdminLogs logs;
     private final int configuredLimit;
 
-    public SystemSettings(SettingMapper mapper, AdminLogs logs, @Value("${app.ai.daily-limit:200}") int configuredLimit) {
+    public SystemSettings(SettingMapper mapper, AdminLogs logs, ReadCache cache,
+                          @Value("${app.ai.daily-limit:200}") int configuredLimit) {
+        this.cache = cache;
         this.mapper = mapper;
         this.logs = logs;
         this.configuredLimit = configuredLimit;
@@ -56,8 +65,12 @@ public class SystemSettings {
     ) {
     }
 
-    /** Read from the database every time, so a change counts at once. */
+    /** A change counts at once: saving drops the copy. */
     public Settings current() {
+        return cache.get("settings", LIFE, TYPE, this::stored);
+    }
+
+    private Settings stored() {
         Map<String, String> stored = mapper.all().stream().collect(Collectors.toMap(Row::name, Row::value));
         return new Settings(Integer.valueOf(stored.getOrDefault(AI_LIMIT, String.valueOf(configuredLimit))),
                 Boolean.valueOf(stored.getOrDefault(SIGN_UP, "true")),
@@ -67,7 +80,7 @@ public class SystemSettings {
 
     @Transactional
     public Settings save(Settings next) {
-        Settings before = current();
+        Settings before = stored();
         List<String> changes = new ArrayList<>();
         put(changes, AI_LIMIT, "每天的 AI 次数", before.aiDailyLimit(), next.aiDailyLimit(), "");
         put(changes, SIGN_UP, "注册", before.signUpOpen(), next.signUpOpen(), next.signUpOpen() ? "开放" : "关闭");
@@ -76,6 +89,7 @@ public class SystemSettings {
         put(changes, OWN, "自建情景", before.ownScenarios(), next.ownScenarios(), next.ownScenarios() ? "开放" : "关闭");
         put(changes, OWN_DAILY, "每天自建", before.ownDaily(), next.ownDaily(), "");
         if (!changes.isEmpty()) {
+            cache.drop("settings");
             logs.write(AdminLogs.Action.SETTINGS_EDIT, "系统设置", String.join("；", changes));
         }
         return next;

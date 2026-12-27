@@ -1,6 +1,6 @@
 # 后端
 
-Java 17、Spring Boot 3.3、Spring Security + JWT、MyBatis、MySQL 8。安装和启动见[项目说明](../README.md#本地运行)，接口见 [docs/api.md](../docs/api.md)。
+Java 17、Spring Boot 3.3、Spring Security + JWT、MyBatis、MySQL 8，可选 Redis。安装和启动见[项目说明](../README.md#本地运行)，接口见 [docs/api.md](../docs/api.md)。
 
 ## 目录
 
@@ -11,7 +11,7 @@ src/main/java/com/aiworldengine/
     application/     业务流程和事务
     domain/          不依赖数据库的规则（过关、复习日期、提案校验等）
     infrastructure/  MyBatis 的 Mapper、模型和邮件的客户端
-  shared/            登录校验、统一返回、错误处理、分页、敏感词、短期数据
+  shared/            登录校验、统一返回、错误处理、分页、敏感词、短期数据和缓存（内存或 Redis）
 src/main/resources/
   application.yml               默认配置
   application-local.yml.example 本机配置的样例（模型密钥、发信邮箱）
@@ -52,3 +52,5 @@ $env:TEST_MYSQL_USER='root'
 $env:TEST_MYSQL_PASSWORD='你的数据库密码'
 mvn test
 ```
+
+设置 `TEST_REDIS`（例如 `127.0.0.1:6379`，不带密码）后，还会用真实的 Redis 检验计数、到期和缓存。Redis 连不上时系统怎么反应，不需要 Redis 就能测，每次都会运行。

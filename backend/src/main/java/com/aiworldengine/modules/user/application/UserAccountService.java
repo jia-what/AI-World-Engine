@@ -22,15 +22,17 @@ public class UserAccountService {
     private final PasswordGuard guard;
     private final EmailCodeService codes;
     private final AdminLogs logs;
+    private final AccountAccess access;
 
     public UserAccountService(UserMapper mapper, PasswordEncoder passwords, JwtTokenService tokens, PasswordGuard guard,
-                              EmailCodeService codes, AdminLogs logs) {
+                              EmailCodeService codes, AdminLogs logs, AccountAccess access) {
         this.mapper = mapper;
         this.passwords = passwords;
         this.tokens = tokens;
         this.guard = guard;
         this.codes = codes;
         this.logs = logs;
+        this.access = access;
     }
 
     /** The address is shown with its middle covered. */
@@ -124,6 +126,7 @@ public class UserAccountService {
         PasswordGuard.requireUsable(next);
         int version = account.tokenVersion() + 1;
         mapper.setPassword(user.getUserId(), passwords.encode(next), version);
+        access.changed(user.getUserId());
         return new Renewed(tokens.createToken(user.getUserId(), user.getUsername(), user.getRole(), version));
     }
 
@@ -150,6 +153,7 @@ public class UserAccountService {
         }
         if (!before.equals(status)) {
             mapper.setStatus(userId, status);
+            access.changed(userId);
             logs.write("disabled".equals(status) ? AdminLogs.Action.USER_DISABLE : AdminLogs.Action.USER_ENABLE,
                     mapper.findUsername(userId), null);
         }

@@ -2,10 +2,12 @@ package com.aiworldengine.modules.study.application;
 
 import com.aiworldengine.modules.admin.application.AdminLogs;
 import com.aiworldengine.modules.instance.application.InstanceApplicationService;
+import com.aiworldengine.modules.scenario.application.ScenarioApplicationService;
 import com.aiworldengine.modules.study.infrastructure.StudyMapper;
 import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.json.JsonSupport;
 import com.aiworldengine.shared.security.SecurityUtils;
+import com.aiworldengine.shared.store.ReadCache;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.*;
 import java.time.*;
@@ -21,8 +23,11 @@ public class StudyService {
     private final InstanceApplicationService instances;
     private final JsonSupport json;
     private final AdminLogs logs;
+    private final ReadCache cache;
 
-    public StudyService(StudyMapper mapper, InstanceApplicationService instances, JsonSupport json, AdminLogs logs) {
+    public StudyService(StudyMapper mapper, InstanceApplicationService instances, JsonSupport json, AdminLogs logs,
+                        ReadCache cache) {
+        this.cache = cache;
         this.logs = logs;
         this.mapper = mapper;
         this.instances = instances;
@@ -232,6 +237,7 @@ public class StudyService {
         }
         check(draft.chapters(), kept);
 
+        cache.drop(ScenarioApplicationService.PUBLISHED);
         mapper.clearPlaces();
         ids.removeAll(kept);
         for (long gone : ids) {

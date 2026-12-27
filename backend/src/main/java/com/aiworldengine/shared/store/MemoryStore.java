@@ -4,10 +4,12 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 
 /** Keeps the values in this process. They are gone after a restart, and a second server would not see them. */
 @Component
+@ConditionalOnProperty(name = "app.store", havingValue = "memory", matchIfMissing = true)
 public class MemoryStore implements ShortLivedStore {
     private static final Duration SWEEP = Duration.ofMinutes(1);
     private final ConcurrentHashMap<String, Entry> entries = new ConcurrentHashMap<>();

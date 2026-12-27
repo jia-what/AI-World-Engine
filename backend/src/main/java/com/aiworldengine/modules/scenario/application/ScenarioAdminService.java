@@ -7,6 +7,7 @@ import com.aiworldengine.modules.scenario.infrastructure.AdminScenarioMapper.Sto
 import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.json.JsonSupport;
 import com.aiworldengine.shared.security.SecurityUtils;
+import com.aiworldengine.shared.store.ReadCache;
 import jakarta.validation.Validator;
 import java.util.Collections;
 import java.util.Comparator;
@@ -26,10 +27,12 @@ public class ScenarioAdminService {
     private final ScenarioRules rules;
     private final Validator validator;
     private final AdminLogs logs;
+    private final ReadCache cache;
 
-    public ScenarioAdminService(AdminScenarioMapper mapper, JsonSupport json, Validator validator, AdminLogs logs) {
+    public ScenarioAdminService(AdminScenarioMapper mapper, JsonSupport json, Validator validator, AdminLogs logs, ReadCache cache) {
         this.mapper = mapper;
         this.logs = logs;
+        this.cache = cache;
         this.rules = new ScenarioRules(json);
         this.validator = validator;
     }
@@ -107,6 +110,7 @@ public class ScenarioAdminService {
         }
         StoredScenario stored = requireDetails(id);
         saveVersion(id, stored.versionNumber() + 1, draft.place() == null ? draft.at(stored.place()) : draft, stored);
+        cache.drop(ScenarioApplicationService.PUBLISHED);
         logs.write(AdminLogs.Action.SCENARIO_EDIT, draft.title(), "第 " + (stored.versionNumber() + 1) + " 版");
         return detail(id);
     }
@@ -125,6 +129,7 @@ public class ScenarioAdminService {
             validateSettings(draft);
         }
         mapper.setStatus(id, status);
+        cache.drop(ScenarioApplicationService.PUBLISHED);
         ScenarioDetails result = detail(id);
         logs.write("published".equals(status) ? AdminLogs.Action.SCENARIO_PUBLISH : AdminLogs.Action.SCENARIO_ARCHIVE,
                 result.draft().title(), null);

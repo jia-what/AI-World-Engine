@@ -82,7 +82,12 @@ class AnswerJudge {
 
     /** What was decided a moment ago, without asking again. */
     Verdict known(long user, StoredCard card, String answer) {
-        String kept = store.get(key(user, card, answer));
+        String kept;
+        try {
+            kept = store.get(key(user, card, answer));
+        } catch (BusinessException unavailable) {
+            return null;
+        }
         return kept == null ? null : new Verdict(kept.charAt(0) == '+', kept.substring(1));
     }
 

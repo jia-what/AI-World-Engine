@@ -1,5 +1,6 @@
 package com.aiworldengine.shared.security;
 
+import com.aiworldengine.modules.user.application.AccountAccess;
 import com.aiworldengine.modules.user.infrastructure.UserMapper;
 import com.aiworldengine.shared.security.AuthUserPrincipal;
 import com.aiworldengine.shared.security.JwtTokenService;
@@ -22,11 +23,11 @@ import org.springframework.web.filter.OncePerRequestFilter;
 public class JwtAuthenticationFilter
 extends OncePerRequestFilter {
     private final JwtTokenService jwtTokenService;
-    private final UserMapper users;
+    private final AccountAccess accounts;
 
-    public JwtAuthenticationFilter(JwtTokenService jwtTokenService, UserMapper users) {
+    public JwtAuthenticationFilter(JwtTokenService jwtTokenService, AccountAccess accounts) {
         this.jwtTokenService = jwtTokenService;
-        this.users = users;
+        this.accounts = accounts;
     }
 
     protected void doFilterInternal(HttpServletRequest request, HttpServletResponse response, FilterChain filterChain) throws ServletException, IOException {
@@ -41,7 +42,7 @@ extends OncePerRequestFilter {
                 // A token stays valid for a day, so a disabled account or an old password has to be stopped here.
                 // Tokens from before there were versions count as the first one.
                 Integer version = claims.get("ver", Integer.class);
-                UserMapper.Access access = this.users.findAccess(userId);
+                UserMapper.Access access = this.accounts.of(userId);
                 if (access == null || !"active".equals(access.status())
                         || access.tokenVersion() != (version == null ? 0 : version)) {
                     throw new IllegalStateException("Token is no longer accepted");

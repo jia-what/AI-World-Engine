@@ -13,6 +13,12 @@ spring:
     multipart:
       max-file-size: 2MB
       max-request-size: 3MB
+  data:
+    redis:
+      # Used only with app.store=redis. Address and password: SPRING_DATA_REDIS_HOST, SPRING_DATA_REDIS_PASSWORD.
+      timeout: 1s
+      repositories:
+        enabled: false
   sql:
     init:
       mode: never
@@ -31,6 +37,9 @@ mybatis:
     map-underscore-to-camel-case: true
 
 app:
+  # memory | redis: where codes and counters are kept, and whether frequent reads are cached.
+  # memory needs nothing else to run; the containers use redis.
+  store: ${APP_STORE:memory}
   jwt:
     secret: ${APP_JWT_SECRET:${random.uuid}${random.uuid}}
     expire-seconds: 86400

@@ -4,7 +4,7 @@ import java.time.Duration;
 
 /**
  * Small values that nobody misses after a few minutes: picture codes, mail codes, failed sign-ins.
- * Every operation is atomic, and each of them has a counterpart in Redis.
+ * Every operation is atomic. {@code app.store} decides whether they are kept in this process or in Redis.
  */
 public interface ShortLivedStore {
     void put(String key, String value, Duration life);

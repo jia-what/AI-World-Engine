@@ -7,10 +7,10 @@ import com.aiworldengine.modules.scenario.infrastructure.OwnScenarioMapper;
 import com.aiworldengine.modules.scenario.infrastructure.OwnScenarioMapper.Own;
 import com.aiworldengine.shared.error.BusinessException;
 import com.aiworldengine.shared.security.SecurityUtils;
+import com.aiworldengine.shared.store.ShortLivedStore;
 import com.aiworldengine.shared.text.SensitiveWords;
+import java.time.Duration;
 import java.util.List;
-import java.util.Set;
-import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.stereotype.Service;
 
 /**
@@ -20,6 +20,9 @@ import org.springframework.stereotype.Service;
 @Service
 public class OwnScenarioService {
     private static final int MAX_KEPT = 10;
+    private static final String WRITING = "writing:";
+    /** Longer than the model may take, in case a server stops in the middle */
+    private static final Duration LONGEST = Duration.ofMinutes(5);
     private final OwnScenarioMapper mapper;
     private final ScenarioGenerationService generator;
     private final ScenarioAdminService scenarios;
@@ -27,11 +30,11 @@ public class OwnScenarioService {
     private final AiCalls calls;
     private final SystemSettings settings;
     private final SensitiveWords words;
-    /** Who is waiting for the model at the moment */
-    private final Set<Long> writing = ConcurrentHashMap.newKeySet();
+    private final ShortLivedStore store;
 
     public OwnScenarioService(OwnScenarioMapper mapper, ScenarioGenerationService generator, ScenarioAdminService scenarios,
-                              PrepService preps, AiCalls calls, SystemSettings settings, SensitiveWords words) {
+                              PrepService preps, AiCalls calls, SystemSettings settings, SensitiveWords words,
+                              ShortLivedStore store) {
         this.mapper = mapper;
         this.generator = generator;
         this.scenarios = scenarios;
@@ -39,6 +42,7 @@ public class OwnScenarioService {
         this.calls = calls;
         this.settings = settings;
         this.words = words;
+        this.store = store;
     }
 
     /**
@@ -72,7 +76,8 @@ public class OwnScenarioService {
             throw new BusinessException("NOT_FOUND", "情景不存在，可能已被删除");
         }
         requireSpace(shelf.items(), replaces);
-        if (!writing.add(user)) {
+        // The first one counts as 1 and goes on; whoever counts higher has a scenario on the way.
+        if (store.count(WRITING + user, LONGEST) > 1) {
             throw new BusinessException("CONFLICT", "上一个情景还在写，请稍等");
         }
         try {
@@ -91,7 +96,7 @@ public class OwnScenarioService {
             });
             return mapper.list(user).stream().filter(item -> item.scenarioId() == created).findFirst().orElseThrow();
         } finally {
-            writing.remove(user);
+            store.remove(WRITING + user);
         }
     }
 
