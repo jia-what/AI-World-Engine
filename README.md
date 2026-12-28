@@ -72,7 +72,7 @@ docs/       接口说明，目录见 docs/README.md；docs/archive 是过时的�
 
 ## 用 Docker 运行
 
-安装并打开 Docker Desktop，双击 `deploy.bat`，完成后打开 http://localhost 。它会启动 Nginx（前端）、后端、MySQL 和 Redis 四个容器，详见[部署说明](deploy/README.md)。
+在 Windows 上准备好 Docker Engine 和 Docker Compose。可使用 WSL 2 中的 Docker Engine 或 Docker Desktop。先确认部署脚本所在环境可以运行 `docker info` 和 `docker compose version`，再双击 `deploy.bat`。部署完成后打开 http://localhost/ 。四个服务分别为 Nginx 前端、后端、MySQL 和 Redis，详见[部署说明](deploy/README.md)。
 
 下面是开发时不用 Docker 的方式。
 

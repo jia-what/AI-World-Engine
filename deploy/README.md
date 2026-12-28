@@ -6,14 +6,14 @@
 |------|------|------|------|
 | `frontend` | nginx:1.28-alpine 加前端页面 | 放网页，把 `/api/` 开头的请求转给后端 | 80 |
 | `backend` | eclipse-temurin:17-jre 加后端 jar | Spring Boot | 不对外 |
-| `mysql` | mysql:8.0 | 学习数据，存在数据卷 `mysql-data` | 3307（只限本机，方便用客户端查看） |
+| `mysql` | mysql:8.0 | 学习数据，存在数据卷 `mysql-data` | 默认 3307，仅本机，可用 `MYSQL_PORT` 调整 |
 | `redis` | redis:7.4-alpine | 验证码、计数和缓存，存在数据卷 `redis-data` | 不对外 |
 
 启动顺序由健康检查控制：MySQL 和 Redis 能用了才启动后端，后端能用了才启动前端。
 
 ## 第一次启动
 
-需要 Docker Desktop，以及打包用的 JDK 17、Maven 3.9+、Node.js 20+。
+使用 Docker Engine 和 Docker Compose，打包时需要 JDK 17、Maven 3.9+、Node.js 20+。在 Windows 上可以使用 WSL 2 中的 Docker Engine，也可以使用 Docker Desktop。运行 `deploy.bat` 前，应确保脚本能找到 `docker` 命令。
 
 1. 要接真实模型和邮箱时，先按[项目说明](../README.md#本地运行)写好 `application-local.yml`。没有这个文件就用模拟回复，验证码写在后端日志里。
 2. 要带上已有的数据时，把它导出成 `deploy/mysql/import/backup.sql`（只在第一次启动、数据库还是空的时候导入）：
@@ -23,7 +23,7 @@
    ```
 
    没有这个文件就建一个新库，带预置情景和题库。
-3. 打开 Docker Desktop，等它就绪，然后双击项目根目录的 `deploy.bat`。它会生成随机密码（`deploy/.env`）、打包前后端、做成镜像并启动。
+3. 启动 Docker 服务，用 `docker info` 和 `docker compose version` 确认引擎和 Compose 可用。如果 3307 已占用，可在首次生成配置前将本地 `deploy/.env.example` 中的 `MYSQL_PORT` 改为可用端口，例如 3309。已有 `deploy/.env` 时只需修改其中的端口。双击项目根目录的 `deploy.bat`，脚本会在首次部署时生成随机密码，随后打包程序、构建镜像并启动服务。
 
 完成后打开 http://localhost 。
 
@@ -63,7 +63,7 @@
 - `deploy/.env`：数据库、Redis 和登录令牌的密码，第一次启动时随机生成。
 - `application-local.yml`：模型密钥和邮箱授权码，启动时从外面挂进容器，不会打进镜像。
 
-两个文件都不会提交到仓库，换电脑时要自己复制。
+这两个文件仅供本地使用。迁移时应妥善保管模型和邮箱配置。保留原有数据库卷时也要保留配套的 `deploy/.env`。在新数据卷上首次导入 SQL 备份时，可由部署脚本生成新密码。
 
 ## 遇到问题
 

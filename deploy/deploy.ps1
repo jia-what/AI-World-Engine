@@ -2,6 +2,8 @@
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 $root = Split-Path $PSScriptRoot
+$localEnv = Join-Path (Split-Path $root) 'devtools\env.ps1'
+if (Test-Path -LiteralPath $localEnv -PathType Leaf) { . $localEnv }
 
 function Invoke-Step([string]$name, [scriptblock]$command) {
     Write-Host "== $name"
@@ -11,7 +13,7 @@ function Invoke-Step([string]$name, [scriptblock]$command) {
 
 $running = $false
 try { $running = [bool](cmd /c 'docker info --format {{.ServerVersion}} 2>nul') } catch { }
-if (-not $running) { throw 'Docker is not running. Open Docker Desktop, wait until it is ready, then try again.' }
+if (-not $running) { throw 'Start the Docker service first, then try again.' }
 
 if (-not (Test-Path .env)) {
     $random = [Security.Cryptography.RandomNumberGenerator]::Create()
@@ -21,8 +23,6 @@ if (-not (Test-Path .env)) {
     Write-Host 'Created .env with random passwords'
 }
 
-# JDK and Maven that are installed but not on the PATH
-if (-not (Get-Command mvn -ErrorAction SilentlyContinue) -and (Test-Path C:\devtools\env.ps1)) { . C:\devtools\env.ps1 }
 foreach ($tool in 'mvn', 'npm') {
     if (-not (Get-Command $tool -ErrorAction SilentlyContinue)) { throw "$tool not found. Install it or add it to PATH." }
 }
@@ -40,8 +40,9 @@ Invoke-Step 'Backend' { mvn -q -B -DskipTests -f "$PSScriptRoot\build\backend\po
 Copy-Item "$PSScriptRoot\build\backend\target\ai-english-learning-backend-0.1.0-SNAPSHOT.jar" "$PSScriptRoot\backend\app.jar" -Force
 
 Push-Location "$root\frontend"
-if (-not (Test-Path node_modules)) { Invoke-Step 'Frontend packages' { npm ci } }
-Invoke-Step 'Frontend' { npm run build -- --outDir "$PSScriptRoot\frontend\dist" --emptyOutDir }
+# Use npm.cmd so the build keeps the deployment directory in $PSScriptRoot.
+if (-not (Test-Path node_modules)) { Invoke-Step 'Frontend packages' { npm.cmd ci } }
+Invoke-Step 'Frontend' { npm.cmd run build -- --outDir "$PSScriptRoot\frontend\dist" --emptyOutDir }
 Pop-Location
 
 Invoke-Step 'Containers' { docker compose up -d --build --wait }
